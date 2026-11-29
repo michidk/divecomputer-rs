@@ -17,6 +17,8 @@ button:hover:enabled, .button:hover { background: #004f57; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
 #status { min-height: 1.6em; }
 .error { color: #a32922; }
+.connection-error, #status.error { max-width: none; padding: 1rem; color: #81231d; background: #fff0ed; border: 2px solid #a32922; border-left-width: .4rem; border-radius: .25rem; font-weight: 650; }
+.raw-import { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #afcbd4; }
 .muted, footer { color: #416473; }
 .table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .9rem; }

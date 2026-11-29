@@ -114,3 +114,58 @@ test("downloader supports raw import when Web Bluetooth is unavailable", async (
   expect(document.getElementById("status").textContent).toContain("Import failed");
   expect(document.getElementById("save").hidden).toBe(true);
 });
+
+async function loadDownloader(bluetooth, scenario) {
+  window.document.body.innerHTML = await Bun.file(new URL("../www/index.html", import.meta.url)).text();
+  globalThis.document = window.document;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { bluetooth } });
+  await import(`../www/downloader.js?scenario=${scenario}`);
+}
+
+test("missing adapter shows an alert beside the disabled connect button and raw imports keep it disabled", async () => {
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => false;
+  await loadDownloader(bluetooth, "missing-adapter");
+  const button = document.getElementById("download");
+  const alert = document.getElementById("connection-error");
+  expect(button.disabled).toBe(true);
+  expect(alert.hidden).toBe(false);
+  expect(alert.getAttribute("role")).toBe("alert");
+  expect(alert.textContent).toContain("Bluetooth adapter unavailable");
+  expect(button.previousElementSibling).toBe(alert);
+  await select(document.getElementById("import"), JSON.stringify({ dives: [{ fingerprint: "00000001", data: "0102" }] }), "raw.json");
+  expect(button.disabled).toBe(true);
+  expect(alert.hidden).toBe(false);
+  const recovered = new window.Event("availabilitychanged");
+  recovered.value = true;
+  bluetooth.dispatchEvent(recovered);
+  expect(button.disabled).toBe(false);
+  expect(alert.hidden).toBe(true);
+});
+
+test("adapter failure in the picker disables connect until availability recovers", async () => {
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async () => { throw new DOMException("Bluetooth adapter not available.", "NotFoundError"); };
+  await loadDownloader(bluetooth, "picker-adapter-error");
+  const button = document.getElementById("download");
+  button.click();
+  expect(button.disabled).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(button.disabled).toBe(true);
+  expect(document.getElementById("connection-error").hidden).toBe(false);
+  expect(document.getElementById("import").disabled).toBe(false);
+});
+
+test("dismissing the picker leaves connect available for another attempt", async () => {
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async () => { throw new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError"); };
+  await loadDownloader(bluetooth, "picker-cancelled");
+  const button = document.getElementById("download");
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(button.disabled).toBe(false);
+  expect(document.getElementById("connection-error").hidden).toBe(true);
+  expect(document.getElementById("status").classList.contains("error")).toBe(true);
+});

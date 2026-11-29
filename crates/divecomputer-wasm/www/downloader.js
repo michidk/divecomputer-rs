@@ -6,7 +6,19 @@ try {
   await init();
   const importFile = document.getElementById("import");
   importFile.disabled = false;
-  downloadButton.disabled = !navigator.bluetooth;
+  const connectionError = document.getElementById("connection-error");
+  let bluetoothAvailable = Boolean(navigator.bluetooth);
+  let busy = false;
+  const updateConnectButton = () => {
+    downloadButton.disabled = busy || !bluetoothAvailable;
+  };
+  const setBluetoothAvailability = (available, message = "") => {
+    bluetoothAvailable = available;
+    connectionError.textContent = message;
+    connectionError.hidden = !message;
+    updateConnectButton();
+  };
+  const adapterUnavailable = "Bluetooth adapter unavailable. Check Bluetooth in your system and browser, then reload this page to check again. You can still reopen a raw JSON backup below.";
 
   // Advertised name prefixes from the specification (shearwater.md, "Devices").
   const NAME_PREFIXES = ["Predator", "Petrel", "NERD", "Perdix", "Teric", "Peregrine", "Tern"];
@@ -44,18 +56,23 @@ try {
     }
   }
 
+  setStatus("Downloads and file processing stay on this device.");
   if (!navigator.bluetooth) {
-    downloadButton.disabled = true;
-    setStatus("This browser has no Web Bluetooth. Use Chrome or Edge on desktop or Android.", true);
+    setBluetoothAvailability(false, "This browser has no Web Bluetooth. Use a browser with Web Bluetooth support, such as Chrome or Edge on desktop or Android.");
   } else {
-    setStatus("Ready. Connect a computer or open a saved raw download.");
     try {
-      if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) {
-        setStatus("No Bluetooth adapter is available. Turn Bluetooth on, or open a saved raw download.");
+      if (navigator.bluetooth.getAvailability) {
+        const available = await navigator.bluetooth.getAvailability();
+        setBluetoothAvailability(available, available ? "" : adapterUnavailable);
+      } else {
+        updateConnectButton();
       }
     } catch {
-      setStatus("Bluetooth availability could not be checked. You can still try connecting or open a saved raw download.");
+      updateConnectButton();
     }
+    navigator.bluetooth.addEventListener?.("availabilitychanged", (event) => {
+      setBluetoothAvailability(event.value, event.value ? "" : adapterUnavailable);
+    });
   }
 
   importFile.addEventListener("change", async () => {
@@ -64,7 +81,8 @@ try {
     rows.replaceChildren();
     table.hidden = true;
     importFile.disabled = true;
-    downloadButton.disabled = true;
+    busy = true;
+    updateConnectButton();
     try {
       const file = importFile.files[0];
       checkFile(file);
@@ -80,11 +98,16 @@ try {
       setStatus(`Import failed: ${error.message}`, true);
     } finally {
       importFile.disabled = false;
-      downloadButton.disabled = !navigator.bluetooth;
+      busy = false;
+      updateConnectButton();
     }
   });
 
   downloadButton.addEventListener("click", async () => {
+    if (busy || !bluetoothAvailable) return;
+    busy = true;
+    updateConnectButton();
+    importFile.disabled = true;
     let device;
     try {
       device = await navigator.bluetooth.requestDevice({
@@ -92,7 +115,14 @@ try {
         optionalServices: [shearwaterServiceUuid()],
       });
     } catch (error) {
-      setStatus(`No device selected: ${error.message}`, true);
+      busy = false;
+      importFile.disabled = false;
+      if (error.message === "Bluetooth adapter not available.") {
+        setBluetoothAvailability(false, adapterUnavailable);
+      } else {
+        setStatus(`No device selected: ${error.message}`, true);
+        updateConnectButton();
+      }
       return;
     }
 
@@ -117,7 +147,8 @@ try {
     } catch (error) {
       setStatus(`Download failed: ${error.message}`, true);
     } finally {
-      downloadButton.disabled = false;
+      busy = false;
+      updateConnectButton();
       importFile.disabled = false;
     }
   });
