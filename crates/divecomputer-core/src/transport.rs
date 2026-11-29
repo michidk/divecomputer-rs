@@ -15,6 +15,84 @@ use core::time::Duration;
 
 use crate::Result;
 
+mod serial;
+pub use serial::{DataBits, FlowControl, Parity, SerialControl, SerialSettings, StopBits};
+
+/// USB setup fields for a vendor or standard control request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ControlRequest {
+    /// USB `bmRequestType` including direction, kind and recipient bits.
+    pub request_type: u8,
+    /// USB `bRequest`.
+    pub request: u8,
+    /// USB `wValue`.
+    pub value: u16,
+    /// USB `wIndex`.
+    pub index: u16,
+}
+
+impl ControlRequest {
+    /// Builds setup fields. The backend checks whether the request is supported.
+    #[must_use]
+    pub const fn new(request_type: u8, request: u8, value: u16, index: u16) -> Self {
+        Self {
+            request_type,
+            request,
+            value,
+            index,
+        }
+    }
+}
+
+/// USB control writes, independent of bulk endpoints and device discovery.
+#[allow(async_fn_in_trait)]
+pub trait ControlTransfer {
+    /// Completes a host-to-device setup and optional data stage.
+    ///
+    /// # Errors
+    /// Rejects device-to-host requests, unsupported transfers, timeouts and backend errors.
+    async fn control_out(
+        &mut self,
+        request: ControlRequest,
+        data: &[u8],
+        timeout: Duration,
+    ) -> Result<()>;
+}
+
+/// USB bulk input that preserves short-transfer boundaries.
+#[allow(async_fn_in_trait)]
+pub trait BulkTransfer {
+    /// Reads one transfer into at most `buffer.len()` bytes. A short read is retained.
+    /// Zero can indicate an empty USB transfer; it does not imply disconnection.
+    ///
+    /// # Errors
+    /// Returns timeout, disconnection or backend errors.
+    async fn read_bulk(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize>;
+}
+
+/// Fills a buffer from a stream. The timeout applies separately to each read.
+///
+/// # Errors
+/// Propagates transport errors. Zero bytes before completion means disconnection;
+/// a backend claiming to have read beyond the supplied buffer is a protocol error.
+pub async fn read_exact(
+    stream: &mut impl ByteStream,
+    mut output: &mut [u8],
+    timeout: Duration,
+) -> Result<()> {
+    while !output.is_empty() {
+        let count = stream.read(output, timeout).await?;
+        if count == 0 {
+            return Err(crate::Error::Disconnected);
+        }
+        output = output
+            .get_mut(count..)
+            .ok_or_else(|| crate::Error::Protocol("stream read exceeds buffer capacity".into()))?;
+    }
+    Ok(())
+}
+
 /// A byte stream: serial ports, USB-serial chips, Bluetooth classic RFCOMM, or a BLE
 /// GATT link that behaves like a serial line.
 pub trait ByteStream {
@@ -77,3 +155,5 @@ pub trait Clock {
     /// Waits for `duration`.
     async fn sleep(&self, duration: Duration);
 }
+
+pub mod storage;

@@ -1,0 +1,42 @@
+# Pelagic Atom2 implementation evidence
+
+The implementation was written from protocol facts in the repository's
+`docs/spec/families/pelagic-atom2.md` and `pelagic-common.md`. No GPL/LGPL source
+implementation was copied or translated, and no dependencies were added.
+
+The primary replay target is Aqualung i770R (`4651`, BLE prefix `FQ`). Its L-HR
+layout uses logbook addresses `2000..10000`, 16-byte entries, and profile
+addresses `40000..640000`. High-memory F6 page numbers are relative to `40000`
+and use 256-byte pages. The packed field at entry offset 12 trims each returned
+record to its actual 16-byte page length.
+
+`tests/pelagic_atom2.rs` constructs synthetic memory and deterministic serial/BLE
+exchanges. It covers newest-first delivery, fingerprints, consumer stop,
+cancellation followed by close, logbook and profile wrap, erased entries,
+overwritten profiles, oversized BLE version replies, E5 ACK/NAK, checksums and
+retries, malformed BLE headers/lengths and malformed parser inputs. These are
+simulated exchanges, not device captures or hardware verification.
+
+The pure parser emits core `Dive` values. The i770R interpretation follows the
+mainline facts documented in the specification when sources disagree: footer
+duration and minimum temperature, depth mask `0FFF`, water flag set = fresh,
+start pressure at `h+2`, and default 2-psi AA records. `parse_with_year` accepts
+an explicit reference year for single-digit year reconstruction; parsing never
+reads a host clock. The parser bounds surface-interval expansion to one million
+samples and returns an error above that limit.
+
+The tables also describe the other documented Atom2 layouts and parser
+geometries, but those devices lack replay evidence here. This unit does not
+establish complete family or libdivecomputer/DiveMate parity. In particular:
+
+- React Pro White records use a different parser and are explicitly unsupported.
+- The alternate i450T freedive logbook is not downloaded.
+- VTX's alternative unwrapped BLE carriage is not implemented by `BleLink`.
+- Unrecognized version strings are rejected; speculative size-tag fallback is
+  not used.
+- Serial DTR/RTS setup belongs to the caller because core has no serial-control
+  trait. `SerialLink` documents the required setup.
+
+Cargo tests, Clippy and target builds must run after the shared resource limits
+permit them. Formatting checks alone do not establish compilation or runtime
+correctness.

@@ -15,11 +15,15 @@ categories.workspace = true
 
 [features]
 default = ["ble"]
+## Read-only access to a mounted device on native and WASI hosts.
+files = []
 ## Bluetooth Low Energy: Web Bluetooth in the browser.
 ble = ["web-sys/Bluetooth", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
 
-[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+[dependencies]
 divecomputer-core.workspace = true
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 web-sys.workspace = true

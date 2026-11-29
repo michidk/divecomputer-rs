@@ -239,3 +239,25 @@ test("show all devices bypasses known-device filters for the next picker request
   expect(requests[1].acceptAllDevices).toBe(true);
   expect(requests[1].optionalServices).toEqual(requests[0].optionalServices);
 });
+
+test("a disconnected retry preserves the previous raw backup and its save button", async () => {
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async () => ({
+    name: "FQ001124",
+    gatt: {
+      connected: false,
+      connect: async () => { throw new DOMException("GATT Server is disconnected. Cannot perform GATT operations.", "NetworkError"); },
+      disconnect() {},
+    },
+  });
+  await loadDownloader(bluetooth, "disconnected-retry");
+  await select(document.getElementById("import"), JSON.stringify({ dives: [{ fingerprint: "00000001", data: "0102" }] }), "raw.json");
+  document.getElementById("download").click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(document.getElementById("save").hidden).toBe(false);
+  expect(document.querySelectorAll("tbody tr").length).toBe(1);
+  expect(document.getElementById("status").textContent).toContain("Previous 1 dives are still available");
+  expect(document.getElementById("status").textContent).toContain("Bluetooth upload mode");
+  expect(document.getElementById("download").disabled).toBe(false);
+});

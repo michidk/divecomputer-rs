@@ -1,6 +1,5 @@
 //! Export of downloaded dives to open dive-log formats.
 
-use divecomputer_protocol::shearwater;
 use divejson::Document;
 use js_sys::{Date, Uint8Array};
 use serde::Serialize;
@@ -116,11 +115,34 @@ fn conversion(
 
 /// Parses each raw dive and exports them all as one DiveJSON document.
 fn document(dives: &[Uint8Array]) -> Result<Document, JsError> {
+    device_document(
+        dives,
+        &crate::device::RawMetadata {
+            family: "shearwater".into(),
+            model_code: None,
+            serial: None,
+            reference_year: None,
+        },
+    )
+}
+
+fn device_document(
+    dives: &[Uint8Array],
+    metadata: &crate::device::RawMetadata,
+) -> Result<Document, JsError> {
+    if matches!(metadata.family.as_str(), "pelagic-atom2" | "deepblu-cosmiq")
+        && metadata.serial.as_ref().is_none_or(String::is_empty)
+    {
+        return Err(JsError::new(
+            "This protocol requires the saved device serial to distinguish exported recordings",
+        ));
+    }
     let dives = dives
         .iter()
         .enumerate()
         .map(|(index, data)| {
-            shearwater::parse(&data.to_vec())
+            metadata
+                .parse(&data.to_vec())
                 .map_err(|error| JsError::new(&format!("dive {index}: {error}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -134,4 +156,38 @@ fn document(dives: &[Uint8Array]) -> Result<Document, JsError> {
         exported_at,
         generator,
     )?)
+}
+
+/// Exports raw records using the protocol metadata saved with the download.
+///
+/// # Errors
+/// Unsupported family, malformed record, or DiveJSON validation failure.
+#[wasm_bindgen(js_name = exportDeviceDiveJson)]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen owns input arrays"
+)]
+pub fn export_device_divejson(
+    dives: Vec<Uint8Array>,
+    metadata: JsValue,
+) -> Result<String, JsError> {
+    let metadata = serde_wasm_bindgen::from_value(metadata)?;
+    Ok(divejson::to_string_pretty(&device_document(
+        &dives, &metadata,
+    )?)?)
+}
+
+/// Exports raw records as UDDF with saved protocol, identity and date context.
+///
+/// # Errors
+/// Missing context, malformed record, validation or XML writer failure.
+#[wasm_bindgen(js_name = exportDeviceUddf)]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen owns input arrays"
+)]
+pub fn export_device_uddf(dives: Vec<Uint8Array>, metadata: JsValue) -> Result<String, JsError> {
+    let metadata = serde_wasm_bindgen::from_value(metadata)?;
+    let (xml, _report) = divejson::uddf::write(&device_document(&dives, &metadata)?)?;
+    Ok(xml)
 }

@@ -4,21 +4,37 @@ This document describes how the Rust crates are structured and why. It is the re
 for design decisions; `AGENTS.md` turns it into rules for day-to-day work. Change this
 document in the same pull request as any change that departs from it.
 
-Status: early implementation. `divecomputer-core` has the checksum catalogue, SLIP
-framing, the error type, the `ByteStream`, `PacketLink` and `Clock` traits and `RawDive`.
-`divecomputer-core` also has the parsed dive model (`dive::Dive`, unit newtypes in
-`units`, `jiff` civil date-times, `serde` behind a feature). `divecomputer-protocol` has
-the Shearwater Petrel-family download, tested against a simulated device, and the
-Shearwater log parser (block and native formats). `divecomputer-transport` has the Web
-Bluetooth `PacketLink` and a `setTimeout` clock. `divecomputer-export` writes the dive
-model as DiveJSON through the `divejson` crate (see [Export](#export)), and
-`divecomputer-wasm` exposes `downloadShearwater` (raw and parsed dives),
-`parseShearwaterDive`, `exportDiveJson`, `exportUddf`, `convertDiveJsonToUddf` and
-`convertUddfToDiveJson` to JavaScript. The browser tools in `www/` keep file data on the
-user's device. `scripts/build-pages.sh` builds the book and stages both tools under
-`tools/` in the same GitHub Pages artifact. The facade, the other export
-formats, the CLI and native backends are not written yet. Decisions marked **open** need a
-prototype before they are final.
+Status: protocol implementation remains partial. All 39 audited specification groups
+have feature-gated source modules and synthetic integration tests. The registry offers
+stable family identifiers and a typed `Parser` enum carrying required identity, model,
+clock and interpretation context. Its convenience parser handles self-describing formats.
+No group establishes full model/transport parity or hardware compatibility. The pinned
+inventory and evidence requirements are in [the coverage audit](docs/protocol-coverage.md).
+
+Browser BLE carriages are registered only when their service and characteristic roles
+have an executable browser route. Recognizing a device name does not register a carriage.
+Native serial, USB, IrDA and mounted-file backends remain incomplete. The core `FileStore`
+trait supports host-mounted directory access and does not implement SCSI/FAT or MTP.
+Core also supplies checked integer reads, rings, serial settings, USB control/bulk traits,
+COBS and the shared CRC-protected frame used by McLean and Tecdiving.
+
+`divecomputer-transport` supplies browser Web Bluetooth and a clock, plus the
+feature-gated native/WASI read-only `MountedFiles` backend for mounted devices.
+Its filesystem operations are blocking; applications with event loops must run
+those downloads on a worker. Raw USB mass storage and MTP remain unimplemented.
+`divecomputer-export` converts the shared model to DiveJSON through `divejson`.
+The Wasm API adds family-aware downloads, parsing and exports while retaining the
+original Shearwater bindings and DiveJSON/UDDF converters. New raw browser backups
+retain family, numeric model code, serial and date-reconstruction context. Pelagic
+exports require the device serial; parsers never invent it from a dive record.
+The browser uses the compiled BLE carriage registry for service permissions and
+download dispatch. Generated Wasm must be rebuilt before new drivers become
+available in the preview. Existing generated Shearwater bindings remain usable
+while that build is pending.
+
+The browser tools keep dive data on the user's device. `scripts/build-pages.sh`
+stages both tools under `tools/` with the mdBook documentation. Decisions marked
+**open** below still need validation before they are final.
 
 ## Goals
 

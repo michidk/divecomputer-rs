@@ -24,9 +24,9 @@ const services = [
   "c4acde54-23a2-4008-99ae-8c4297647a12", // Tusa / Scubapro Z1.
 ];
 
-export function diveComputerFilters(shearwaterService) {
+export function diveComputerFilters(shearwaterService, profiles = []) {
   return [
     ...namePrefixes.map((namePrefix) => ({ namePrefix })),
-    ...[shearwaterService, ...services].map((service) => ({ services: [service] })),
+    ...[...new Set([shearwaterService, ...services, ...profiles.map((profile) => profile.service)])].map((service) => ({ services: [service] })),
   ];
 }

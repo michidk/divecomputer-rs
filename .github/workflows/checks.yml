@@ -43,13 +43,13 @@ jobs:
           tool: wasmtime
 
       - name: Clippy for the browser target
-        run: cargo clippy --workspace --target wasm32-unknown-unknown
+        run: cargo clippy --workspace --all-features --target wasm32-unknown-unknown
         env:
           # Web Bluetooth bindings in web-sys are unstable APIs.
           RUSTFLAGS: "-D warnings --cfg=web_sys_unstable_apis"
 
       - name: Test on WebAssembly
-        run: cargo test --workspace --target wasm32-wasip1
+        run: cargo test --workspace --all-features --target wasm32-wasip1
         env:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
 
@@ -69,7 +69,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Build for a target without std
-        run: cargo build -p divecomputer-core -p divecomputer-protocol -p divecomputer-export --target thumbv7em-none-eabihf
+        run: cargo build -p divecomputer-core -p divecomputer-protocol -p divecomputer-export --all-features --target thumbv7em-none-eabihf
 
   deny:
     name: Dependency policy
@@ -80,3 +80,15 @@ jobs:
 
       - name: Check licences, advisories, bans and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+
+  coverage-inventory:
+    name: Protocol inventory integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validate inventory and coverage gate rejection cases
+        run: |
+          python3 -B scripts/test-protocol-coverage.py
+          python3 -B scripts/check-protocol-coverage.py --audit

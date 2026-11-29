@@ -3,8 +3,21 @@ import { diveComputerFilters } from "./bluetooth-discovery.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
 try {
-  const { default: init, downloadShearwater, exportDiveJson, exportUddf, shearwaterServiceUuid, parseShearwaterDive } = await import("./pkg/divecomputer_wasm.js");
-  await init();
+  const bindings = await import("./pkg/divecomputer_wasm.js");
+  await bindings.default();
+  const shearwaterServiceUuid = bindings.shearwaterServiceUuid;
+  // Keep the previous generated build usable while source changes await a rebuild.
+  const profiles = bindings.bluetoothProfiles?.() ?? [{ family: "shearwater", service: shearwaterServiceUuid() }];
+  const parseDeviceDive = (data, metadata) => bindings.parseDeviceDive
+    ? bindings.parseDeviceDive(data, metadata)
+    : legacyBinding("parseShearwaterDive", metadata, data);
+  const downloadDevice = bindings.downloadDevice ?? ((device, _family, fingerprint, callback) => bindings.downloadShearwater(device, fingerprint, callback));
+  const exportDeviceDiveJson = bindings.exportDeviceDiveJson ?? ((dives, metadata) => legacyBinding("exportDiveJson", metadata, dives));
+  const exportDeviceUddf = bindings.exportDeviceUddf ?? ((dives, metadata) => legacyBinding("exportUddf", metadata, dives));
+  function legacyBinding(name, metadata, data) {
+    if (metadata.family !== "shearwater") throw new Error("This protocol needs the updated browser build. Its raw data has been preserved.");
+    return bindings[name](data);
+  }
   const importFile = document.getElementById("import");
   importFile.disabled = false;
   const connectionError = document.getElementById("connection-error");
@@ -35,10 +48,7 @@ try {
   };
 
   function addRow(dive, index) {
-    // The fingerprint is the dive start time, u32 big-endian seconds on the device's
-    // local clock, so it is shown without a time zone.
-    const seconds = new DataView(dive.fingerprint.buffer, dive.fingerprint.byteOffset).getUint32(0);
-    const start = new Date(seconds * 1000).toISOString().replace("T", " ").slice(0, 19);
+    const start = dive.dive?.start?.replace("T", " ") ?? "Unknown";
     const row = rows.insertRow();
     const parsed = dive.dive;
     const summary = parsed
@@ -84,7 +94,7 @@ try {
     try {
       const file = importFile.files[0];
       checkFile(file);
-      result = readSavedDives(await file.text(), parseShearwaterDive);
+      result = readSavedDives(await file.text(), (data, metadata) => parseDeviceDive(data, metadata));
       result.dives.forEach(addRow);
       table.hidden = false;
       saveButton.hidden = false;
@@ -111,8 +121,8 @@ try {
       device = await navigator.bluetooth.requestDevice({
         ...(document.getElementById("show-all-devices").checked
           ? { acceptAllDevices: true }
-          : { filters: diveComputerFilters(shearwaterServiceUuid()) }),
-        optionalServices: [shearwaterServiceUuid()],
+          : { filters: diveComputerFilters(shearwaterServiceUuid(), profiles) }),
+        optionalServices: profiles.map((profile) => profile.service),
       });
     } catch (error) {
       busy = false;
@@ -131,6 +141,7 @@ try {
 
     downloadButton.disabled = true;
     importFile.disabled = true;
+    const previousResult = result;
     result = null;
     saveButton.hidden = true;
     saveDiveJsonButton.hidden = saveUddfButton.hidden = true;
@@ -141,13 +152,18 @@ try {
     try {
       if (!device.gatt) throw new Error("The selected device has no Bluetooth GATT server.");
       const server = await device.gatt.connect();
-      try {
-        await server.getPrimaryService(shearwaterServiceUuid());
-      } catch (error) {
-        if (error.name !== "NotFoundError") throw error;
-        throw new Error("This device’s download protocol is not implemented yet. Downloads currently support Shearwater Petrel-family devices; Aqualung downloads are not implemented.");
+      let family;
+      for (const { family: candidate, service } of profiles) {
+        try {
+          await server.getPrimaryService(service);
+          family = candidate;
+          break;
+        } catch (error) {
+          if (error.name !== "NotFoundError") throw error;
+        }
       }
-      result = await downloadShearwater(device, null, (dive) => {
+      if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
+      result = await downloadDevice(device, family, null, (dive) => {
         addRow(dive, count++);
         setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
       });
@@ -156,7 +172,17 @@ try {
       saveButton.hidden = result.dives.length === 0;
       saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((dive) => dive.dive);
     } catch (error) {
-      setStatus(`Download failed: ${error.message}`, true);
+      if (previousResult) {
+        result = previousResult;
+        rows.replaceChildren();
+        result.dives.forEach(addRow);
+        saveButton.hidden = false;
+        saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((dive) => dive.dive);
+      }
+      const disconnected = device.gatt?.connected === false || /GATT Server is disconnected/i.test(error.message);
+      const retry = disconnected ? " Put the dive computer back in Bluetooth upload mode, keep it nearby, then click Connect and download again." : "";
+      const preserved = previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
+      setStatus(`Download failed: ${error.message}${retry}${preserved}`, true);
     } finally {
       device.gatt?.disconnect();
       busy = false;
@@ -167,29 +193,32 @@ try {
 
   saveButton.addEventListener("click", () => {
     const json = JSON.stringify({
+      family: result.family,
+      modelCode: result.modelCode,
+      referenceYear: result.referenceYear,
       device: result.deviceName,
       model: result.model,
       serial: result.serial,
       firmware: result.firmware,
       dives: result.dives.map((dive) => ({ fingerprint: hex(dive.fingerprint), data: hex(dive.data), dive: dive.dive, parseError: dive.parseError })),
     }, null, 2);
-    save(json, "application/json", `shearwater-${result.serial}.json`);
+    save(json, "application/json", `${result.family}-${result.serial}.json`);
   });
 
   function saveExport(format, exporter, type, extension) {
     // Dives that failed to parse cannot be exported; the raw JSON save keeps them.
     const parsed = result.dives.filter((dive) => dive.dive);
     try {
-      const text = exporter(parsed.map((dive) => dive.data));
-      save(text, type, `shearwater-${result.serial}.${extension}`);
+      const text = exporter(parsed.map((dive) => dive.data), result);
+      save(text, type, `${result.family}-${result.serial}.${extension}`);
       const skipped = result.dives.length - parsed.length;
       setStatus(`Saved ${parsed.length} dives as ${format}${skipped ? `; ${skipped} that failed to parse were left out` : ""}.`);
     } catch (error) {
       setStatus(`${format} export failed: ${error.message}`, true);
     }
   }
-  saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDiveJson, "application/vnd.dive+json", "divejson"));
-  saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportUddf, "application/xml", "uddf"));
+  saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDeviceDiveJson, "application/vnd.dive+json", "divejson"));
+  saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportDeviceUddf, "application/xml", "uddf"));
 } catch (error) {
   downloadButton.disabled = true;
   document.getElementById("import").disabled = true;

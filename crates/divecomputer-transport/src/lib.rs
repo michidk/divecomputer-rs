@@ -5,3 +5,10 @@
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub mod web;
+
+/// Read-only mounted-device filesystem backend.
+#[cfg(all(
+    feature = "files",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
+pub mod files;
