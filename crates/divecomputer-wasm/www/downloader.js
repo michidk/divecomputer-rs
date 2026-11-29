@@ -120,7 +120,10 @@ try {
       if (error.message === "Bluetooth adapter not available.") {
         setBluetoothAvailability(false, adapterUnavailable);
       } else {
-        setStatus(`No device selected: ${error.message}`, true);
+        const pickerCancelled = error.name === "NotFoundError" && error.message === "User cancelled the requestDevice() chooser.";
+        setStatus(pickerCancelled
+          ? "No dive computer was selected. If you just allowed Bluetooth access, click Connect and download again to try opening the device picker. Put your Shearwater in Bluetooth upload mode, then select it in the picker."
+          : `Could not open the device picker: ${error.message}`, !pickerCancelled);
         updateConnectButton();
       }
       return;

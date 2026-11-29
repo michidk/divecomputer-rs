@@ -160,12 +160,22 @@ test("adapter failure in the picker disables connect until availability recovers
 test("dismissing the picker leaves connect available for another attempt", async () => {
   const bluetooth = new window.EventTarget();
   bluetooth.getAvailability = async () => true;
-  bluetooth.requestDevice = async () => { throw new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError"); };
+  let requests = 0;
+  bluetooth.requestDevice = async () => {
+    requests += 1;
+    throw new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError");
+  };
   await loadDownloader(bluetooth, "picker-cancelled");
   const button = document.getElementById("download");
   button.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(button.disabled).toBe(false);
   expect(document.getElementById("connection-error").hidden).toBe(true);
-  expect(document.getElementById("status").classList.contains("error")).toBe(true);
+  expect(document.getElementById("status").classList.contains("error")).toBe(false);
+  expect(document.getElementById("status").textContent).toContain("If you just allowed Bluetooth access");
+  expect(document.getElementById("import").disabled).toBe(false);
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(requests).toBe(2);
+  expect(button.disabled).toBe(false);
 });
