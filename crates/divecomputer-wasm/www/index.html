@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Download Shearwater dives over Bluetooth and save them as DiveJSON or UDDF.">
+  <meta name="description" content="Choose a Bluetooth dive computer and download supported devices as DiveJSON or UDDF.">
   <title>Download your dives</title>
   <link rel="stylesheet" href="tools.css">
 </head>
@@ -15,11 +15,11 @@
   </nav>
   <main>
     <h1>Download your dives</h1>
-    <p>Connect a Shearwater dive computer over Bluetooth, then save your dives as DiveJSON or UDDF. Your dive logs stay on this device.</p>
-    <section class="workspace" aria-label="Shearwater downloader">
-      <h2>Connect a Shearwater computer</h2>
-      <p>Use Chrome or Edge on desktop or Android with Bluetooth enabled. Put your dive computer in Bluetooth upload mode before connecting.</p>
-      <p>Supports the Shearwater Petrel family, including Perdix, Teric and Peregrine. Downloads have been tested with simulated devices; hardware compatibility is still being verified.</p>
+    <p>Choose your dive computer over Bluetooth, then save supported downloads as DiveJSON or UDDF. Your dive logs stay on this device.</p>
+    <section class="workspace" aria-label="Dive computer downloader">
+      <h2>Connect a dive computer</h2>
+      <p>Use Chrome or Edge on desktop or Android with Bluetooth enabled. Put your dive computer in Bluetooth upload or pairing mode before connecting.</p>
+      <p>The picker shows all Bluetooth devices. Download support currently covers the Shearwater Petrel family, including Perdix, Teric and Peregrine. Aqualung and other download protocols are not implemented yet. Downloads have been tested with simulated devices; hardware compatibility is still being verified.</p>
       <p id="status" role="status" aria-live="polite">Loading downloader…</p>
       <p id="connection-error" class="connection-error" role="alert" hidden></p>
       <button id="download" type="button" disabled aria-describedby="connection-error">Connect and download</button>

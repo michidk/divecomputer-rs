@@ -20,9 +20,6 @@ try {
   };
   const adapterUnavailable = "Bluetooth adapter unavailable. Check Bluetooth in your system and browser, then reload this page to check again. You can still reopen a raw JSON backup below.";
 
-  // Advertised name prefixes from the specification (shearwater.md, "Devices").
-  const NAME_PREFIXES = ["Predator", "Petrel", "NERD", "Perdix", "Teric", "Peregrine", "Tern"];
-
   const saveButton = document.getElementById("save");
   const saveDiveJsonButton = document.getElementById("save-divejson");
   const saveUddfButton = document.getElementById("save-uddf");
@@ -111,7 +108,7 @@ try {
     let device;
     try {
       device = await navigator.bluetooth.requestDevice({
-        filters: NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
+        acceptAllDevices: true,
         optionalServices: [shearwaterServiceUuid()],
       });
     } catch (error) {
@@ -122,7 +119,7 @@ try {
       } else {
         const pickerCancelled = error.name === "NotFoundError" && error.message === "User cancelled the requestDevice() chooser.";
         setStatus(pickerCancelled
-          ? "No dive computer was selected. If you just allowed Bluetooth access, click Connect and download again to try opening the device picker. Put your Shearwater in Bluetooth upload mode, then select it in the picker."
+          ? "No dive computer was selected. If you just allowed Bluetooth access, click Connect and download again to try opening the device picker. Put your dive computer in Bluetooth upload or pairing mode, then select it in the picker."
           : `Could not open the device picker: ${error.message}`, !pickerCancelled);
         updateConnectButton();
       }
@@ -136,9 +133,17 @@ try {
     saveDiveJsonButton.hidden = saveUddfButton.hidden = true;
     rows.replaceChildren();
     table.hidden = false;
-    setStatus(`Connecting to ${device.name}…`);
+    setStatus(`Checking ${device.name || "dive computer"}…`);
     let count = 0;
     try {
+      if (!device.gatt) throw new Error("The selected device has no Bluetooth GATT server.");
+      const server = await device.gatt.connect();
+      try {
+        await server.getPrimaryService(shearwaterServiceUuid());
+      } catch (error) {
+        if (error.name !== "NotFoundError") throw error;
+        throw new Error("This device’s download protocol is not implemented yet. Downloads currently support Shearwater Petrel-family devices; Aqualung downloads are not implemented.");
+      }
       result = await downloadShearwater(device, null, (dive) => {
         addRow(dive, count++);
         setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
@@ -150,6 +155,7 @@ try {
     } catch (error) {
       setStatus(`Download failed: ${error.message}`, true);
     } finally {
+      device.gatt?.disconnect();
       busy = false;
       updateConnectButton();
       importFile.disabled = false;

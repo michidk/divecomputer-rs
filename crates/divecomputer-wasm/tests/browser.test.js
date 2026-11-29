@@ -179,3 +179,34 @@ test("dismissing the picker leaves connect available for another attempt", async
   expect(requests).toBe(2);
   expect(button.disabled).toBe(false);
 });
+
+
+test("discovery accepts any device and unsupported protocols stop before a download starts", async () => {
+  let options;
+  let service;
+  let disconnected = false;
+  const device = {
+    name: "Aqualung",
+    gatt: {
+      connect: async () => ({ getPrimaryService: async (uuid) => {
+        service = uuid;
+        throw new DOMException("No matching service", "NotFoundError");
+      } }),
+      disconnect: () => { disconnected = true; },
+    },
+  };
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async (requested) => { options = requested; return device; };
+  await loadDownloader(bluetooth, "unsupported-protocol");
+  const button = document.getElementById("download");
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(options.acceptAllDevices).toBe(true);
+  expect(options.filters).toBeUndefined();
+  expect(options.optionalServices).toContain(service);
+  expect(document.getElementById("status").textContent).toContain("download protocol is not implemented yet");
+  expect(document.getElementById("save").hidden).toBe(true);
+  expect(button.disabled).toBe(false);
+  expect(disconnected).toBe(true);
+});
