@@ -1,4 +1,5 @@
 import { checkFile, readSavedDives, save } from "./files.js";
+import { diveComputerFilters } from "./bluetooth-discovery.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
 try {
@@ -108,7 +109,9 @@ try {
     let device;
     try {
       device = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
+        ...(document.getElementById("show-all-devices").checked
+          ? { acceptAllDevices: true }
+          : { filters: diveComputerFilters(shearwaterServiceUuid()) }),
         optionalServices: [shearwaterServiceUuid()],
       });
     } catch (error) {

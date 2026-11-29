@@ -132,7 +132,7 @@ test("missing adapter shows an alert beside the disabled connect button and raw 
   expect(alert.hidden).toBe(false);
   expect(alert.getAttribute("role")).toBe("alert");
   expect(alert.textContent).toContain("Bluetooth adapter unavailable");
-  expect(button.previousElementSibling).toBe(alert);
+  expect(button.previousElementSibling === alert).toBe(true);
   await select(document.getElementById("import"), JSON.stringify({ dives: [{ fingerprint: "00000001", data: "0102" }] }), "raw.json");
   expect(button.disabled).toBe(true);
   expect(alert.hidden).toBe(false);
@@ -181,7 +181,7 @@ test("dismissing the picker leaves connect available for another attempt", async
 });
 
 
-test("discovery accepts any device and unsupported protocols stop before a download starts", async () => {
+test("known-device discovery includes i770R and unsupported protocols stop before a download starts", async () => {
   let options;
   let service;
   let disconnected = false;
@@ -202,11 +202,40 @@ test("discovery accepts any device and unsupported protocols stop before a downl
   const button = document.getElementById("download");
   button.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(options.acceptAllDevices).toBe(true);
-  expect(options.filters).toBeUndefined();
+  expect(options.acceptAllDevices).toBeUndefined();
+  expect(options.filters).toContainEqual({ namePrefix: "FQ" });
+  expect(options.filters).toContainEqual({ services: ["cb3c4555-d670-4670-bc20-b61dbc851e9a"] });
+  expect(options.filters).toContainEqual({ services: [service] });
+  for (const unrelated of ["Nanoleaf A19 791", "KICKR CORE 2151", ""]) {
+    expect(options.filters.some((filter) => filter.namePrefix && unrelated.startsWith(filter.namePrefix))).toBe(false);
+  }
   expect(options.optionalServices).toContain(service);
   expect(document.getElementById("status").textContent).toContain("download protocol is not implemented yet");
   expect(document.getElementById("save").hidden).toBe(true);
   expect(button.disabled).toBe(false);
   expect(disconnected).toBe(true);
+});
+
+
+test("show all devices bypasses known-device filters for the next picker request", async () => {
+  const requests = [];
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async (options) => {
+    requests.push(options);
+    throw new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError");
+  };
+  await loadDownloader(bluetooth, "all-devices-override");
+  const button = document.getElementById("download");
+  const checkbox = document.getElementById("show-all-devices");
+  expect(checkbox.checked).toBe(false);
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  checkbox.checked = true;
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(requests[0].filters.length).toBeGreaterThan(0);
+  expect(requests[1].filters).toBeUndefined();
+  expect(requests[1].acceptAllDevices).toBe(true);
+  expect(requests[1].optionalServices).toEqual(requests[0].optionalServices);
 });
