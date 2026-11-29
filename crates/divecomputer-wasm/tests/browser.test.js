@@ -254,7 +254,9 @@ test("a disconnected retry preserves the previous raw backup and its save button
   await loadDownloader(bluetooth, "disconnected-retry");
   await select(document.getElementById("import"), JSON.stringify({ dives: [{ fingerprint: "00000001", data: "0102" }] }), "raw.json");
   document.getElementById("download").click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 150 && document.getElementById("download").disabled; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   expect(document.getElementById("save").hidden).toBe(false);
   expect(document.querySelectorAll("tbody tr").length).toBe(1);
   expect(document.getElementById("status").textContent).toContain("Previous 1 dives are still available");

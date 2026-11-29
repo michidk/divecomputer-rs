@@ -88,3 +88,19 @@ test("Garmin FIT files parse and export through actual generic Wasm bindings", (
   expect(exported.dives.length).toBe(1);
   expect(bindings.exportDeviceUddf([raw], metadata)).toContain("2024-06-01T10:00:00");
 });
+
+test("real Wasm reuses a connected GATT server when opening the protocol link", async () => {
+  let connectCalls = 0;
+  let serviceCalls = 0;
+  const device = {
+    name: "FQ001124",
+    gatt: {
+      connected: true,
+      async connect() { connectCalls++; throw new Error("redundant connect"); },
+      async getPrimaryService() { serviceCalls++; throw new Error("service lookup reached"); },
+    },
+  };
+  await expect(bindings.downloadDevice(device, "pelagic-atom2", null, null)).rejects.toThrow("service lookup reached");
+  expect(connectCalls).toBe(0);
+  expect(serviceCalls).toBe(1);
+});

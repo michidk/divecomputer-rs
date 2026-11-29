@@ -1,5 +1,6 @@
 import { checkFile, readSavedDives, save } from "./files.js";
 import { diveComputerFilters } from "./bluetooth-discovery.js";
+import { connectGatt } from "./bluetooth-connection.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
 try {
@@ -149,9 +150,11 @@ try {
     table.hidden = false;
     setStatus(`Checking ${device.name || "dive computer"}…`);
     let count = 0;
+    let phase = "Bluetooth connection";
     try {
-      if (!device.gatt) throw new Error("The selected device has no Bluetooth GATT server.");
-      const server = await device.gatt.connect();
+      const server = await connectGatt(device, setStatus);
+      phase = "Device service discovery";
+      setStatus(`Finding the download service on ${device.name || "dive computer"}…`);
       let family;
       for (const { family: candidate, service } of profiles) {
         try {
@@ -163,6 +166,8 @@ try {
         }
       }
       if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
+      phase = "Device download";
+      setStatus(`Starting download from ${device.name || "dive computer"}…`);
       result = await downloadDevice(device, family, null, (dive) => {
         addRow(dive, count++);
         setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
@@ -182,7 +187,7 @@ try {
       const disconnected = device.gatt?.connected === false || /GATT Server is disconnected/i.test(error.message);
       const retry = disconnected ? " Put the dive computer back in Bluetooth upload mode, keep it nearby, then click Connect and download again." : "";
       const preserved = previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
-      setStatus(`Download failed: ${error.message}${retry}${preserved}`, true);
+      setStatus(`${phase} failed: ${error.message}${retry}${preserved}`, true);
     } finally {
       device.gatt?.disconnect();
       busy = false;

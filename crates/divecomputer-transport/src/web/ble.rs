@@ -53,7 +53,11 @@ impl WebBluetoothLink {
         let server = device
             .gatt()
             .ok_or(Error::Unsupported("the device has no GATT server"))?;
-        let server = server.connect().await.map_err(js_error)?;
+        let server = if server.connected() {
+            server
+        } else {
+            server.connect().await.map_err(js_error)?
+        };
         let service = server
             .get_primary_service_with_str(service)
             .await
