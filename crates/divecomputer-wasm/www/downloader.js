@@ -3,6 +3,7 @@ import { diveComputerFilters } from "./bluetooth-discovery.js";
 import { connectGatt } from "./bluetooth-connection.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
+const selectButton = document.getElementById("select-device");
 try {
   const bindings = await import("./pkg/divecomputer_wasm.js");
   await bindings.default();
@@ -24,8 +25,10 @@ try {
   const connectionError = document.getElementById("connection-error");
   let bluetoothAvailable = Boolean(navigator.bluetooth);
   let busy = false;
+  let selectedDevice = null;
   const updateConnectButton = () => {
-    downloadButton.disabled = busy || !bluetoothAvailable;
+    selectButton.disabled = busy || !bluetoothAvailable;
+    downloadButton.disabled = busy || !bluetoothAvailable || !selectedDevice;
   };
   const setBluetoothAvailability = (available, message = "") => {
     bluetoothAvailable = available;
@@ -112,7 +115,7 @@ try {
     }
   });
 
-  downloadButton.addEventListener("click", async () => {
+  selectButton.addEventListener("click", async () => {
     if (busy || !bluetoothAvailable) return;
     busy = true;
     updateConnectButton();
@@ -133,14 +136,26 @@ try {
       } else {
         const pickerCancelled = error.name === "NotFoundError" && error.message === "User cancelled the requestDevice() chooser.";
         setStatus(pickerCancelled
-          ? "No dive computer was selected. If you just allowed Bluetooth access, click Connect and download again to try opening the device picker. Put your dive computer in Bluetooth upload or pairing mode, then select it in the picker."
+          ? "No dive computer was selected. If you just allowed Bluetooth access, click Select device again to try opening the device picker. Put your dive computer in Bluetooth upload or pairing mode, then select it in the picker."
           : `Could not open the device picker: ${error.message}`, !pickerCancelled);
         updateConnectButton();
       }
       return;
     }
 
-    downloadButton.disabled = true;
+    selectedDevice = device;
+    document.getElementById("selected-device").textContent = `Selected: ${device.name || "Unnamed Bluetooth device"}`;
+    setStatus("Device selected. Put it in Bluetooth upload mode, then click Connect and download.");
+    busy = false;
+    importFile.disabled = false;
+    updateConnectButton();
+  });
+
+  downloadButton.addEventListener("click", async () => {
+    if (busy || !bluetoothAvailable || !selectedDevice) return;
+    const device = selectedDevice;
+    busy = true;
+    updateConnectButton();
     importFile.disabled = true;
     const previousResult = result;
     result = null;
@@ -169,15 +184,23 @@ try {
       phase = "Device download";
       setStatus(`Starting download from ${device.name || "dive computer"}…`);
       result = await downloadDevice(device, family, null, (dive) => {
+        // Keep each received record saveable even if a later read or close fails.
+        if (dive.metadata || family === "shearwater") {
+          result ??= { ...(dive.metadata ?? { family }), deviceName: device.name, incomplete: true, dives: [] };
+          result.dives.push(dive);
+          saveButton.hidden = false;
+          saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((entry) => entry.dive);
+        }
         addRow(dive, count++);
         setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
       });
       result.deviceName = device.name;
-      setStatus(`${result.model}, serial ${result.serial}, firmware ${result.firmware}: ${result.dives.length} dives downloaded.`);
+      const cleanup = result.cleanupWarning ? ` ${result.cleanupWarning}. The downloaded logs are available to save.` : "";
+      setStatus(`${result.model}, serial ${result.serial}, firmware ${result.firmware}: ${result.dives.length} dives downloaded.${cleanup}`, Boolean(result.cleanupWarning));
       saveButton.hidden = result.dives.length === 0;
       saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((dive) => dive.dive);
     } catch (error) {
-      if (previousResult) {
+      if (!result?.dives?.length && previousResult) {
         result = previousResult;
         rows.replaceChildren();
         result.dives.forEach(addRow);
@@ -186,7 +209,9 @@ try {
       }
       const disconnected = device.gatt?.connected === false || /GATT Server is disconnected/i.test(error.message);
       const retry = disconnected ? " Put the dive computer back in Bluetooth upload mode, keep it nearby, then click Connect and download again." : "";
-      const preserved = previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
+      const preserved = result?.incomplete
+        ? ` ${result.dives.length} dives received before interruption. Use Save raw dives (JSON) to keep them, including parser errors.`
+        : previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
       setStatus(`${phase} failed: ${error.message}${retry}${preserved}`, true);
     } finally {
       device.gatt?.disconnect();
@@ -198,6 +223,8 @@ try {
 
   saveButton.addEventListener("click", () => {
     const json = JSON.stringify({
+      incomplete: result.incomplete ?? false,
+      cleanupWarning: result.cleanupWarning,
       family: result.family,
       modelCode: result.modelCode,
       referenceYear: result.referenceYear,
@@ -225,6 +252,7 @@ try {
   saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDeviceDiveJson, "application/vnd.dive+json", "divejson"));
   saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportDeviceUddf, "application/xml", "uddf"));
 } catch (error) {
+  selectButton.disabled = true;
   downloadButton.disabled = true;
   document.getElementById("import").disabled = true;
   status.classList.add("error");

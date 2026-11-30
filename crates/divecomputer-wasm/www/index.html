@@ -24,7 +24,9 @@
       <p id="discovery-help" class="muted">Enable this if your dive computer is missing from the list.</p>
       <p id="status" role="status" aria-live="polite">Loading downloader…</p>
       <p id="connection-error" class="connection-error" role="alert" hidden></p>
+      <button id="select-device" type="button" disabled aria-describedby="connection-error">Select device</button>
       <button id="download" type="button" disabled aria-describedby="connection-error">Connect and download</button>
+      <p id="selected-device" class="muted" aria-live="polite">No device selected.</p>
       <details class="raw-import">
         <summary>Reopen a raw JSON backup</summary>
         <p>Open a file previously saved with “Save raw dives (JSON)” in this downloader to export it as DiveJSON or UDDF without reconnecting your dive computer.</p>

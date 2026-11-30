@@ -1,6 +1,7 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import init, { convertDiveJsonToUddf, convertUddfToDiveJson, parseShearwaterDive } from "../www/pkg/divecomputer_wasm.js";
+import * as bindings from "../www/pkg/divecomputer_wasm.js";
 import { checkFile, MAX_FILE_BYTES, outputName, readSavedDives, sourceFormat } from "../www/files.js";
 
 await init({ module_or_path: await Bun.file(new URL("../www/pkg/divecomputer_wasm_bg.wasm", import.meta.url)).arrayBuffer() });
@@ -126,7 +127,7 @@ test("missing adapter shows an alert beside the disabled connect button and raw 
   const bluetooth = new window.EventTarget();
   bluetooth.getAvailability = async () => false;
   await loadDownloader(bluetooth, "missing-adapter");
-  const button = document.getElementById("download");
+  const button = document.getElementById("select-device");
   const alert = document.getElementById("connection-error");
   expect(button.disabled).toBe(true);
   expect(alert.hidden).toBe(false);
@@ -148,7 +149,7 @@ test("adapter failure in the picker disables connect until availability recovers
   bluetooth.getAvailability = async () => true;
   bluetooth.requestDevice = async () => { throw new DOMException("Bluetooth adapter not available.", "NotFoundError"); };
   await loadDownloader(bluetooth, "picker-adapter-error");
-  const button = document.getElementById("download");
+  const button = document.getElementById("select-device");
   button.click();
   expect(button.disabled).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -166,7 +167,7 @@ test("dismissing the picker leaves connect available for another attempt", async
     throw new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError");
   };
   await loadDownloader(bluetooth, "picker-cancelled");
-  const button = document.getElementById("download");
+  const button = document.getElementById("select-device");
   button.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(button.disabled).toBe(false);
@@ -199,8 +200,10 @@ test("known-device discovery includes i770R and unsupported protocols stop befor
   bluetooth.getAvailability = async () => true;
   bluetooth.requestDevice = async (requested) => { options = requested; return device; };
   await loadDownloader(bluetooth, "unsupported-protocol");
-  const button = document.getElementById("download");
+  const button = document.getElementById("select-device");
   button.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  document.getElementById("download").click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(options.acceptAllDevices).toBeUndefined();
   expect(options.filters).toContainEqual({ namePrefix: "FQ" });
@@ -226,7 +229,7 @@ test("show all devices bypasses known-device filters for the next picker request
     throw new DOMException("User cancelled the requestDevice() chooser.", "NotFoundError");
   };
   await loadDownloader(bluetooth, "all-devices-override");
-  const button = document.getElementById("download");
+  const button = document.getElementById("select-device");
   const checkbox = document.getElementById("show-all-devices");
   expect(checkbox.checked).toBe(false);
   button.click();
@@ -252,6 +255,8 @@ test("a disconnected retry preserves the previous raw backup and its save button
     },
   });
   await loadDownloader(bluetooth, "disconnected-retry");
+  document.getElementById("select-device").click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   await select(document.getElementById("import"), JSON.stringify({ dives: [{ fingerprint: "00000001", data: "0102" }] }), "raw.json");
   document.getElementById("download").click();
   for (let i = 0; i < 150 && document.getElementById("download").disabled; i++) {
@@ -262,4 +267,80 @@ test("a disconnected retry preserves the previous raw backup and its save button
   expect(document.getElementById("status").textContent).toContain("Previous 1 dives are still available");
   expect(document.getElementById("status").textContent).toContain("Bluetooth upload mode");
   expect(document.getElementById("download").disabled).toBe(false);
+});
+
+test("an interrupted download saves received raw records with their parsing metadata", async () => {
+  const metadata = { family: "pelagic-atom2", modelCode: 0x4651, serial: "001124", referenceYear: 2026 };
+  const raw = { metadata, fingerprint: new Uint8Array(16).fill(0xab), data: new Uint8Array([0xbb, 0x1b, 0x1c]), parseError: "invalid BCD digit" };
+  const download = spyOn(bindings, "downloadDevice").mockImplementation(async (_device, _family, _fingerprint, callback) => {
+    callback(raw);
+    throw new Error("GATT Server is disconnected");
+  });
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async () => ({ name: "FQ001124", gatt: {
+    connected: true,
+    async getPrimaryService(uuid) { if (uuid !== "cb3c4555-d670-4670-bc20-b61dbc851e9a") throw new DOMException("missing", "NotFoundError"); return {}; },
+    disconnect() {},
+  } });
+  let blob;
+  const createUrl = spyOn(URL, "createObjectURL").mockImplementation((value) => { blob = value; return "blob:test"; });
+  const click = spyOn(window.HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    await loadDownloader(bluetooth, "partial-download");
+  document.getElementById("select-device").click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+    document.getElementById("download").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.getElementById("save").hidden).toBe(false);
+    expect(document.getElementById("status").textContent).toContain("1 dives received before interruption");
+    expect(document.querySelectorAll("tbody tr").length).toBe(1);
+    document.getElementById("save").click();
+    const saved = JSON.parse(await blob.text());
+    expect(saved).toMatchObject({ ...metadata, incomplete: true });
+    expect(saved.dives[0].data).toBe("bb1b1c");
+    expect(saved.dives[0].parseError).toBe("invalid BCD digit");
+    expect(readSavedDives(JSON.stringify(saved), () => { throw new Error("still malformed"); }).dives[0].data).toEqual(raw.data);
+    download.mockImplementation(async (_device, _family, _fingerprint, callback) => {
+      callback(raw);
+      return { ...metadata, model: "i770R", firmware: "test", dives: [raw], cleanupWarning: "Final device close failed: disconnected" };
+    });
+    document.getElementById("download").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.getElementById("status").textContent).toContain("1 dives downloaded");
+    expect(document.getElementById("status").textContent).toContain("Final device close failed");
+    expect(document.getElementById("save").hidden).toBe(false);
+    document.getElementById("save").click();
+    expect(JSON.parse(await blob.text()).incomplete).toBe(false);
+
+  } finally { download.mockRestore(); createUrl.mockRestore(); click.mockRestore(); }
+});
+
+test("selection and connection are separate, with connection retries reusing the selected device", async () => {
+  let selections = 0;
+  let connections = 0;
+  const bluetooth = new window.EventTarget();
+  bluetooth.getAvailability = async () => true;
+  bluetooth.requestDevice = async () => { selections++; return { name: "FQ001124", gatt: {
+    async connect() { connections++; throw new DOMException("permission rejected", "SecurityError"); },
+    disconnect() {},
+  } }; };
+  await loadDownloader(bluetooth, "separate-selection");
+  const select = document.getElementById("select-device");
+  const connect = document.getElementById("download");
+  expect(select).not.toBeNull();
+  expect(select.disabled).toBe(false);
+  expect(connect.disabled).toBe(true);
+  select.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(selections).toBe(1);
+  expect(connections).toBe(0);
+  expect(document.getElementById("selected-device").textContent).toContain("FQ001124");
+  expect(connect.disabled).toBe(false);
+  for (let i = 0; i < 2; i++) {
+    connect.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect(selections).toBe(1);
+  expect(connections).toBe(2);
 });

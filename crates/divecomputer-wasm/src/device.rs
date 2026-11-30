@@ -13,7 +13,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
 /// Protocol and device context saved with raw records.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawMetadata {
     pub(crate) family: String,
@@ -77,7 +77,9 @@ fn serialize_dive(metadata: &RawMetadata, data: &[u8]) -> Result<JsValue, JsErro
 
 /// Downloads from the explicit family selected by GATT service discovery.
 /// Results include family and model metadata for re-parsing backups. Callbacks
-/// receive each raw record and its parsed summary using that same context.
+/// receive each raw record, its parsed summary and `metadata` for saving interrupted
+/// downloads. A completed Pelagic transfer may include `cleanupWarning` if only
+/// the final close command failed; its downloaded records remain usable.
 ///
 /// # Errors
 /// Unsupported family, GATT/session failure, or a callback exception.
@@ -98,7 +100,7 @@ pub async fn download_device(
         .map_err(|_| JsError::new("browser reference year outside supported range"))?;
     let dives = Array::new();
     let mut callback_error = None;
-    let (model, code, serial, firmware) = match family {
+    let identity = match family {
         "pelagic-atom2" => {
             download_pelagic(
                 &device,
@@ -141,6 +143,13 @@ pub async fn download_device(
     if let Some(error) = callback_error {
         return Err(JsError::new(&format!("onDive threw: {error:?}")));
     }
+    let DownloadedIdentity {
+        model,
+        code,
+        serial,
+        firmware,
+        cleanup_warning,
+    } = identity;
     let object = Object::new();
     for (key, value) in [
         ("referenceYear", reference_year.into()),
@@ -149,6 +158,10 @@ pub async fn download_device(
         ("modelCode", code.map_or(JsValue::NULL, JsValue::from)),
         ("serial", serial.map_or(JsValue::NULL, JsValue::from)),
         ("firmware", firmware.into()),
+        (
+            "cleanupWarning",
+            cleanup_warning.map_or(JsValue::NULL, JsValue::from),
+        ),
         ("dives", dives.into()),
     ] {
         Reflect::set(&object, &key.into(), &value)
@@ -157,7 +170,13 @@ pub async fn download_device(
     Ok(object.into())
 }
 
-type DownloadedIdentity = (String, Option<u16>, Option<String>, String);
+struct DownloadedIdentity {
+    model: String,
+    code: Option<u16>,
+    serial: Option<String>,
+    firmware: String,
+    cleanup_warning: Option<String>,
+}
 
 async fn download_pelagic(
     device: &BluetoothDevice,
@@ -199,19 +218,22 @@ async fn download_pelagic(
         .await;
     let closed = session.close().await;
     result?;
-    closed?;
-    Ok((
-        identity.model().name().to_owned(),
-        Some(code),
-        Some(identity.serial().to_owned()),
-        identity
+    let cleanup_warning = closed
+        .err()
+        .map(|error| format!("Final device close failed: {error}"));
+    Ok(DownloadedIdentity {
+        model: identity.model().name().to_owned(),
+        code: Some(code),
+        serial: Some(identity.serial().to_owned()),
+        firmware: identity
             .version()
             .iter()
             .fold(String::new(), |mut output, byte| {
                 let _ = write!(output, "{byte:02X}");
                 output
             }),
-    ))
+        cleanup_warning,
+    })
 }
 
 async fn download_eon(
@@ -244,12 +266,13 @@ async fn download_eon(
         .await;
     let _ = session.close();
     result?;
-    Ok((
-        device.name().unwrap_or_else(|| "Suunto EON family".into()),
-        None,
-        Some(identity.serial),
-        format!("{:08X}", identity.firmware),
-    ))
+    Ok(DownloadedIdentity {
+        model: device.name().unwrap_or_else(|| "Suunto EON family".into()),
+        code: None,
+        serial: Some(identity.serial),
+        firmware: format!("{:08X}", identity.firmware),
+        cleanup_warning: None,
+    })
 }
 
 fn emit(
@@ -270,6 +293,12 @@ fn emit(
             ),
         };
         for (key, value) in [
+            (
+                "metadata",
+                metadata
+                    .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?,
+            ),
             ("fingerprint", Uint8Array::from(raw.fingerprint()).into()),
             ("data", Uint8Array::from(raw.data()).into()),
             ("dive", parsed),
@@ -363,14 +392,15 @@ async fn download_registered(
             .await;
         let _ = session.close();
         result?;
-        Ok((
-            device
+        Ok(DownloadedIdentity {
+            model: device
                 .name()
                 .unwrap_or_else(|| "Garmin FIT activity".into()),
-            None,
-            None,
-            String::new(),
-        ))
+            code: None,
+            serial: None,
+            firmware: String::new(),
+            cleanup_warning: None,
+        })
     } else {
         let mut session = divecomputer_protocol::halcyon_symbios::Symbios::connect(
             link,
@@ -389,16 +419,17 @@ async fn download_registered(
             .await;
         let _ = session.close();
         result?;
-        Ok((
-            device.name().unwrap_or_else(|| "Halcyon Symbios".into()),
-            Some(u16::from(identity.model)),
-            metadata.serial,
-            format!(
+        Ok(DownloadedIdentity {
+            model: device.name().unwrap_or_else(|| "Halcyon Symbios".into()),
+            code: Some(u16::from(identity.model)),
+            serial: metadata.serial,
+            firmware: format!(
                 "{}.{}.{}",
                 identity.firmware.first().copied().unwrap_or(0),
                 identity.firmware.get(1).copied().unwrap_or(0),
                 identity.firmware.get(2).copied().unwrap_or(0)
             ),
-        ))
+            cleanup_warning: None,
+        })
     }
 }
