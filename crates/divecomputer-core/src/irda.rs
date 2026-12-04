@@ -1,5 +1,6 @@
 //! Bounded SIR framing from the [IrDA transport specification](https://michidk.github.io/divecomputer-rs/spec/transports/irda.html).
-//! This codec does not implement `IrLAP` discovery, link negotiation or a USB dongle driver.
+//! The `link` module adds an experimental primary-side link stack. USB dongle drivers
+//! remain separate from this physical framing codec.
 use crate::{Error, Result, checksum::CRC_16_IBM_SDLC};
 use alloc::vec::Vec;
 
@@ -207,3 +208,6 @@ mod tests {
         Ok(())
     }
 }
+
+/// Primary-side link stack over checked physical frames.
+pub mod link;

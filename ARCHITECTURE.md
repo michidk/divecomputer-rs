@@ -410,4 +410,7 @@ timeouts. Native duplex USB claims additional CDC communications interfaces when
 requested and releases them on close. Synthetic bridge replay validation is pending.
 
 Core supplies a bounded incremental IrDA SIR codec with FCS validation and escaping.
-It does not establish IrLAP, IrLMP, TinyTP or USB dongle support.
+An experimental primary-side IrLAP/IrLMP/TinyTP stream adds six-slot discovery,
+window-one sequence tracking, duplicate suppression, bounded retries and unsegmented
+credit flow. It offers only 115200 baud and 64-byte information fields. Unsupported
+QoS and SAR are explicit errors. Physical USB dongle integration remains open.

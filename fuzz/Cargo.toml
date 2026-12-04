@@ -476,3 +476,17 @@ path = "fuzz_targets/frame-core-irda-sir.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "frame-core-irda-discovery"
+path = "fuzz_targets/frame-core-irda-discovery.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-irda-ua"
+path = "fuzz_targets/frame-core-irda-ua.rs"
+test = false
+doc = false
+bench = false
