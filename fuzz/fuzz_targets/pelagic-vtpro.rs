@@ -1,7 +1,7 @@
 fn main() {
     loop {
         honggfuzz::fuzz!(|data: &[u8]| {
-    divecomputer_fuzz::exercise("pelagic-vtpro", data);
+            divecomputer_fuzz::exercise("pelagic-vtpro", data);
         });
     }
 }

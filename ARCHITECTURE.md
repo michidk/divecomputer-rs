@@ -184,7 +184,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | Raw USB | `nusb` workers | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
 | USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
-| USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
+| USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native `NativeHid` shares those conventions |
 | BLE | Linux BlueZ through `zbus`; other OS backends open | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
 | Files | `std::fs` mounted directory | browser directory-upload `File` selection | Garmin, Divesoft, XDeep; direct MTP and directory-handle access remain open |
 
@@ -256,7 +256,7 @@ not code, and is checked against the spec's device tables in tests.
 | Property | Codec round trips (SLIP, HDLC, COBS), reader bounds | `proptest` |
 | Session replay | Each protocol against recorded device sessions | Replay transport + virtual `Clock` |
 | Parser snapshots | Raw dives from captures → dive model | `insta` |
-| Fuzzing | Every parser and every framing decoder | `cargo-fuzz` |
+| Fuzzing | 39 parser groups and exposed pure framing decoders; private session framing remains open | `honggfuzz` |
 | WebAssembly | Core, protocol and export crates build and pass tests on `wasm32-unknown-unknown` | `wasm-bindgen-test` |
 
 Recorded sessions are the project's most valuable asset. The CLI and the web app have a

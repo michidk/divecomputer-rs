@@ -321,3 +321,6 @@ mod tests {
         }
     }
 }
+
+mod frames;
+pub use frames::{FRAMES, exercise_all_frames, exercise_frame};

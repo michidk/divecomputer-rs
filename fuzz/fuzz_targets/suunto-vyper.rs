@@ -1,7 +1,7 @@
 fn main() {
     loop {
         honggfuzz::fuzz!(|data: &[u8]| {
-    divecomputer_fuzz::exercise("suunto-vyper", data);
+            divecomputer_fuzz::exercise("suunto-vyper", data);
         });
     }
 }

@@ -6,6 +6,7 @@ publish = false
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+divecomputer-core = { path = "../crates/divecomputer-core" }
 honggfuzz = "=0.5.63"
 divecomputer-protocol = { path = "../crates/divecomputer-protocol", features = ["shearwater", "pelagic-atom2", "suunto-eonsteel", "deepblu-cosmiq", "divesystem-idive", "uwatec-smart", "cressi-goa", "cressi-edy", "cressi-leonardo", "suunto-solution-eon", "suunto-vyper", "suunto-d9", "mares-iconhd", "mares-genius", "mares-nemo-puck-darwin", "pelagic-veo250", "pelagic-vtpro", "pelagic-i330r", "sporasub-sp2", "atomics-cobalt", "cochran-commander", "liquivision-lynx", "deepsix-excursion", "seac-screen", "halcyon-symbios", "reefnet-sensus", "hw-ostc3", "hw-ostc-legacy", "diverite-nitekq", "citizen-aqualand", "mclean-extreme", "tecdiving-divecomputereu", "oceans-s1", "xdeep-black", "zeagle-n2ition3", "tusa-dc-solar-link", "uwatec-aladin-memomouse", "divesoft-freedom", "garmin-descent"] }
 jiff = { version = "1.0.3", default-features = false }
@@ -293,3 +294,178 @@ test = false
 doc = false
 bench = false
 
+
+[[bin]]
+name = "frame-core-cobs"
+path = "fuzz_targets/frame-core-cobs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-slip"
+path = "fuzz_targets/frame-core-slip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-xmodem32"
+path = "fuzz_targets/frame-core-xmodem32.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-atomics-response"
+path = "fuzz_targets/frame-atomics-response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-atomics-version"
+path = "fuzz_targets/frame-atomics-version.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-cressi-goa"
+path = "fuzz_targets/frame-cressi-goa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-cressi-leonardo"
+path = "fuzz_targets/frame-cressi-leonardo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-deepblu-cosmiq"
+path = "fuzz_targets/frame-deepblu-cosmiq.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-deepsix-excursion"
+path = "fuzz_targets/frame-deepsix-excursion.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-divesystem-frame"
+path = "fuzz_targets/frame-divesystem-frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-divesystem-reply"
+path = "fuzz_targets/frame-divesystem-reply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-garmin-gfdi"
+path = "fuzz_targets/frame-garmin-gfdi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-halcyon-symbios"
+path = "fuzz_targets/frame-halcyon-symbios.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-liquivision-lynx"
+path = "fuzz_targets/frame-liquivision-lynx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-mares-response"
+path = "fuzz_targets/frame-mares-response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-mares-push"
+path = "fuzz_targets/frame-mares-push.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-mclean-extreme"
+path = "fuzz_targets/frame-mclean-extreme.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-pelagic-i330r"
+path = "fuzz_targets/frame-pelagic-i330r.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-pelagic-blocks"
+path = "fuzz_targets/frame-pelagic-blocks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-seac-screen"
+path = "fuzz_targets/frame-seac-screen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-sporasub-sp2"
+path = "fuzz_targets/frame-sporasub-sp2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-solar-link"
+path = "fuzz_targets/frame-solar-link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-uwatec-aladin"
+path = "fuzz_targets/frame-uwatec-aladin.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-zeagle-n2ition3"
+path = "fuzz_targets/frame-zeagle-n2ition3.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "all-frames"
+path = "fuzz_targets/all-frames.rs"
+test = false
+doc = false
+bench = false

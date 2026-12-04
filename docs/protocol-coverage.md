@@ -15,7 +15,9 @@ compilation and simulated device sessions. A user reports a completed i770R brow
 download, with two BCD parser failures visible in the summary. A later retry lost its
 Bluetooth connection. No raw session capture or firmware-specific attestation has
 been supplied, and the failed records have not yet been reproduced. Individual module READMEs describe unsupported layouts, unresolved
-units and required caller policies. Native serial/USB/IrDA backends remain incomplete;
+units and required caller policies. Native serial, HID and raw USB library backends compile on Linux, macOS and Windows.
+Linux BlueZ BLE has synthetic D-Bus replay coverage. Native Windows/macOS BLE, IrDA
+and automatic native family dispatch remain incomplete;
 the FileStore contract supplies host-mounted files rather than implementing USB storage.
 
 The generic registry exposes typed parser contexts for model-dependent records,
@@ -23,7 +25,8 @@ clock correlation and disputed fields. Browser download routes cover Shearwater,
 Pelagic Atom2 including the separate raw VTX GATT carriage, Suunto EON, Halcyon Symbios, Garmin GFDI V0/V1,
 DiveSystem/Ratio BLE models, Uwatec Smart BLE models and version-identified Mares
 Genius-generation BLE models. Binary-memory Mares devices sharing the same GATT
-service are rejected rather than sent object-protocol commands. Ratio backups retain the
+service select fixed memory framing using their identified version and product.
+Quad queries flash size and reconnects before applying its documented fallback. Ratio backups retain the
 identified firmware; Uwatec backups retain the device/host clock correlation.
 Uwatec bonding is managed by the browser/operating system, and downloaded records
 are emitted after the bounded bulk transfer completes. Other compiled

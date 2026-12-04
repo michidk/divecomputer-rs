@@ -19,5 +19,12 @@ Corpora, crashes and target output are ignored. Save a reproducible crash as a
 small regression fixture with its provenance before fixing a parser bug.
 
 Contexts and initial inputs are synthetic. Firmware coverage is incomplete, and
-no capture-derived corpus or hardware compatibility is claimed. Framing decoders
-still need dedicated targets; parser entry points do not substitute for them.
+no capture-derived corpus or hardware compatibility is claimed.
+
+There are also 24 named framing targets under `frame-*`, plus `all-frames`.
+Three leading bytes select expected commands, response counts and directions.
+Every decoder receives arbitrary unchanged bytes. COBS, SLIP and shared XMODEM
+frames additionally assert encoder/decoder round trips. CI runs a separate bounded
+smoke test over all 24 decoders. This covers the exposed pure framing APIs;
+private framing inside asynchronous family sessions still needs fuzz replay entry
+points. The separate parser targets do not cover those sessions.
