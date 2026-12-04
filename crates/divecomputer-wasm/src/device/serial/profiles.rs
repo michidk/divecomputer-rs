@@ -1,4 +1,5 @@
 //! Serial picker choices derived from the compiled application routes.
+use super::super::metadata::ostc::{Generation, Options};
 use super::super::{ParserContext, RawMetadata, metadata::LegacySuuntoModel};
 use divecomputer_protocol::pelagic_atom2::Model;
 use serde::Serialize;
@@ -25,32 +26,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
         reference_year: None,
         parser_context: None,
     };
-    for (family, label) in [
-        (
-            "pelagic-veo250",
-            "Oceanic Veo 250 / Veo 200 / related models",
-        ),
-        (
-            "cressi-goa",
-            "Cressi Goa / Cartesio / Neon / related models",
-        ),
-        ("seac-screen", "Seac Action / Screen / Tablet"),
-        ("citizen-aqualand", "Citizen Aqualand"),
-        ("cressi-edy", "Cressi Edy / Archimede / Tusa IQ-700"),
-        (
-            "cressi-leonardo",
-            "Cressi Leonardo / Giotto / Newton / Drake",
-        ),
-        ("diverite-nitekq", "Dive Rite NiTek Q"),
-        ("mclean-extreme", "McLean Extreme"),
-        ("sporasub-sp2", "Sporasub SP2"),
-        (
-            "suunto-vyper",
-            "Suunto Vyper / Spyder / Cobra / related models",
-        ),
-        ("tecdiving-divecomputereu", "Tecdiving DiveComputer.eu"),
-        ("zeagle-n2ition3", "Zeagle N2ition 3"),
-    ] {
+    for (family, label) in SIMPLE_CHOICES.iter().copied() {
         choices.push(Choice {
             label: label.into(),
             metadata: metadata(family),
@@ -67,34 +43,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
             metadata,
         });
     }
-    for (family, code, label) in [
-        ("reefnet-sensus", 1, "ReefNet Sensus"),
-        ("reefnet-sensus", 2, "ReefNet Sensus Pro"),
-        ("reefnet-sensus", 3, "ReefNet Sensus Ultra"),
-        ("divesystem-idive", 0x02, "DiveSystem iDive / Orca"),
-        (
-            "divesystem-idive",
-            0x21,
-            "Ratio iX3M / iDive Color / Seac Jack",
-        ),
-        ("pelagic-vtpro", 0x4151, "Aeris 500 AI"),
-        (
-            "pelagic-vtpro",
-            0x4245,
-            "Oceanic VT Pro / Versa Pro / Pro Plus 2 / related models",
-        ),
-        ("suunto-d9", 0x0e, "Suunto D9 / D6 / D4"),
-        (
-            "suunto-d9",
-            0x10,
-            "Suunto Vyper 2 / Cobra 2 / Vyper Air / Cobra 3 / HelO2",
-        ),
-        (
-            "suunto-d9",
-            0x19,
-            "Suunto D4i / D6i / D9tx / DX / Novo / D4f",
-        ),
-    ] {
+    for (family, code, label) in MODEL_CHOICES.iter().copied() {
         let mut metadata = metadata(family);
         metadata.model_code = Some(code);
         choices.push(Choice {
@@ -104,13 +53,12 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     }
     let mut legacy = metadata("hw-ostc-legacy");
     legacy.parser_context = Some(ParserContext::OstcLegacy {
-        options: Default::default(),
+        options: Options::default(),
     });
     choices.push(Choice {
         label: "OSTC / Mk2 / 2N / 2C (legacy PIC18)".into(),
         metadata: legacy,
     });
-    use super::super::metadata::ostc::Generation;
     for (generation, label) in [
         (Generation::HwOs, "OSTC hwOS / Sport / Tech"),
         (Generation::Ostc4Or5, "OSTC 4 / 5"),
@@ -119,7 +67,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
         let mut metadata = metadata("hw-ostc3");
         metadata.parser_context = Some(ParserContext::Ostc {
             generation,
-            options: Default::default(),
+            options: Options::default(),
             pre_093_extra_subtract: None,
         });
         choices.push(Choice {
@@ -138,3 +86,59 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     choices.sort_by(|a, b| a.label.cmp(&b.label));
     Ok(choices.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?)
 }
+
+const SIMPLE_CHOICES: &[(&str, &str)] = &[
+    (
+        "pelagic-veo250",
+        "Oceanic Veo 250 / Veo 200 / related models",
+    ),
+    (
+        "cressi-goa",
+        "Cressi Goa / Cartesio / Neon / related models",
+    ),
+    ("seac-screen", "Seac Action / Screen / Tablet"),
+    ("citizen-aqualand", "Citizen Aqualand"),
+    ("cressi-edy", "Cressi Edy / Archimede / Tusa IQ-700"),
+    (
+        "cressi-leonardo",
+        "Cressi Leonardo / Giotto / Newton / Drake",
+    ),
+    ("diverite-nitekq", "Dive Rite NiTek Q"),
+    ("mclean-extreme", "McLean Extreme"),
+    ("sporasub-sp2", "Sporasub SP2"),
+    (
+        "suunto-vyper",
+        "Suunto Vyper / Spyder / Cobra / related models",
+    ),
+    ("tecdiving-divecomputereu", "Tecdiving DiveComputer.eu"),
+    ("zeagle-n2ition3", "Zeagle N2ition 3"),
+];
+
+const MODEL_CHOICES: &[(&str, u16, &str)] = &[
+    ("reefnet-sensus", 1, "ReefNet Sensus"),
+    ("reefnet-sensus", 2, "ReefNet Sensus Pro"),
+    ("reefnet-sensus", 3, "ReefNet Sensus Ultra"),
+    ("divesystem-idive", 0x02, "DiveSystem iDive / Orca"),
+    (
+        "divesystem-idive",
+        0x21,
+        "Ratio iX3M / iDive Color / Seac Jack",
+    ),
+    ("pelagic-vtpro", 0x4151, "Aeris 500 AI"),
+    (
+        "pelagic-vtpro",
+        0x4245,
+        "Oceanic VT Pro / Versa Pro / Pro Plus 2 / related models",
+    ),
+    ("suunto-d9", 0x0e, "Suunto D9 / D6 / D4"),
+    (
+        "suunto-d9",
+        0x10,
+        "Suunto Vyper 2 / Cobra 2 / Vyper Air / Cobra 3 / HelO2",
+    ),
+    (
+        "suunto-d9",
+        0x19,
+        "Suunto D4i / D6i / D9tx / DX / Novo / D4f",
+    ),
+];

@@ -1,4 +1,4 @@
-//! ReefNet clocks correlated at handshake and saved for offline parsing.
+//! `ReefNet` clocks correlated at handshake and saved for offline parsing.
 use super::Download;
 use crate::device::{ParserContext, contexts};
 use divecomputer_protocol::reefnet_sensus;

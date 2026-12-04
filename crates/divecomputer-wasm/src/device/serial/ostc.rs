@@ -46,8 +46,10 @@ impl Download<'_> {
             hw_ostc3::Session::open_serial(stream, WebClock, generation.wire()).await?;
         self.metadata.serial = Some(session.identity().serial.to_string());
         self.metadata.model_code = session.identity().model.map(u16::from);
-        let mut options = hw_ostc3::DownloadOptions::default();
-        options.pre_093_extra_subtract = pre_093_extra_subtract;
+        let options = hw_ostc3::DownloadOptions {
+            pre_093_extra_subtract,
+            ..hw_ostc3::DownloadOptions::default()
+        };
         let result = session
             .download(self.fingerprint, options, |raw| self.emit(&raw))
             .await;
