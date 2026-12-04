@@ -16,6 +16,7 @@ use web_sys::SerialPort;
 mod aladin;
 mod cochran;
 mod legacy;
+mod liquivision;
 mod mares;
 mod oceanic;
 mod ostc;
@@ -94,6 +95,7 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "liquivision-lynx" => firmware = self.liquivision(stream).await?,
             "uwatec-aladin-memomouse" => self.aladin(stream).await?,
             "cochran-commander" => self.cochran(stream).await?,
             "shearwater" => {

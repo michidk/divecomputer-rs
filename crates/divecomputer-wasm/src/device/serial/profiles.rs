@@ -25,6 +25,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     add_smart(&mut choices);
     add_cochran(&mut choices);
     add_aladin(&mut choices);
+    add_liquivision(&mut choices);
     for (family, label) in SIMPLE_CHOICES.iter().copied() {
         choices.push(Choice {
             label: label.into(),
@@ -274,5 +275,35 @@ fn add_aladin(choices: &mut Vec<Choice>) {
             label: name.into(),
             metadata,
         });
+    }
+}
+
+fn add_liquivision(choices: &mut Vec<Choice>) {
+    use super::super::metadata::liquivision::{ExtendedSamples, Pacing, XenCrc};
+    for (extended, sample_label) in [
+        (ExtendedSamples::Sixteen, "16-byte extended samples"),
+        (ExtendedSamples::Eighteen, "18-byte extended samples"),
+    ] {
+        for (xen_crc, crc_label) in [
+            (XenCrc::ExcludeTwo, "Xen CRC excludes 2 bytes"),
+            (XenCrc::WholeTail, "Xen CRC includes tail"),
+        ] {
+            for (pacing, pacing_label) in [
+                (Pacing::Burst, "burst commands"),
+                (Pacing::BytePaced, "10 ms byte pacing"),
+            ] {
+                let mut metadata = base_metadata("liquivision-lynx");
+                metadata.parser_context = Some(ParserContext::Liquivision {
+                    key: None,
+                    extended,
+                    xen_crc,
+                    pacing,
+                });
+                choices.push(Choice {
+                    label: format!("Liquivision Xen / Xeo / Lynx / Kaon ({sample_label}; {crc_label}; {pacing_label})"),
+                    metadata,
+                });
+            }
+        }
     }
 }

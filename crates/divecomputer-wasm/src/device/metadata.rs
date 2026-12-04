@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) mod aladin;
 pub(crate) mod cochran;
+pub(crate) mod liquivision;
 pub(crate) mod mares;
 pub(crate) mod ostc;
 pub(crate) mod uwatec;
@@ -21,6 +22,13 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "liquivision-lynx")]
+    Liquivision {
+        key: Option<u32>,
+        extended: liquivision::ExtendedSamples,
+        xen_crc: liquivision::XenCrc,
+        pacing: liquivision::Pacing,
+    },
     #[serde(rename = "uwatec-aladin-memomouse")]
     Aladin {
         route: aladin::Route,
@@ -73,6 +81,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::Liquivision { .. } => "liquivision-lynx",
             Self::Aladin { .. } => "uwatec-aladin-memomouse",
             Self::Cochran { .. } => "cochran-commander",
             Self::MaresMemory { .. } => "mares-iconhd",
@@ -88,6 +97,12 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Liquivision {
+                key,
+                extended,
+                xen_crc,
+                ..
+            } => liquivision::parse_saved(data, metadata.model_code, key, extended, xen_crc)?,
             Self::Aladin {
                 device_ticks,
                 host_unix_millis,
@@ -152,20 +167,7 @@ impl ParserContext {
                 },
                 data,
             )?,
-            Self::Idive { firmware } => {
-                let identity = divecomputer_protocol::divesystem_idive::Identity::new(
-                    metadata
-                        .model_code
-                        .ok_or(Error::Unsupported("Ratio backups require modelCode"))?,
-                    firmware,
-                    metadata
-                        .serial
-                        .as_deref()
-                        .and_then(|s| s.parse().ok())
-                        .ok_or(Error::Unsupported("Ratio backups require a decimal serial"))?,
-                )?;
-                divecomputer_protocol::divesystem_idive::parse(data, &identity)?
-            }
+            Self::Idive { firmware } => parse_idive(metadata, firmware, data)?,
             Self::Uwatec {
                 device_ticks,
                 host_unix_millis,
@@ -229,4 +231,23 @@ impl RawMetadata {
         }
         Ok(dive)
     }
+}
+
+fn parse_idive(
+    metadata: &RawMetadata,
+    firmware: u32,
+    data: &[u8],
+) -> divecomputer_core::Result<Dive> {
+    let identity = divecomputer_protocol::divesystem_idive::Identity::new(
+        metadata
+            .model_code
+            .ok_or(Error::Unsupported("Ratio backups require modelCode"))?,
+        firmware,
+        metadata
+            .serial
+            .as_deref()
+            .and_then(|s| s.parse().ok())
+            .ok_or(Error::Unsupported("Ratio backups require a decimal serial"))?,
+    )?;
+    divecomputer_protocol::divesystem_idive::parse(data, &identity)
 }

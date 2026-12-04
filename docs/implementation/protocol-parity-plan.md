@@ -58,7 +58,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [suunto-vyper](../spec/families/suunto-vyper.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [tecdiving-divecomputereu](../spec/families/tecdiving-divecomputereu.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [tusa-dc-solar-link](../spec/families/tusa-dc-solar-link.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [uwatec-aladin-memomouse](../spec/families/uwatec-aladin-memomouse.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [uwatec-aladin-memomouse](../spec/families/uwatec-aladin-memomouse.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [uwatec-smart](../spec/families/uwatec-smart.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [xdeep-black](../spec/families/xdeep-black.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [zeagle-n2ition3](../spec/families/zeagle-n2ition3.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
