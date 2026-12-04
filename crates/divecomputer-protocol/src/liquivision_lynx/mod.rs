@@ -1,7 +1,7 @@
 //! Liquivision serial memory downloads and pure profile parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/liquivision-lynx.html).
 use alloc::{format, vec, vec::Vec};
-use core::{ops::ControlFlow, time::Duration};
+use core::ops::ControlFlow;
 use divecomputer_core::{
     Error, Result,
     bytes::Reader,
