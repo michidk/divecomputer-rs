@@ -63,7 +63,7 @@ for(const variant of ["puck","nemo","darwin","darwin-air"])test(`Mares ${variant
   expect(port.events[0][1]).toMatchObject({baudRate:variant==="puck"?38400:9600});expect(port.events.at(-1)).toEqual(["close"]);
 },60000);
 test("Mares picker exposes distinct memory layouts and rejects absent context",async()=> {
-  const choices=serialProfiles().filter(c=>c.metadata.family.startsWith("mares-"));expect(choices).toHaveLength(14);
+  const choices=serialProfiles().filter(c=>["mares-iconhd","mares-nemo-puck-darwin"].includes(c.metadata.family));expect(choices).toHaveLength(14);
   for(const family of ["mares-iconhd","mares-nemo-puck-darwin"]) {
     const port=new Port();await expect(downloadSerialDevice(port,{family},null,null)).rejects.toThrow("explicit");expect(port.events).toEqual([]);
   }

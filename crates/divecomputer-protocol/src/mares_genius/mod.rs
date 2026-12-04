@@ -10,7 +10,7 @@ use divecomputer_core::{
     transport::{ByteStream, Clock, PacketLink},
 };
 mod identity;
-pub use identity::{BleMode, Identity, Product};
+pub use identity::{BleMode, CableIdentity, CableProduct, Identity, Product};
 
 mod parser;
 pub use parser::{parse, parse_record};

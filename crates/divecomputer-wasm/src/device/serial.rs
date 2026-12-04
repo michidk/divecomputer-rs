@@ -96,6 +96,7 @@ impl Download<'_> {
                 firmware = self.shearwater(stream).await?;
             }
             "uwatec-smart" => self.smart(stream).await?,
+            "mares-genius" => self.mares_genius(stream).await?,
             "mares-iconhd" => self.mares_memory(stream).await?,
             "mares-nemo-puck-darwin" => self.mares_legacy(stream).await?,
             "hw-ostc-legacy" => {

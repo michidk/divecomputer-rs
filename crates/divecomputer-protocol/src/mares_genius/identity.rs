@@ -81,23 +81,7 @@ impl Product {
     /// # Errors
     /// Rejects wrong lengths, malformed padding, unknown and non-BLE products.
     pub fn from_version(version: &[u8]) -> Result<Self> {
-        if version.len() != 140 {
-            return Err(invalid("version length"));
-        }
-        let field = Reader::new(version).slice(0x46, 16)?;
-        let length = field
-            .iter()
-            .position(|byte| *byte == 0)
-            .unwrap_or(field.len());
-        if !field
-            .get(length..)
-            .is_some_and(|padding| padding.iter().all(|byte| *byte == 0))
-        {
-            return Err(invalid("version name padding"));
-        }
-        let name = field
-            .get(..length)
-            .ok_or_else(|| invalid("version name length"))?;
+        let name = version_name(version)?;
         PRODUCTS
             .iter()
             .copied()
@@ -139,11 +123,15 @@ impl<L: ObjectTransport> Session<L> {
     /// Propagates transport/object errors. Rejects a model contradicting the version
     /// name, missing/truncated serial objects, and non-decimal serial bytes.
     pub async fn identify(&mut self, product: Product) -> Result<Identity> {
+        let serial = self.identity_serial(product.code).await?;
+        Ok(Identity { product, serial })
+    }
+    async fn identity_serial(&mut self, code: u16) -> Result<String> {
         let model = self
             .object(0x2000, 2, Some(4))
             .await?
             .ok_or_else(|| invalid("missing model object"))?;
-        if Reader::new(&model).u32_le(0)? != u32::from(product.code) {
+        if Reader::new(&model).u32_le(0)? != u32::from(code) {
             return Err(invalid("model object conflicts with version product"));
         }
         let serial = self
@@ -157,6 +145,76 @@ impl<L: ObjectTransport> Session<L> {
         let serial = core::str::from_utf8(serial)
             .map_err(|_| invalid("serial encoding"))?
             .into();
-        Ok(Identity { product, serial })
+        Ok(serial)
+    }
+}
+
+fn version_name(version: &[u8]) -> Result<&[u8]> {
+    if version.len() != 140 {
+        return Err(invalid("version length"));
+    }
+    let field = Reader::new(version).slice(0x46, 16)?;
+    let length = field
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(field.len());
+    if !field
+        .get(length..)
+        .is_some_and(|padding| padding.iter().all(|byte| *byte == 0))
+    {
+        return Err(invalid("version name padding"));
+    }
+    let name = field
+        .get(..length)
+        .ok_or_else(|| invalid("version name length"))?;
+    Ok(name)
+}
+
+/// Serial-capable object products; Horizon has no documented BLE carriage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CableProduct {
+    /// Genius, numeric code 0x1C.
+    Genius,
+    /// Horizon semi-closed rebreather, numeric code 0x2C.
+    Horizon,
+}
+impl CableProduct {
+    /// Numeric product code used to cross-check the identity object.
+    #[must_use]
+    pub const fn code(self) -> u16 {
+        match self {
+            Self::Genius => 0x1c,
+            Self::Horizon => 0x2c,
+        }
+    }
+}
+/// Serial product and six-digit serial, cross-checked against the version name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CableIdentity {
+    /// Product supporting the documented serial carriage.
+    pub product: CableProduct,
+    /// Six ASCII decimal digits, preserving leading zeros.
+    pub serial: String,
+}
+impl<L: ObjectTransport> Session<L> {
+    /// Reads the version and identity objects for Genius or Horizon cable sessions.
+    ///
+    /// # Errors
+    /// Rejects malformed names, non-cable products, identity mismatches and transport errors.
+    pub async fn identify_cable(&mut self) -> Result<CableIdentity> {
+        let version = self.version().await?;
+        let product = match version_name(&version)? {
+            b"Genius" => CableProduct::Genius,
+            b"Horizon" => CableProduct::Horizon,
+            _ => {
+                return Err(Error::Unsupported(
+                    "Mares product has no documented object cable route",
+                ));
+            }
+        };
+        let serial = self.identity_serial(product.code()).await?;
+        Ok(CableIdentity { product, serial })
     }
 }

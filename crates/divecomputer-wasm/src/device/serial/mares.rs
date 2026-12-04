@@ -2,11 +2,33 @@
 use super::Download;
 use crate::device::ParserContext;
 use divecomputer_core::Error;
-use divecomputer_protocol::{mares_iconhd as memory, mares_nemo_puck_darwin as legacy};
+use divecomputer_protocol::{
+    mares_genius as genius, mares_iconhd as memory, mares_nemo_puck_darwin as legacy,
+};
 use divecomputer_transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {
+    pub(super) async fn mares_genius(
+        &mut self,
+        stream: &mut WebSerialStream,
+    ) -> Result<(), JsError> {
+        let mut session =
+            genius::Session::new(genius::FixedLink::open_serial(stream, WebClock).await?);
+        let result = async {
+            let identity = session.identify_cable().await?;
+            self.metadata.model_code = Some(identity.product.code());
+            self.metadata.serial = Some(identity.serial);
+            session
+                .download(self.fingerprint, || false, |raw| self.emit(&raw))
+                .await?;
+            Ok::<_, JsError>(())
+        }
+        .await;
+        let _ = session.close().close();
+        result
+    }
+
     pub(super) async fn mares_memory(
         &mut self,
         stream: &mut WebSerialStream,

@@ -85,6 +85,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
 }
 
 const SIMPLE_CHOICES: &[(&str, &str)] = &[
+    ("mares-genius", "Mares Genius / Horizon (USB cable)"),
     (
         "pelagic-veo250",
         "Oceanic Veo 250 / Veo 200 / related models",

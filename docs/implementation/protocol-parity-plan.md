@@ -50,7 +50,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [seac-screen](../spec/families/seac-screen.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
-| [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [suunto-d9](../spec/families/suunto-d9.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [suunto-eonsteel](../spec/families/suunto-eonsteel.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
@@ -59,7 +59,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [tecdiving-divecomputereu](../spec/families/tecdiving-divecomputereu.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [tusa-dc-solar-link](../spec/families/tusa-dc-solar-link.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [uwatec-aladin-memomouse](../spec/families/uwatec-aladin-memomouse.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [uwatec-smart](../spec/families/uwatec-smart.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [uwatec-smart](../spec/families/uwatec-smart.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [xdeep-black](../spec/families/xdeep-black.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [zeagle-n2ition3](../spec/families/zeagle-n2ition3.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 
