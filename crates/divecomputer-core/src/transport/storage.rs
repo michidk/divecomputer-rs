@@ -68,18 +68,6 @@ pub fn is_component(name: &str) -> bool {
             .chars()
             .any(|c| c == '/' || c == '\\' || c == '\0' || c == ':')
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn rejects_navigation_and_absolute_names() {
-        for name in ["", ".", "..", "a/b", "a\\b", "C:boot", "nul\0x"] {
-            assert!(!is_component(name));
-        }
-        assert!(is_component("00000033.DLF"));
-    }
-}
-
 impl<T: BlockDevice + ?Sized> BlockDevice for &mut T {
     fn sector_size(&self) -> usize {
         T::sector_size(self)
@@ -89,5 +77,17 @@ impl<T: BlockDevice + ?Sized> BlockDevice for &mut T {
     }
     async fn read_sector(&mut self, lba: u64) -> Result<Vec<u8>> {
         T::read_sector(self, lba).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_navigation_and_absolute_names() {
+        for name in ["", ".", "..", "a/b", "a\\b", "C:boot", "nul\0x"] {
+            assert!(!is_component(name));
+        }
+        assert!(is_component("00000033.DLF"));
     }
 }
