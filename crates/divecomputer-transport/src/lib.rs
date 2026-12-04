@@ -21,7 +21,8 @@ pub mod hid;
     any(
         feature = "serial-native",
         feature = "hid-native",
-        feature = "usb-native"
+        feature = "usb-native",
+        feature = "ble-native"
     ),
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 ))]

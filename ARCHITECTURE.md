@@ -185,7 +185,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
-| BLE | `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
+| BLE | Linux BlueZ through `zbus`; other OS backends open | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
 | Files | `std::fs` mounted directory | browser directory-upload `File` selection | Garmin, Divesoft, XDeep; direct MTP and directory-handle access remain open |
 
 WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
@@ -390,3 +390,14 @@ read capacities fail before I/O. Transfer failures poison the connection; awaite
 close drops the endpoint before releasing the interface. Windows requires WinUSB.
 Unit checks validate setup conversion, allocation bounds and error categories;
 hardware USB transactions remain unverified.
+
+
+Native Linux BLE uses pure Rust `zbus` with Tokio for BlueZ's D-Bus GATT API.
+Protocol code remains runtime-independent. Connection requires an unconnected
+exact OS device path, an optional service restriction and a bounded host-selected
+write size. Discovery rejects ambiguous UART services or roles. Notification
+subscription precedes commands; packet boundaries and canceled receives are
+preserved through a bounded channel. Acknowledged writes are preferred unless
+explicitly disabled. Cleanup stops notifications and disconnects. Multi-channel
+credit protocols, native Windows/macOS BLE and automatic family dispatch remain
+separate integration work. No Bluetooth UUID is invented for unknown mappings.

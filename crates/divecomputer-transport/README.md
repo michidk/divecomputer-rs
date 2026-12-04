@@ -6,6 +6,7 @@ transport trait from `divecomputer-core`.
 
 | Feature | Target | Backend |
 | --- | --- | --- |
+| `ble-native` | Linux | `native::NativeBle`, BlueZ GATT through pure Rust D-Bus |
 | `usb-native` | Linux / macOS / Windows | `native::NativeUsbBulk`, control OUT and bulk IN |
 | `hid-native` | Linux / macOS / Windows | `native::NativeHid`, shared `hid::HidReports` |
 | `serial-native` | Linux / macOS / Windows | `native::NativeSerial` and `NativeClock` |
@@ -110,3 +111,29 @@ Control setup fields and data length are checked before I/O. Failed transfers an
 canceled control writes require reconnecting. Await `close()` to finish retained
 reads, drop endpoints and release the interface. nusb uses OS USB APIs without
 linking libusb. Native hardware traffic has not been validated.
+
+
+## Native Linux BLE
+
+Enable `ble-native` and use a Tokio runtime with I/O and time enabled.
+`NativeBle::devices()` lists the BlueZ device cache; discovery and pairing can be
+performed through the system Bluetooth UI. Connect an exact device path with an
+optional service UUID, explicit write mode, payload limit and operation timeout.
+For UART protocols whose UUIDs are unknown, omit the service restriction. The
+backend requires exactly one service with one writable and one notifying or
+indicating characteristic, which may be the same characteristic. Ambiguity fails
+before commands. An explicit service UUID limits this search. The payload limit
+is a host choice, not a reported MTU. `PreferResponse` uses acknowledged writes
+when available; `WithoutResponse` requires that property.
+
+Pass the packet link to a packet session, or wrap it in core `PacketStream` for a
+stream session such as COSMIQ. This exposes transport capability; it does not
+select the correct family or validate a device identity for the caller. Credit
+channels and multi-characteristic protocols need separate host integration.
+Notifications are bounded to 256 queued packets. Cancellation retains unread
+packets; overflow, malformed notification values and interrupted writes require a
+reconnect. Await `close()` for unsubscribe and disconnect. Drop attempts cleanup
+only while a Tokio runtime remains available. The backend uses BlueZ's system
+D-Bus API through MIT-licensed zbus, without linking libdbus. Windows and macOS
+native BLE backends remain open. Role selection and receive lifecycle tests are
+synthetic; hardware BLE traffic remains unverified.
