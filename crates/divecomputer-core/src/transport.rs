@@ -75,6 +75,16 @@ pub trait BulkTransfer {
     async fn read_bulk(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize>;
 }
 
+/// USB bulk output that completes all supplied bytes or reports an error.
+#[allow(async_fn_in_trait)]
+pub trait BulkWrite {
+    /// Writes all bytes in one bounded transfer.
+    ///
+    /// # Errors
+    /// Returns timeout, short-write, disconnection or backend errors.
+    async fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()>;
+}
+
 /// Fills a buffer from a stream. The timeout applies separately to each read.
 ///
 /// # Errors

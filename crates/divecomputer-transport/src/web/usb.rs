@@ -3,7 +3,7 @@ use super::{clock::sleep, js_error};
 use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
-    transport::{BulkTransfer, ControlRequest, ControlTransfer},
+    transport::{BulkTransfer, BulkWrite, ControlRequest, ControlTransfer},
 };
 use js_sys::{Array, Promise, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
@@ -19,6 +19,7 @@ pub struct WebUsbBulk {
     device: UsbDevice,
     interface: u8,
     endpoint: u8,
+    output: Option<u8>,
     claimed: bool,
     closed: bool,
 }
@@ -64,9 +65,30 @@ impl WebUsbBulk {
             device,
             interface,
             endpoint,
+            output: None,
             claimed: true,
             closed: false,
         })
+    }
+
+    /// Claims one interface with explicitly selected bulk input and output endpoints.
+    /// Endpoint numbers omit bit 7 and must be from 1 through 15.
+    ///
+    /// # Errors
+    /// Invalid endpoint/configuration or browser open/claim failure.
+    pub async fn open_duplex(
+        device: UsbDevice,
+        configuration: u8,
+        interface: u8,
+        input: u8,
+        output: u8,
+    ) -> Result<Self> {
+        if !(1..=15).contains(&output) {
+            return Err(Error::Unsupported("USB bulk OUT endpoint"));
+        }
+        let mut link = Self::open(device, configuration, interface, input).await?;
+        link.output = Some(output);
+        Ok(link)
     }
 
     /// Releases the interface and closes the device, even when release fails.
@@ -161,6 +183,35 @@ impl ControlTransfer for WebUsbBulk {
         {
             return Err(Error::Transport(
                 "USB control transfer status or written length".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+impl BulkWrite for WebUsbBulk {
+    async fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()> {
+        self.ready()?;
+        let endpoint = self
+            .output
+            .ok_or(Error::Unsupported("USB bulk OUT endpoint not opened"))?;
+        if data.len() > 65536 {
+            return Err(Error::Unsupported("USB bulk output exceeds 65536"));
+        }
+        if data.is_empty() {
+            return Ok(());
+        }
+        let operation = self
+            .device
+            .transfer_out_with_u8_array(endpoint, &Uint8Array::from(data))
+            .map_err(js_error)?;
+        let result: UsbOutTransferResult =
+            self.wait(operation.into(), timeout).await?.unchecked_into();
+        if result.status() != UsbTransferStatus::Ok
+            || usize::try_from(result.bytes_written()).ok() != Some(data.len())
+        {
+            let _ = self.close().await;
+            return Err(Error::Transport(
+                "USB bulk output status or short write".into(),
             ));
         }
         Ok(())

@@ -2,11 +2,11 @@
 use core::{future::Future, pin::Pin, time::Duration};
 use divecomputer_core::{
     Error, Result,
-    transport::{BulkTransfer, ControlRequest, ControlTransfer},
+    transport::{BulkTransfer, BulkWrite, ControlRequest, ControlTransfer},
 };
 use nusb::{
     Device, Endpoint, Interface, MaybeFuture,
-    transfer::{Bulk, ControlOut, ControlType, In, Recipient, TransferError},
+    transfer::{Bulk, ControlOut, ControlType, In, Out, Recipient, TransferError},
 };
 use std::sync::{Arc, Mutex};
 
@@ -16,7 +16,9 @@ type ReadTask = Pin<Box<dyn Future<Output = Result<Vec<u8>>> + Send>>;
 const MAX_TRANSFER: usize = 65536;
 struct State {
     endpoint: Option<Endpoint<Bulk, In>>,
+    output: Option<Endpoint<Bulk, Out>>,
     interface: Option<Interface>,
+    controls: Vec<(u8, Interface)>,
     _device: Device,
 }
 /// Native USB control writes and short-transfer-preserving bulk input.
@@ -57,6 +59,37 @@ impl NativeUsbBulk {
         interface: u8,
         endpoint: u8,
     ) -> Result<Self> {
+        Self::open_inner(info, configuration, interface, endpoint, None).await
+    }
+    /// Opens explicitly selected bulk input and output endpoints on the same interface.
+    /// Addresses include the direction bit. No driver is detached automatically.
+    ///
+    /// # Errors
+    /// Invalid addresses, permissions, busy interface or unavailable endpoints.
+    pub async fn open_duplex(
+        info: UsbDeviceInfo,
+        configuration: u8,
+        interface: u8,
+        input: u8,
+        output: u8,
+    ) -> Result<Self> {
+        if !(1..=15).contains(&output) {
+            return Err(Error::Unsupported("USB bulk OUT address"));
+        }
+        Self::open_inner(info, configuration, interface, input, Some(output)).await
+    }
+    /// Endpoint packet size in bytes, used for packet-aligned receive allocations.
+    #[must_use]
+    pub const fn packet_size(&self) -> usize {
+        self.packet_size
+    }
+    async fn open_inner(
+        info: UsbDeviceInfo,
+        configuration: u8,
+        interface: u8,
+        endpoint: u8,
+        output: Option<u8>,
+    ) -> Result<Self> {
         if configuration == 0 || !(0x81..=0x8f).contains(&endpoint) {
             return Err(Error::Unsupported("USB configuration or bulk IN address"));
         }
@@ -81,6 +114,10 @@ impl NativeUsbBulk {
             let endpoint = interface
                 .endpoint::<Bulk, In>(endpoint)
                 .map_err(|error| Error::Transport(error.to_string()))?;
+            let output = output
+                .map(|address| interface.endpoint::<Bulk, Out>(address))
+                .transpose()
+                .map_err(|error| Error::Transport(error.to_string()))?;
             let packet_size = endpoint.max_packet_size();
             if packet_size == 0 || packet_size > MAX_TRANSFER {
                 return Err(Error::Unsupported("USB endpoint packet size"));
@@ -88,7 +125,9 @@ impl NativeUsbBulk {
             Ok::<_, Error>((
                 State {
                     endpoint: Some(endpoint),
+                    output,
                     interface: Some(interface),
+                    controls: Vec::new(),
                     _device: device,
                 },
                 packet_size,
@@ -102,6 +141,34 @@ impl NativeUsbBulk {
             pending: None,
             poisoned: false,
         })
+    }
+    /// Claims an additional communications interface for CDC ACM class requests.
+    /// Call before constructing a bridge whose control interface differs from its data interface.
+    /// Claimed interfaces remain owned until awaited close. Drivers are not detached.
+    ///
+    /// # Errors
+    /// Permissions, busy interface or worker failure. An interrupted claim requires reconnecting.
+    pub async fn claim_control_interface(&mut self, number: u8) -> Result<()> {
+        self.ready()?;
+        let state = Arc::clone(&self.state);
+        self.poisoned = true;
+        blocking::unblock(move || {
+            let mut state = state
+                .lock()
+                .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+            if !state.controls.iter().any(|(id, _)| *id == number) {
+                let interface = state
+                    ._device
+                    .claim_interface(number)
+                    .wait()
+                    .map_err(|error| Error::Transport(error.to_string()))?;
+                state.controls.push((number, interface));
+            }
+            Ok(())
+        })
+        .await?;
+        self.poisoned = false;
+        Ok(())
     }
     fn ready(&self) -> Result<()> {
         if self.poisoned {
@@ -126,7 +193,14 @@ impl NativeUsbBulk {
                 .lock()
                 .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
             drop(state.endpoint.take());
+            drop(state.output.take());
             if let Some(interface) = state.interface.take() {
+                interface
+                    .release()
+                    .wait()
+                    .map_err(|error| Error::Transport(error.to_string()))?;
+            }
+            for (_, interface) in state.controls.drain(..) {
                 interface
                     .release()
                     .wait()
@@ -152,7 +226,11 @@ impl BulkTransfer for NativeUsbBulk {
                     let endpoint = state.endpoint.as_mut().ok_or(Error::Disconnected)?;
                     let bytes = endpoint.allocate(size);
                     let completion = endpoint.transfer_blocking(bytes, timeout);
-                    completion.status.map_err(transfer_error)?;
+                    if let Err(error) = completion.status {
+                        if error != TransferError::Cancelled || completion.actual_len == 0 {
+                            return Err(transfer_error(error));
+                        }
+                    }
                     let data = completion.buffer.into_vec();
                     if data.len() != completion.actual_len || data.len() > size {
                         return Err(Error::Protocol("USB completion length mismatch".into()));
@@ -165,7 +243,7 @@ impl BulkTransfer for NativeUsbBulk {
             match result {
                 Ok(bytes) => self.pending = Some(bytes),
                 Err(error) => {
-                    self.poisoned = true;
+                    self.poisoned = !matches!(error, Error::Timeout);
                     return Err(error);
                 }
             }
@@ -180,6 +258,39 @@ impl BulkTransfer for NativeUsbBulk {
         output.copy_from_slice(bytes);
         self.pending = None;
         Ok(count)
+    }
+}
+impl BulkWrite for NativeUsbBulk {
+    async fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()> {
+        self.ready()?;
+        if data.len() > MAX_TRANSFER {
+            return Err(Error::Unsupported("USB bulk output exceeds 65536"));
+        }
+        if data.is_empty() {
+            return Ok(());
+        }
+        let data = data.to_vec();
+        let state = Arc::clone(&self.state);
+        self.poisoned = true;
+        blocking::unblock(move || {
+            let mut state = state
+                .lock()
+                .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+            let endpoint = state
+                .output
+                .as_mut()
+                .ok_or(Error::Unsupported("USB bulk OUT endpoint not opened"))?;
+            let size = data.len();
+            let completion = endpoint.transfer_blocking(data.into(), timeout);
+            completion.status.map_err(transfer_error)?;
+            if completion.actual_len != size {
+                return Err(Error::Transport("USB bulk short write".into()));
+            }
+            Ok(())
+        })
+        .await?;
+        self.poisoned = false;
+        Ok(())
     }
 }
 impl ControlTransfer for NativeUsbBulk {
@@ -201,10 +312,18 @@ impl ControlTransfer for NativeUsbBulk {
             let state = state
                 .lock()
                 .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
-            state
-                .interface
-                .as_ref()
-                .ok_or(Error::Disconnected)?
+            let interface = if recipient == Recipient::Interface {
+                state
+                    .controls
+                    .iter()
+                    .find(|(number, _)| u16::from(*number) == request.index)
+                    .map(|(_, interface)| interface)
+            } else {
+                None
+            }
+            .or(state.interface.as_ref())
+            .ok_or(Error::Disconnected)?;
+            interface
                 .control_out(
                     ControlOut {
                         control_type,

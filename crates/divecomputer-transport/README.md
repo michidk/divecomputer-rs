@@ -137,3 +137,33 @@ only while a Tokio runtime remains available. The backend uses BlueZ's system
 D-Bus API through MIT-licensed zbus, without linking libdbus. Windows and macOS
 native BLE backends remain open. Role selection and receive lifecycle tests are
 synthetic; hardware BLE traffic remains unverified.
+
+
+## Direct USB serial bridges
+
+Enable `usb-serial` for `UsbSerial`, which implements the shared `ByteStream` and
+`SerialControl` traits over bulk input/output and control transfers. `Bridge`
+selects FT232B/R-compatible FTDI, CP210x or CDC ACM explicitly. The host chooses
+USB identity, interface and endpoints from descriptors. No chip fallback or driver
+detachment happens automatically. PL2303 initialization and other FTDI generations
+remain open.
+
+For native USB, open `NativeUsbBulk::open_duplex` with the full IN address and OUT
+address, obtain its `packet_size()`, and pass a borrowed link plus `NativeClock` to
+`UsbSerial::new`. For CDC, call `claim_control_interface` first when the communications
+interface differs from the bulk data interface. Configure serial settings before
+starting the family session. Always drop the borrowed adapter and await link close.
+Windows requires WinUSB on every claimed interface. Browser `WebUsbBulk::open_duplex`
+uses endpoint numbers without the direction bit. The browser currently closes on
+transfer timeout, so CDC's idle-drain purge requires a backend that preserves a
+completed read timeout, such as the native backend.
+
+FTDI input removes the two-byte status header from every USB packet and rejects
+line errors. CP210x purge restores baud, framing, disabled automatic flow control
+and modem outputs for CP2102N. CDC sends class line-coding and modem requests and
+bounds its host input drain. Automatic flow control is unsupported. Canceled
+adapter reads or writes require reconnecting; a completed native input timeout can
+be retried, and bytes delivered with that completed timeout are retained. The
+adapter allocates one actual endpoint packet per read and keeps unread tails.
+Synthetic request replays cover configuration, framing, modem lines, BREAK, purge,
+timeouts and cancellation. Hardware traffic remains unverified.

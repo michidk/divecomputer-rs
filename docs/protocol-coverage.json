@@ -11126,7 +11126,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-transport/src/lib.rs",
-          "sha256": "5d14c82ba8aae89bfc163c8bde0ef076f9c0fe205f8493f55c5905dc2b0bdfab",
+          "sha256": "e6a8f134a9210b29b13425a4def98b0383145726011adbc161f14fb05625bc0f",
           "anchors": [
             "pub mod web;",
             "#[cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))]"
@@ -11142,7 +11142,7 @@
         },
         {
           "path": "crates/divecomputer-transport/Cargo.toml",
-          "sha256": "b2239eafe96fa110d8202945e2e6f2f3b4dd01fde14ce2e928598e8ef6208132",
+          "sha256": "49c31e5487b0416c8eabcd504ac946cbe5fec91728d83c5df371b2b990a5e9a3",
           "anchors": [
             "ble = [\"web-sys/Bluetooth\""
           ]

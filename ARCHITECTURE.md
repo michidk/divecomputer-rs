@@ -182,7 +182,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | Kind | Native backend | Browser backend | Notes |
 |------|----------------|-----------------|-------|
 | Raw USB | `nusb` workers | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
-| USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
+| USB-serial chips | Direct FT232B/R, CP210x and CDC ACM adapters over duplex nusb | Web Serial through the OS driver; explicit duplex WebUSB for FTDI/CP210x | PL2303 and browser CDC purge remain open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native `NativeHid` shares those conventions |
 | BLE | Linux BlueZ through `zbus`; other OS backends open | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
@@ -401,3 +401,10 @@ preserved through a bounded channel. Acknowledged writes are preferred unless
 explicitly disabled. Cleanup stops notifications and disconnects. Multi-channel
 credit protocols, native Windows/macOS BLE and automatic family dispatch remain
 separate integration work. No Bluetooth UUID is invented for unknown mappings.
+
+Direct USB UART adapters implement serial traits over shared USB control and bulk
+traits. Bridge selection and endpoint/interface discovery belong to the host.
+FTDI status headers are stripped once per USB packet. CP2102N purge restores serial
+configuration and modem state. CDC drains are bounded and require reusable input
+timeouts. Native duplex USB claims additional CDC communications interfaces when
+requested and releases them on close. Synthetic bridge replay validation is pending.
