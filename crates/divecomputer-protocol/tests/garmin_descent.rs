@@ -384,7 +384,7 @@ fn fit_local_clock_uses_preferred_correlation_without_changing_elapsed_time() ->
     let dive = parse(&bytes)?;
     assert_eq!(dive.utc_offset, Some(-12600));
     assert_eq!(dive.samples[1].time, Duration::from_secs(21));
-    let utc = jiff::Timestamp::from_second(i64::from(start) + 631065600)
+    let utc = jiff::Timestamp::from_second(i64::from(start) + 631_065_600)
         .map_err(|_| Error::Disconnected)?;
     let expected = jiff::tz::Offset::from_seconds(-12600)
         .map_err(|_| Error::Disconnected)?
@@ -432,7 +432,7 @@ fn fit_ccr_alerts_change_setpoint_and_bailout_clears_sticky_value() -> Result<()
 fn fit_rejects_bad_correlations_names_and_missing_pressure_identity() -> Result<()> {
     let start = 0x40bd_a520;
     for message in [
-        (34, vec![fit_u32(253, start), fit_u32(5, start + 200000)]),
+        (34, vec![fit_u32(253, start), fit_u32(5, start + 200_000)]),
         (319, vec![fit_u32(253, start), fit_u16(1, 20000)]),
         (
             147,
