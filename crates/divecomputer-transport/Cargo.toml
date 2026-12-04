@@ -42,5 +42,8 @@ web-sys.workspace = true
 serial2 = { workspace = true, optional = true }
 blocking = { workspace = true, optional = true }
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+serial2 = { workspace = true, features = ["unix"] }
+
 [lints]
 workspace = true

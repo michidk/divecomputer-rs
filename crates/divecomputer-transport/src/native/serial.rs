@@ -42,9 +42,11 @@ impl NativeSerial {
     ) -> Result<Self> {
         valid_timeout(write_timeout)?;
         let port = blocking::unblock(move || {
-            let mut port = SerialPort::open(path, settings.baud_rate()).map_err(io_error)?;
+            let mut port =
+                SerialPort::open(path, settings.baud_rate()).map_err(|error| io_error(&error))?;
             configure(&mut port, settings)?;
-            port.set_write_timeout(write_timeout).map_err(io_error)?;
+            port.set_write_timeout(write_timeout)
+                .map_err(|error| io_error(&error))?;
             Ok::<_, Error>(port)
         })
         .await?;
@@ -58,7 +60,8 @@ impl NativeSerial {
     pub async fn from_port(mut port: SerialPort, write_timeout: Duration) -> Result<Self> {
         valid_timeout(write_timeout)?;
         let port = blocking::unblock(move || {
-            port.set_write_timeout(write_timeout).map_err(io_error)?;
+            port.set_write_timeout(write_timeout)
+                .map_err(|error| io_error(&error))?;
             Ok::<_, Error>(port)
         })
         .await?;
@@ -121,7 +124,7 @@ impl NativeSerial {
                 .lock()
                 .map_err(|_| Error::Transport("serial worker lock poisoned".into()))?;
             if let Some(port) = guard.take() {
-                port.close().map_err(io_error)?;
+                port.close().map_err(|error| io_error(&error))?;
             }
             Ok(())
         })
@@ -143,9 +146,10 @@ impl ByteStream for NativeSerial {
                         .lock()
                         .map_err(|_| Error::Transport("serial worker lock poisoned".into()))?;
                     let port = guard.as_mut().ok_or(Error::Disconnected)?;
-                    port.set_read_timeout(timeout).map_err(io_error)?;
+                    port.set_read_timeout(timeout)
+                        .map_err(|error| io_error(&error))?;
                     let mut bytes = vec![0; size];
-                    let count = port.read(&mut bytes).map_err(io_error)?;
+                    let count = port.read(&mut bytes).map_err(|error| io_error(&error))?;
                     if count == 0 {
                         return Err(Error::Disconnected);
                     }
@@ -180,8 +184,9 @@ impl ByteStream for NativeSerial {
             let bytes = chunk.to_vec();
             let timeout = self.write_timeout;
             self.mutate(move |port| {
-                port.set_write_timeout(timeout).map_err(io_error)?;
-                port.write_all(&bytes).map_err(io_error)
+                port.set_write_timeout(timeout)
+                    .map_err(|error| io_error(&error))?;
+                port.write_all(&bytes).map_err(|error| io_error(&error))
             })
             .await?;
         }
@@ -195,8 +200,11 @@ impl ByteStream for NativeSerial {
         self.read = None;
         self.pending.clear();
         self.offset = 0;
-        self.mutate(|port| port.discard_input_buffer().map_err(io_error))
-            .await
+        self.mutate(|port| {
+            port.discard_input_buffer()
+                .map_err(|error| io_error(&error))
+        })
+        .await
     }
 }
 impl SerialControl for NativeSerial {
@@ -204,18 +212,18 @@ impl SerialControl for NativeSerial {
         self.mutate(move |port| configure(port, settings)).await
     }
     async fn set_dtr(&mut self, level: bool) -> Result<()> {
-        self.mutate(move |port| port.set_dtr(level).map_err(io_error))
+        self.mutate(move |port| port.set_dtr(level).map_err(|error| io_error(&error)))
             .await
     }
     async fn set_rts(&mut self, level: bool) -> Result<()> {
-        self.mutate(move |port| port.set_rts(level).map_err(io_error))
+        self.mutate(move |port| port.set_rts(level).map_err(|error| io_error(&error)))
             .await
     }
     async fn send_break(&mut self, duration: Duration) -> Result<()> {
         self.mutate(move |port| {
-            port.set_break(true).map_err(io_error)?;
+            port.set_break(true).map_err(|error| io_error(&error))?;
             std::thread::sleep(duration);
-            port.set_break(false).map_err(io_error)
+            port.set_break(false).map_err(|error| io_error(&error))
         })
         .await
     }
@@ -227,7 +235,7 @@ fn valid_timeout(timeout: Duration) -> Result<()> {
         Ok(())
     }
 }
-fn io_error(error: io::Error) -> Error {
+fn io_error(error: &io::Error) -> Error {
     match error.kind() {
         io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => Error::Timeout,
         io::ErrorKind::NotConnected | io::ErrorKind::BrokenPipe | io::ErrorKind::UnexpectedEof => {
@@ -237,11 +245,11 @@ fn io_error(error: io::Error) -> Error {
     }
 }
 fn configure(port: &mut SerialPort, settings: SerialSettings) -> Result<()> {
-    let mut native = port.get_configuration().map_err(io_error)?;
+    let mut native = port.get_configuration().map_err(|error| io_error(&error))?;
     native.set_raw();
     native
         .set_baud_rate(settings.baud_rate())
-        .map_err(io_error)?;
+        .map_err(|error| io_error(&error))?;
     native.set_char_size(match settings.data_bits {
         DataBits::Five => serial2::CharSize::Bits5,
         DataBits::Six => serial2::CharSize::Bits6,
@@ -266,5 +274,6 @@ fn configure(port: &mut SerialPort, settings: SerialSettings) -> Result<()> {
         FlowControl::XonXoff => serial2::FlowControl::XonXoff,
         _ => return Err(Error::Unsupported("serial flow control")),
     });
-    port.set_configuration(&native).map_err(io_error)
+    port.set_configuration(&native)
+        .map_err(|error| io_error(&error))
 }
