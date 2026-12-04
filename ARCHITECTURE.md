@@ -342,3 +342,9 @@ credit grants wait for acknowledged writes. The shared protocol `CreditStream`
 handles packet budgets and replenishment for Terminal I/O and u-blox radios.
 The browser requires an explicit OSTC generation and saves interpretation options
 with every raw record, using the same download/parser engine as serial.
+
+Solar Link / Z1 uses an auxiliary GATT control characteristic. Its notifications
+share the main link's inbox so fragments from both characteristics retain browser
+arrival order. Start/end control bytes use writes without response. The Wasm route
+requires explicit model, marker handling and index offset, retains those choices in
+backups and does not infer a serial from the ambiguous advertised suffix.

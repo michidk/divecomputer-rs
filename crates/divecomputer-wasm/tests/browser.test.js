@@ -506,3 +506,16 @@ test("OSTC Bluetooth requires a generation and saves the selected interpretation
     expect(document.getElementById("status").textContent).toContain("0 dives downloaded");
   }finally{download.mockRestore();}
 });
+
+test("Solar Link Bluetooth requires explicit provisional choices",async()=>{
+  const service="c4acde54-23a2-4008-99ae-8c4297647a12";
+  const device={name:"Z1",gatt:{connected:false,async connect(){this.connected=true;return this;},disconnect(){this.connected=false;},async getPrimaryService(uuid){if(uuid!==service)throw new DOMException("absent","NotFoundError");return {};}}};
+  const bluetooth={getAvailability:async()=>true,requestDevice:async()=>device};let received;
+  const download=spyOn(bindings,"downloadSolarDevice").mockImplementation(async(_device,metadata)=>{received=metadata;return {...metadata,model:"Z1",serial:null,firmware:"",dives:[]};});
+  try{
+    await loadDownloader(bluetooth,"solar-options");document.getElementById("select-device").click();await new Promise(resolve=>setTimeout(resolve,0));
+    document.getElementById("download").click();await new Promise(resolve=>setTimeout(resolve,0));expect(download).not.toHaveBeenCalled();expect(document.getElementById("solar-ble-controls").open).toBe(true);
+    document.getElementById("solar-model").value="z1";document.getElementById("solar-markers").value="skip";
+    document.getElementById("download").click();await new Promise(resolve=>setTimeout(resolve,0));expect(download).toHaveBeenCalledTimes(1);expect(received.parserContext).toEqual({family:"tusa-dc-solar-link",model:"z1",markers:"skip",indexOffset:1});
+  }finally{download.mockRestore();}
+});

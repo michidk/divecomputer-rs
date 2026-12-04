@@ -36,7 +36,7 @@ test("new WebAssembly bindings expose executable family routes", () => {
   expect(typeof bindings.parseDeviceDive).toBe("function");
   expect(typeof bindings.downloadDevice).toBe("function");
   expect(bindings.bluetoothProfiles().map((profile) => profile.family)).toEqual([
-    "shearwater", "pelagic-atom2", "pelagic-atom2", "suunto-eonsteel", "halcyon-symbios", "divesystem-idive", "uwatec-smart", "mares-genius", "garmin-descent", "garmin-descent", "pelagic-i330r", "seac-screen", "divesoft-freedom", "cressi-goa", "mares-iconhd",
+    "tusa-dc-solar-link", "hw-ostc3", "hw-ostc3", "shearwater", "pelagic-atom2", "pelagic-atom2", "suunto-eonsteel", "halcyon-symbios", "divesystem-idive", "uwatec-smart", "mares-genius", "garmin-descent", "garmin-descent", "pelagic-i330r", "seac-screen", "divesoft-freedom", "cressi-goa", "mares-iconhd",
   ]);
 });
 
@@ -96,6 +96,7 @@ test("real Wasm reuses a connected GATT server when opening the protocol link", 
     name: "FQ001124",
     gatt: {
       connected: true,
+      disconnect() { this.connected = false; },
       async connect() { connectCalls++; throw new Error("redundant connect"); },
       async getPrimaryService() { serviceCalls++; throw new Error("service lookup reached"); },
     },
@@ -103,4 +104,5 @@ test("real Wasm reuses a connected GATT server when opening the protocol link", 
   await expect(bindings.downloadDevice(device, "pelagic-atom2", null, null)).rejects.toThrow("service lookup reached");
   expect(connectCalls).toBe(0);
   expect(serviceCalls).toBe(1);
+  expect(device.gatt.connected).toBe(false);
 });

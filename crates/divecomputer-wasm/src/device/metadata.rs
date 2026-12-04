@@ -10,6 +10,7 @@ pub(crate) mod files;
 pub(crate) mod liquivision;
 pub(crate) mod mares;
 pub(crate) mod ostc;
+pub(crate) mod solar;
 pub(crate) mod uwatec;
 
 /// Explicit format selection for Suunto devices with no wire model identification.
@@ -24,6 +25,12 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "tusa-dc-solar-link")]
+    Solar {
+        model: solar::Model,
+        markers: solar::Markers,
+        index_offset: u8,
+    },
     #[serde(rename = "atomics-cobalt")]
     Cobalt {
         density_kg_m3: f64,
@@ -97,6 +104,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     pub(super) fn family(self) -> &'static str {
         match self {
+            Self::Solar { .. } => "tusa-dc-solar-link",
             Self::Cobalt { .. } => "atomics-cobalt",
             Self::Black { .. } => "xdeep-black",
             Self::Divesoft { .. } => "divesoft-freedom",
@@ -116,6 +124,11 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Solar { model, markers, .. } => divecomputer_protocol::tusa_dc_solar_link::parse(
+                data,
+                model.protocol(),
+                markers.protocol(),
+            )?,
             Self::Cobalt { density_kg_m3, .. } => divecomputer_protocol::atomics_cobalt::parse(
                 data,
                 &divecomputer_protocol::atomics_cobalt::Context::new(density_kg_m3)?,

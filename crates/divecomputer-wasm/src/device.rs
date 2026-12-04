@@ -23,6 +23,7 @@ mod models;
 pub mod ostc;
 mod pelagic;
 pub mod serial;
+pub mod solar;
 pub mod usb;
 pub(crate) use metadata::{ParserContext, RawMetadata};
 

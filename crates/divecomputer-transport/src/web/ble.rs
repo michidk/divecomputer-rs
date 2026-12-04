@@ -33,6 +33,7 @@ pub struct WebBluetoothLink {
     server: BluetoothRemoteGattServer,
     write: BluetoothRemoteGattCharacteristic,
     notify: BluetoothRemoteGattCharacteristic,
+    auxiliary: Option<BluetoothRemoteGattCharacteristic>,
     inbox: Rc<RefCell<Inbox>>,
     listener: Closure<dyn FnMut(Event)>,
 }
@@ -225,6 +226,62 @@ impl WebBluetoothLink {
         Ok(Uint8Array::new_with_byte_offset_and_length(&value.buffer(), offset, length).to_vec())
     }
 
+    /// Subscribes one auxiliary control characteristic into the same ordered inbox.
+    /// Notifications from both characteristics retain browser event order. Control
+    /// writes use [`Self::send_auxiliary_without_response`].
+    ///
+    /// # Errors
+    /// Duplicate setup, lookup or subscription failure. A failed subscription
+    /// removes its listener; the caller must discard this link after setup errors.
+    pub async fn subscribe_auxiliary(&mut self, service: &str, characteristic: &str) -> Result<()> {
+        if self.auxiliary.is_some() {
+            return Err(Error::Unsupported(
+                "GATT auxiliary channel already subscribed",
+            ));
+        }
+        let service = self
+            .server
+            .get_primary_service_with_str(service)
+            .await
+            .map_err(js_error)?;
+        let characteristic = service
+            .get_characteristic_with_str(characteristic)
+            .await
+            .map_err(js_error)?;
+        characteristic
+            .add_event_listener_with_callback(VALUE_CHANGED, self.listener.as_ref().unchecked_ref())
+            .map_err(js_error)?;
+        if let Err(error) = characteristic.start_notifications().await {
+            let _ = characteristic.remove_event_listener_with_callback(
+                VALUE_CHANGED,
+                self.listener.as_ref().unchecked_ref(),
+            );
+            return Err(js_error(error));
+        }
+        self.auxiliary = Some(characteristic);
+        Ok(())
+    }
+
+    /// Writes a 1..20-byte control value without response on the auxiliary channel.
+    ///
+    /// # Errors
+    /// Missing channel, invalid size or a rejected browser write.
+    pub async fn send_auxiliary_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        if packet.is_empty() || packet.len() > MAX_PACKET_LEN {
+            return Err(Error::Unsupported(
+                "GATT auxiliary control length must be 1 through 20 bytes",
+            ));
+        }
+        self.auxiliary
+            .as_ref()
+            .ok_or(Error::Unsupported("GATT auxiliary channel not subscribed"))?
+            .write_value_without_response_with_u8_slice(packet)
+            .map_err(js_error)?
+            .await
+            .map_err(js_error)?;
+        Ok(())
+    }
+
     async fn subscribe(
         server: BluetoothRemoteGattServer,
         write: BluetoothRemoteGattCharacteristic,
@@ -274,6 +331,7 @@ impl WebBluetoothLink {
             server,
             write,
             notify,
+            auxiliary: None,
             inbox,
             listener,
         })
@@ -328,6 +386,12 @@ impl Drop for WebBluetoothLink {
             VALUE_CHANGED,
             self.listener.as_ref().unchecked_ref(),
         );
+        if let Some(auxiliary) = &self.auxiliary {
+            let _ = auxiliary.remove_event_listener_with_callback(
+                VALUE_CHANGED,
+                self.listener.as_ref().unchecked_ref(),
+            );
+        }
         self.server.disconnect();
     }
 }

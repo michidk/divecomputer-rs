@@ -27,6 +27,17 @@
       <button id="select-device" type="button" disabled aria-describedby="connection-error">Select device</button>
       <button id="download" type="button" disabled aria-describedby="connection-error">Connect and download</button>
       <p id="selected-device" class="muted" aria-live="polite">No device selected.</p>
+      <details class="raw-import" id="solar-ble-controls">
+        <summary>Tusa Solar Link / Scubapro Z1 provisional settings</summary>
+        <p>This protocol has unconfirmed fields. Choose the model and marker treatment explicitly. Raw backups retain these choices for later parsing.</p>
+        <label for="solar-model">Model</label>
+        <select id="solar-model"><option value="">Choose a model</option><option value="iq1204">Tusa DC Solar Link IQ1204</option><option value="z1">Scubapro Z1</option></select>
+        <label for="solar-markers">Unknown 50xx marker measurements</label>
+        <select id="solar-markers"><option value="">Choose an interpretation</option><option value="retain">Retain measurements and flag the marker</option><option value="skip">Skip measurements and preserve elapsed time</option></select>
+        <label for="solar-offset">Index-entry offset in decoded bytes</label>
+        <input id="solar-offset" type="number" min="1" max="255" step="1" value="1">
+        <p class="muted">Byte 1 is plausible but unconfirmed. Keep the raw backup for re-parsing.</p>
+      </details>
       <details class="raw-import" id="ostc-ble-controls">
         <summary>OSTC Bluetooth generation and log settings</summary>
         <p>Choose the OSTC generation before downloading over Bluetooth. The radio profile is detected from its services.</p>

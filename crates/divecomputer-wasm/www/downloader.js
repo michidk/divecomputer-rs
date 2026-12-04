@@ -93,6 +93,7 @@ try {
     hidModel.disabled = busy || !hidAvailable;
     hidButton.disabled = busy || !hidAvailable || hidModel.value === "";
     document.querySelectorAll("#ostc-options input, #ostc-options select").forEach((input) => { input.disabled = busy; });
+    document.querySelectorAll("#solar-ble-controls input, #solar-ble-controls select").forEach(input => {input.disabled = busy || !bluetoothAvailable || !bindings.downloadSolarDevice;});
     ostcBleModel.disabled = busy || !bluetoothAvailable || !bindings.downloadOstcDevice;
     serialModel.disabled = busy || !serialAvailable;
     serialButton.disabled = busy || !serialAvailable || serialModel.value === "";
@@ -259,7 +260,17 @@ try {
       if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
       phase = "Device download";
       setStatus(`Starting download from ${device.name || "dive computer"}…`);
-      if (family === "hw-ostc3") {
+      if (family === "tusa-dc-solar-link") {
+        const model = document.getElementById("solar-model").value;
+        const markers = document.getElementById("solar-markers").value;
+        const indexOffset = document.getElementById("solar-offset").valueAsNumber;
+        if (!model || !markers || !Number.isInteger(indexOffset) || indexOffset < 1 || indexOffset > 255 || !bindings.downloadSolarDevice) {
+          document.getElementById("solar-ble-controls").open = true;
+          throw new Error("Choose the Solar Link model, marker interpretation and index-entry offset, then connect again.");
+        }
+        const metadata = {family, parserContext: {family, model, markers, indexOffset}};
+        result = await bindings.downloadSolarDevice(device, metadata, null, receiveDive(device.name, family));
+      } else if (family === "hw-ostc3") {
         const choice = ostcBleModel.value === "" ? null : ostcBleChoices[Number(ostcBleModel.value)];
         if (!choice || !bindings.downloadOstcDevice) {
           document.getElementById("ostc-ble-controls").open = true;

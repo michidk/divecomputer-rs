@@ -147,6 +147,15 @@ pub enum BleRoles {
     },
     /// Discover a unique writable and unique notifying/indicating characteristic.
     Discover,
+    /// Command/notification channel with a second session-control notification channel.
+    Auxiliary {
+        /// Command characteristic, written with response.
+        write: &'static str,
+        /// Main device response notifications.
+        notify: &'static str,
+        /// Control writes without response, also subscribed for response notifications.
+        control: &'static str,
+    },
     /// Separate data and credit channels. The host must subscribe to credits first.
     Credits {
         /// Host UART writes, without response.
@@ -162,6 +171,16 @@ pub enum BleRoles {
 
 /// Known BLE carriages of compiled drivers. COSMIQ is absent until UUIDs are confirmed.
 pub const BLE_PROFILES: &[BleProfile] = &[
+    #[cfg(feature = "tusa-dc-solar-link")]
+    BleProfile {
+        family: Family::TusaDcSolarLink,
+        service: "c4acde54-23a2-4008-99ae-8c4297647a12",
+        roles: BleRoles::Auxiliary {
+            write: "c4acde54-23a2-4008-99ae-8c4297647a14",
+            notify: "c4acde54-23a2-4008-99ae-8c4297647a13",
+            control: "c4acde54-23a2-4008-99ae-8c4297647a15",
+        },
+    },
     #[cfg(feature = "hw-ostc3")]
     BleProfile {
         family: Family::HwOstc3,

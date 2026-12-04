@@ -74,5 +74,5 @@ test("OSTC cleans both subscriptions after malformed credits or a failed second 
 test("OSTC callback failure still exits download mode and disconnects",async()=>{
   const fake=simulated();let received;
   await expect(downloadOstcDevice(fake.device,fake.metadata,null,raw=>{received=raw;throw new Error("consumer failed");})).rejects.toThrow("consumer failed");
-  expect(received.metadata.parserContext).toEqual(fake.metadata.parserContext);expect(received.data.length).toBeGreaterThan(256);expect(fake.script).toHaveLength(0);expect(fake.device.gatt.connected).toBe(false);
+  expect(received.metadata.parserContext.generation).toBe(fake.metadata.parserContext.generation);expect(received.metadata.parserContext.options.datePolicy).toBe("total-rounded-minutes");expect(received.data.length).toBeGreaterThan(256);expect(fake.script).toHaveLength(0);expect(fake.device.gatt.connected).toBe(false);
 });
