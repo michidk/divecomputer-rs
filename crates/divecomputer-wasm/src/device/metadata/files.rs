@@ -53,3 +53,65 @@ pub(crate) fn parse_black(data: &[u8], timing: Timing) -> Result<Dive> {
         .ok_or(Error::Unsupported("Black backup summary range"))?;
     black::parse(reader.slice(4, length)?, profile, timing.protocol())
 }
+
+/// Distinguishes opaque BLE fingerprints and identity from mounted-file timestamps.
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub(crate) enum DivesoftRoute {
+    #[default]
+    Files,
+    Ble {
+        version: [u8; 26],
+    },
+}
+
+pub(crate) fn divesoft_version(version: &[u8; 26]) -> Result<(u16, String, String)> {
+    let reader = Reader::new(version);
+    let model = reader.u8(0)?;
+    if !matches!(model, 10 | 19) {
+        return Err(Error::Unsupported("Divesoft BLE model"));
+    }
+    let serial = reader.slice(10, 16)?;
+    if !serial.is_ascii()
+        || !serial
+            .get(5..)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_digit))
+    {
+        return Err(Error::Unsupported(
+            "Divesoft version serial ASCII or decimal suffix",
+        ));
+    }
+    let serial = core::str::from_utf8(serial)
+        .map_err(|_| Error::Unsupported("Divesoft serial ASCII"))?
+        .to_owned();
+    let firmware = format!(
+        "{}.{}.{} build {}",
+        reader.u8(3)?,
+        reader.u8(4)?,
+        reader.u8(5)?,
+        reader.u32_le(6)?
+    );
+    Ok((u16::from(model), serial, firmware))
+}
+
+pub(crate) fn parse_divesoft(
+    data: &[u8],
+    tail: PointTail,
+    route: DivesoftRoute,
+    model: Option<u16>,
+) -> Result<Dive> {
+    let mut dive = divesoft::parse(data, tail.protocol())?;
+    if let DivesoftRoute::Ble { version } = route {
+        let (identified, serial, firmware) = divesoft_version(&version)?;
+        if model.is_some_and(|code| code != identified) {
+            return Err(Error::Unsupported(
+                "Divesoft backup model conflicts with version",
+            ));
+        }
+        // DLF stores a separate 12-character serial. Preserve it when present:
+        // its relationship to the 16-character VERSION serial is not established.
+        dive.device.serial.get_or_insert(serial);
+        dive.device.firmware.get_or_insert(firmware);
+    }
+    Ok(dive)
+}

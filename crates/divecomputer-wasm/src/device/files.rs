@@ -105,7 +105,13 @@ impl Download<'_> {
                 })
                 .await
             }
-            ("divesoft-freedom", Some(ParserContext::Divesoft { tail })) => {
+            (
+                "divesoft-freedom",
+                Some(ParserContext::Divesoft {
+                    tail,
+                    route: super::metadata::files::DivesoftRoute::Files,
+                }),
+            ) => {
                 divesoft_freedom::download_files(
                     store,
                     since,

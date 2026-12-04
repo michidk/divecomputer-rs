@@ -256,4 +256,10 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         service: crate::seac_screen::SERVICE_UUID,
         roles: BleRoles::Discover,
     },
+    #[cfg(feature = "divesoft-freedom")]
+    BleProfile {
+        family: Family::DivesoftFreedom,
+        service: "0000fcef-0000-1000-8000-00805f9b34fb",
+        roles: BleRoles::Discover,
+    },
 ];

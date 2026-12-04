@@ -11,6 +11,7 @@ use web_sys::BluetoothDevice;
 
 mod contexts;
 mod discovered;
+mod divesoft;
 mod extra;
 pub mod files;
 pub mod hid;
@@ -94,6 +95,16 @@ pub async fn download_device(
         }
         "mares-genius" => {
             mares::download(
+                &device,
+                fingerprint.as_deref(),
+                &dives,
+                on_dive.as_ref(),
+                &mut callback_error,
+            )
+            .await?
+        }
+        "divesoft-freedom" => {
+            divesoft::download(
                 &device,
                 fingerprint.as_deref(),
                 &dives,

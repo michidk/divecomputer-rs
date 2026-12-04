@@ -5,15 +5,7 @@ import {readSavedDives} from "../www/files.js";
 import {backup,crc3740} from "./support/serial.js";
 import {seacRecord} from "./support/seac.js";
 await init({module_or_path:await Bun.file(new URL("../www/pkg/divecomputer_wasm_bg.wasm",import.meta.url)).arrayBuffer()});
-class Characteristic extends EventTarget {
-  properties={}; listeners=0;
-  addEventListener(...args){this.listeners++;super.addEventListener(...args);}
-  removeEventListener(...args){this.listeners--;super.removeEventListener(...args);}
-  async startNotifications(){if(this.failSubscribe)throw new Error("subscription rejected");return this;}
-  async writeValueWithResponse(bytes){expect(this.properties.write).toBe(true);this.exchange(bytes);}
-  async writeValueWithoutResponse(bytes){expect(this.properties.writeWithoutResponse).toBe(true);expect(this.properties.write).not.toBe(true);this.exchange(bytes);}
-  push(bytes){this.value=new DataView(Uint8Array.from(bytes).buffer);this.dispatchEvent(new Event("characteristicvaluechanged"));}
-}
+import {Characteristic} from "./support/gatt.js";
 const original=Object.getOwnPropertyDescriptor(globalThis,"BluetoothRemoteGATTCharacteristic");
 beforeAll(()=>Object.defineProperty(globalThis,"BluetoothRemoteGATTCharacteristic",{configurable:true,value:Characteristic}));
 afterAll(()=>{if(original)Object.defineProperty(globalThis,"BluetoothRemoteGATTCharacteristic",original);else delete globalThis.BluetoothRemoteGATTCharacteristic;});

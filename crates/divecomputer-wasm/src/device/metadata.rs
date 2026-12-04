@@ -26,7 +26,11 @@ pub(crate) enum ParserContext {
     #[serde(rename = "xdeep-black")]
     Black { timing: files::Timing },
     #[serde(rename = "divesoft-freedom")]
-    Divesoft { tail: files::PointTail },
+    Divesoft {
+        tail: files::PointTail,
+        #[serde(default)]
+        route: files::DivesoftRoute,
+    },
     #[serde(rename = "liquivision-lynx")]
     Liquivision {
         key: Option<u32>,
@@ -105,8 +109,8 @@ impl ParserContext {
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
             Self::Black { timing } => files::parse_black(data, timing)?,
-            Self::Divesoft { tail } => {
-                divecomputer_protocol::divesoft_freedom::parse(data, tail.protocol())?
+            Self::Divesoft { tail, route } => {
+                files::parse_divesoft(data, tail, route, metadata.model_code)?
             }
             Self::Liquivision {
                 key,

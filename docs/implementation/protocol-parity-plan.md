@@ -32,7 +32,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [deepblu-cosmiq](../spec/families/deepblu-cosmiq.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [deepsix-excursion](../spec/families/deepsix-excursion.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [diverite-nitekq](../spec/families/diverite-nitekq.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
-| [divesoft-freedom](../spec/families/divesoft-freedom.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [divesoft-freedom](../spec/families/divesoft-freedom.md) | Implemented with GATT role discovery; CI pending | Pending / transport-dependent | Open |
 | [divesystem-idive](../spec/families/divesystem-idive.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [garmin-descent](../spec/families/garmin-descent.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [halcyon-symbios](../spec/families/halcyon-symbios.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
@@ -49,7 +49,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
-| [seac-screen](../spec/families/seac-screen.md) | Implemented with GATT role discovery; CI pending | Implemented; synthetic cable replay passed | Open |
+| [seac-screen](../spec/families/seac-screen.md) | Implemented with GATT role discovery; synthetic CI replay passed | Implemented; synthetic cable replay passed | Open |
 | [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [suunto-d9](../spec/families/suunto-d9.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |

@@ -303,3 +303,11 @@ write capability. Seac Tablet uses this route, retains its identified model and
 serial in backups, and checks that the BLE identity is a Tablet before downloading.
 No unknown characteristic UUID is fabricated. Synthetic GATT tests cover fragmented
 notifications, wrapping profiles, fingerprints and cleanup, without hardware claims.
+
+Divesoft BLE uses property discovery and preserves the complete 26-byte VERSION
+reply in tagged parser context. Its opaque 20-byte BLE fingerprints remain distinct
+from four-byte file timestamps. The 16-character VERSION serial and 12-character
+DLF serial have no established normalization relationship, so an embedded DLF
+serial takes precedence; VERSION supplies identity only when the log omits it.
+The original version bytes remain available in either case. Compression is rejected,
+and disputed point-tail fields retain their bytes as vendor events by default.
