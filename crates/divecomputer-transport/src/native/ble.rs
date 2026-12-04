@@ -1,4 +1,4 @@
-//! Linux BLE UART carriage through BlueZ's D-Bus GATT API, without libdbus.
+//! Linux BLE UART carriage through `BlueZ`'s D-Bus GATT API, without libdbus.
 use core::{future::Future, time::Duration};
 use divecomputer_core::{Error, Result, transport::PacketLink};
 use futures_util::StreamExt;
@@ -22,13 +22,13 @@ const CHARACTERISTIC: &str = "org.bluez.GattCharacteristic1";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
 
-/// One BlueZ device in the OS object cache. Pairing is controlled by the OS.
+/// One `BlueZ` device in the OS object cache. Pairing is controlled by the OS.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct BleDeviceInfo {
-    /// Exact BlueZ object path, used to connect without relying on a device name.
+    /// Exact `BlueZ` object path, used to connect without relying on a device name.
     pub path: String,
-    /// Advertised or cached device name, when supplied by BlueZ.
+    /// Advertised or cached device name, when supplied by `BlueZ`.
     pub name: Option<String>,
 }
 /// GATT write policy for a selected UART carriage.
@@ -57,7 +57,7 @@ struct Roles {
     command: bool,
 }
 /// Native Linux BLE UART link with property-based GATT role discovery.
-/// Requires a Tokio runtime with time and I/O enabled and the OS BlueZ service.
+/// Requires a Tokio runtime with time and I/O enabled and the OS `BlueZ` service.
 /// The backend uses pure Rust D-Bus and does not link libdbus. A unique writable
 /// and notifying characteristic must exist within exactly one candidate service.
 /// Canceled reads retain notifications. Failed or canceled writes require reconnecting.
@@ -76,11 +76,11 @@ pub struct NativeBle {
     closed: bool,
 }
 impl NativeBle {
-    /// Lists devices in BlueZ's current OS cache. This does not start scanning.
+    /// Lists devices in `BlueZ`'s current OS cache. This does not start scanning.
     /// Hosts may discover or pair devices through the system Bluetooth UI.
     ///
     /// # Errors
-    /// Missing system bus, unavailable BlueZ or invalid object properties.
+    /// Missing system bus, unavailable `BlueZ` or invalid object properties.
     pub async fn devices() -> Result<Vec<BleDeviceInfo>> {
         let connection = Connection::system()
             .await
@@ -220,6 +220,19 @@ impl NativeBle {
             Ok(())
         }
     }
+    fn purge_packets(&mut self) -> Result<()> {
+        self.ready()?;
+        for _ in 0..256 {
+            if self.incoming.try_recv().is_err() {
+                return self.ready();
+            }
+        }
+        if !self.incoming.is_empty() {
+            self.poisoned = true;
+            return Err(Error::Transport("BLE purge exceeded 256 packets".into()));
+        }
+        self.ready()
+    }
     /// Stops notification delivery and disconnects, attempting both even on failure.
     ///
     /// # Errors
@@ -276,18 +289,8 @@ impl PacketLink for NativeBle {
         receive_packet(&mut self.incoming, &self.overflow, timeout).await
     }
 
-    async fn purge(&mut self) -> Result<()> {
-        self.ready()?;
-        for _ in 0..256 {
-            if self.incoming.try_recv().is_err() {
-                return self.ready();
-            }
-        }
-        if !self.incoming.is_empty() {
-            self.poisoned = true;
-            return Err(Error::Transport("BLE purge exceeded 256 packets".into()));
-        }
-        self.ready()
+    fn purge(&mut self) -> impl Future<Output = Result<()>> {
+        core::future::ready(self.purge_packets())
     }
 }
 impl Drop for NativeBle {

@@ -323,7 +323,8 @@ test("Suunto HelO2 and DX backups retain explicit format policies",()=> {
     expect(()=>parseDeviceDive(data,{family:"suunto-d9",modelCode})).toThrow();
     const dive=parseDeviceDive(data,metadata);
     expect(dive.start).toBe("2026-11-29T12:34:56");
-    expect(dive.samples).toHaveLength(modelCode===0x1c ? 1 : 2);
+    expect(dive.samples).toHaveLength(1);
+    expect(dive.samples[0].depth).toBe(12.34);
     const saved=readSavedDives(backup({...metadata,dives:[{data,fingerprint:data.slice(1,8)}]}),parseDeviceDive);
     expect(saved.dives[0].dive).toEqual(dive);
     expect(JSON.parse(exportDeviceDiveJson([data],metadata)).dives).toHaveLength(1);
