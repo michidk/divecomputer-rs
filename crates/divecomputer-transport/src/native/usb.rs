@@ -22,7 +22,7 @@ struct State {
 /// Native USB control writes and short-transfer-preserving bulk input.
 /// All blocking calls run on workers. Canceled reads retain their whole transfer.
 /// Transfer errors and canceled control writes require closing and reopening.
-/// Windows requires the device interface to use WinUSB. Kernel drivers are never
+/// Windows requires the device interface to use `WinUSB`. Kernel drivers are never
 /// detached automatically. Atomic Cobalt uses configuration 1, interface 0, IN 82.
 pub struct NativeUsbBulk {
     state: Arc<Mutex<State>>,
@@ -40,7 +40,7 @@ impl NativeUsbBulk {
         blocking::unblock(|| {
             nusb::list_devices()
                 .wait()
-                .map(|devices| devices.collect())
+                .map(Iterator::collect)
                 .map_err(|error| Error::Transport(error.to_string()))
         })
         .await
@@ -57,11 +57,7 @@ impl NativeUsbBulk {
         interface: u8,
         endpoint: u8,
     ) -> Result<Self> {
-        if configuration == 0
-            || endpoint & 0x80 == 0
-            || endpoint & 0x70 != 0
-            || endpoint & 0x0f == 0
-        {
+        if configuration == 0 || !(0x81..=0x8f).contains(&endpoint) {
             return Err(Error::Unsupported("USB configuration or bulk IN address"));
         }
         let (state, packet_size) = blocking::unblock(move || {
@@ -229,7 +225,11 @@ impl ControlTransfer for NativeUsbBulk {
     }
 }
 fn valid_read_size(size: usize, packet_size: usize) -> Result<()> {
-    if packet_size == 0 || size == 0 || size > MAX_TRANSFER || size.checked_rem(packet_size) != Some(0) {
+    if packet_size == 0
+        || size == 0
+        || size > MAX_TRANSFER
+        || size.checked_rem(packet_size) != Some(0)
+    {
         Err(Error::Unsupported(
             "USB read size must be a positive packet multiple up to 65536",
         ))
