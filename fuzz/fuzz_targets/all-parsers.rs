@@ -1,4 +1,7 @@
-#![no_main]
-libfuzzer_sys::fuzz_target!(|data: &[u8]| {
-    divecomputer_fuzz::exercise_all(data);
-});
+fn main() {
+    loop {
+        honggfuzz::fuzz!(|data: &[u8]| {
+            divecomputer_fuzz::exercise_all(data);
+        });
+    }
+}

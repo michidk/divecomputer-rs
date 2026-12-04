@@ -22,3 +22,5 @@ node_modules/
 /fuzz/corpus/
 /fuzz/artifacts/
 /fuzz/coverage/
+/fuzz/hfuzz_target/
+/fuzz/hfuzz_workspace/
