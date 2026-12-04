@@ -30,3 +30,6 @@ pub mod native;
 
 #[cfg(feature = "usb-serial")]
 pub mod usb_serial;
+
+#[cfg(feature = "irda")]
+pub mod irda;

@@ -414,3 +414,10 @@ An experimental primary-side IrLAP/IrLMP/TinyTP stream adds six-slot discovery,
 window-one sequence tracking, duplicate suppression, bounded retries and unsegmented
 credit flow. It offers only 115200 baud and 64-byte information fields. Unsupported
 QoS and SAR are explicit errors. Physical USB dongle integration remains open.
+
+The optional transport `irda` feature provides a USB bridge-class `ClassBridge`
+implementing the core physical-frame contract over duplex bulk USB. Standard
+one-byte headers and explicit provisional STIr421x three-byte headers are separate
+policies. The host validates descriptors and supplies limits. Native USB's reusable
+input timeouts permit discovery; current WebUSB idle timeouts close the device.
+Raw STIr4200/MCS7780 drivers, other QoS modes and browser discovery remain open.

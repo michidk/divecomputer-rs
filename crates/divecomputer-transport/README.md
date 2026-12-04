@@ -169,3 +169,24 @@ Its clock must implement `MonotonicClock`; native and browser clocks provide it.
 FTDI idle status packets do not end a read before its original total deadline.
 Synthetic request replays cover configuration, framing, modem lines, BREAK, purge,
 timeouts and cancellation. Hardware traffic remains unverified.
+
+## USB IrDA bridges
+
+Enable `irda` for `irda::ClassBridge`. Open an exact duplex native USB interface,
+verify its IrDA class descriptor and maximum frame length, and pass the backend's
+packet size to the adapter. `Header::Standard` uses the USB class's one-byte
+header. `Header::Stir421xExperimental` selects the documented provisional
+three-byte convention explicitly. The latter is single-source and unverified.
+
+The adapter implements `divecomputer_core::irda::link::Physical`. Use `discover`
+with a caller-generated four-byte host address, then `Stream::connect` with a
+selected remote address, connection number and local LSAP. The stream implements
+`ByteStream` and can feed `uwatec_smart::Irda`. Await stream close, drop borrowed
+adapters and await native USB close on every exit path. The current link offers
+115200 baud, 64-byte information fields, window one and unsegmented TinyTP.
+
+The current WebUSB backend closes on read timeout, so it cannot perform the idle
+reads required by discovery and purge. Raw STIr4200/MCS7780 dongles are separate
+drivers and remain open. Synthetic tests cover USB headers, settings, idle reads,
+cancellation, purge bounds and an entire core link exchange through this adapter.
+They do not establish device compatibility.
