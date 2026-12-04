@@ -49,26 +49,18 @@ impl<T: super::ControlTransfer + ?Sized> super::ControlTransfer for &mut T {
         &mut self,
         request: super::ControlRequest,
         data: &[u8],
-        timeout: core::time::Duration,
-    ) -> crate::Result<()> {
+        timeout: Duration,
+    ) -> Result<()> {
         (**self).control_out(request, data, timeout).await
     }
 }
 impl<T: super::BulkTransfer + ?Sized> super::BulkTransfer for &mut T {
-    async fn read_bulk(
-        &mut self,
-        buffer: &mut [u8],
-        timeout: core::time::Duration,
-    ) -> crate::Result<usize> {
+    async fn read_bulk(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
         (**self).read_bulk(buffer, timeout).await
     }
 }
 impl<T: super::BulkWrite + ?Sized> super::BulkWrite for &mut T {
-    async fn write_bulk(
-        &mut self,
-        data: &[u8],
-        timeout: core::time::Duration,
-    ) -> crate::Result<()> {
+    async fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()> {
         (**self).write_bulk(data, timeout).await
     }
 }
