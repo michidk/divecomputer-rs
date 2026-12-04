@@ -121,7 +121,7 @@ impl Product {
         }
         match quad_flash_bytes {
             None | Some(0x40000) => Ok(Model::Quad),
-            Some(0x100000) => Ok(Model::QuadLarge),
+            Some(0x0010_0000) => Ok(Model::QuadLarge),
             _ => Err(invalid("unsupported Quad flash size")),
         }
     }

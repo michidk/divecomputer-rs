@@ -214,7 +214,7 @@ fn exact_memory_products_and_quad_flash_layouts() -> Result<()> {
         assert_eq!(product.supports_ble(), ble);
         if name == "Quad" {
             assert_eq!(product.model(Some(0x40000))?, Model::Quad);
-            assert_eq!(product.model(Some(0x100000))?, Model::QuadLarge);
+            assert_eq!(product.model(Some(0x0010_0000))?, Model::QuadLarge);
             assert!(product.model(Some(0)).is_err());
         }
         version[0x55] = b'X';

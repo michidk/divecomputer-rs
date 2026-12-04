@@ -270,7 +270,7 @@ pub const BLE_PROFILES: &[BleProfile] = &[
     },
     #[cfg(feature = "mares-iconhd")]
     BleProfile {
-        family: Family::MaresIconHd,
+        family: Family::MaresIconhd,
         service: crate::mares_iconhd::SERVICE_UUID,
         roles: BleRoles::Known {
             write: crate::mares_iconhd::WRITE_UUID,
