@@ -12,7 +12,9 @@ use divecomputer_core::{
     dive::RawDive,
     transport::{Clock, PacketLink},
 };
+mod stream;
 pub use log::parse;
+pub use stream::FrameLink;
 fn invalid(message: &str) -> Error {
     Error::Protocol(format!("Deep Six: {message}"))
 }
