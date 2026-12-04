@@ -1,5 +1,5 @@
 //! Bounded SIR framing from the [IrDA transport specification](https://michidk.github.io/divecomputer-rs/spec/transports/irda.html).
-//! This codec does not implement IrLAP discovery, link negotiation or a USB dongle driver.
+//! This codec does not implement `IrLAP` discovery, link negotiation or a USB dongle driver.
 use crate::{Error, Result, checksum::CRC_16_IBM_SDLC};
 use alloc::vec::Vec;
 
@@ -10,7 +10,7 @@ const MAX_FRAME: usize = 65_535;
 fn invalid() -> Error {
     Error::Protocol("IrDA SIR framing, size or FCS".into())
 }
-/// Wraps an IrLAP frame including its address and control bytes in SIR delimiters.
+/// Wraps an `IrLAP` frame including its address and control bytes in SIR delimiters.
 /// `extra_bofs` prepends that many FF synchronization bytes. The two-byte little-endian
 /// FCS and all C0/C1/7D bytes are escaped. No leading or trailing data is discarded.
 ///
@@ -36,7 +36,7 @@ pub fn encode(frame: &[u8], extra_bofs: u8) -> Result<Vec<u8>> {
     output.push(EOF);
     Ok(output)
 }
-/// Incremental SIR decoder with an explicit unescaped IrLAP frame limit.
+/// Incremental SIR decoder with an explicit unescaped `IrLAP` frame limit.
 /// Noise before BOF is ignored. A new BOF discards any unfinished frame. Errors
 /// discard the current frame and wait for a new BOF. Each completed frame has a
 /// checked FCS and contains only address, control and unchanged information bytes.
