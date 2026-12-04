@@ -186,7 +186,10 @@ adapters and await native USB close on every exit path. The current link offers
 115200 baud, 64-byte information fields, window one and unsegmented TinyTP.
 
 The current WebUSB backend closes on read timeout, so it cannot perform the idle
-reads required by discovery and purge. Raw STIr4200/MCS7780 dongles are separate
-drivers and remain open. Synthetic tests cover USB headers, settings, idle reads,
+reads required by discovery and purge. Raw dongles use the separate `RawSir` adapter. Select `Stir4200::Standard`
+or `Stir4200::Compatible1685` explicitly from the verified USB identity. These
+register sequences remain single-source. The adapter wraps SIR frames, validates
+FCS, waits for TX FIFO completion and preserves receive fragments across completed
+timeouts. MCS7780 support remains open. Synthetic tests cover USB headers, settings, idle reads,
 cancellation, purge bounds and an entire core link exchange through this adapter.
 They do not establish device compatibility.

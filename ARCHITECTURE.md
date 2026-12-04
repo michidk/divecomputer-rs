@@ -420,7 +420,11 @@ implementing the core physical-frame contract over duplex bulk USB. Standard
 one-byte headers and explicit provisional STIr421x three-byte headers are separate
 policies. The host validates descriptors and supplies limits. Native USB's reusable
 input timeouts permit discovery; current WebUSB idle timeouts close the device.
-Raw STIr4200/MCS7780 drivers, other QoS modes and browser discovery remain open.
+STIr4200 raw SIR framing and explicit compatible-device register initialization
+are implemented over control reads/writes and duplex bulk USB. TX FIFO polling
+is bounded; receive framing preserves partial frames and coalesced tails. The
+register facts remain single-source. MCS7780, other QoS modes and browser discovery
+remain open.
 
 USB control input is a separate `ControlRead` capability. Native and browser bulk
 backends implement it with bounded buffers and preserve short register replies.

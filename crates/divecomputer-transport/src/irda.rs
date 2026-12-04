@@ -1,6 +1,6 @@
 //! USB `IrDA` bridge carriage from the [transport specification](https://michidk.github.io/divecomputer-rs/spec/transports/irda.html).
 //! The caller verifies the exact device, class descriptor, endpoints and receive
-//! capacity. This adapter does not infer a USB identity or implement raw SIR dongles.
+//! capacity. These adapters do not infer a USB identity.
 //! Bulk timeouts must leave the underlying input reusable, as native USB does.
 //! The current `WebUSB` backend closes on timeout and cannot perform idle discovery.
 use core::time::Duration;
@@ -250,3 +250,6 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> PacketLink for ClassBridge<
 
 #[cfg(test)]
 mod tests;
+
+mod raw;
+pub use raw::{RawSir, Stir4200};
