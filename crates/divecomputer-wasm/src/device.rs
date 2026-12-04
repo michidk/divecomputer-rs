@@ -122,36 +122,7 @@ pub async fn download_device(
     if let Some(error) = callback_error {
         return Err(JsError::new(&format!("onDive threw: {error:?}")));
     }
-    let DownloadedIdentity {
-        model,
-        code,
-        serial,
-        firmware,
-        cleanup_warning,
-        parser_context,
-    } = identity;
-    let object = Object::new();
-    for (key, value) in [
-        ("referenceYear", reference_year.into()),
-        ("family", family.into()),
-        (
-            "parserContext",
-            parser_context.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?,
-        ),
-        ("model", model.into()),
-        ("modelCode", code.map_or(JsValue::NULL, JsValue::from)),
-        ("serial", serial.map_or(JsValue::NULL, JsValue::from)),
-        ("firmware", firmware.into()),
-        (
-            "cleanupWarning",
-            cleanup_warning.map_or(JsValue::NULL, JsValue::from),
-        ),
-        ("dives", dives.into()),
-    ] {
-        Reflect::set(&object, &key.into(), &value)
-            .map_err(|error| JsError::new(&format!("result metadata: {error:?}")))?;
-    }
-    Ok(object.into())
+    identity.result(family, reference_year, dives)
 }
 
 struct DownloadedIdentity {
@@ -161,6 +132,41 @@ struct DownloadedIdentity {
     firmware: String,
     cleanup_warning: Option<String>,
     parser_context: Option<ParserContext>,
+}
+
+impl DownloadedIdentity {
+    fn result(self, family: &str, reference_year: i16, dives: Array) -> Result<JsValue, JsError> {
+        let DownloadedIdentity {
+            model,
+            code,
+            serial,
+            firmware,
+            cleanup_warning,
+            parser_context,
+        } = self;
+        let object = Object::new();
+        for (key, value) in [
+            ("referenceYear", reference_year.into()),
+            ("family", family.into()),
+            (
+                "parserContext",
+                parser_context.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?,
+            ),
+            ("model", model.into()),
+            ("modelCode", code.map_or(JsValue::NULL, JsValue::from)),
+            ("serial", serial.map_or(JsValue::NULL, JsValue::from)),
+            ("firmware", firmware.into()),
+            (
+                "cleanupWarning",
+                cleanup_warning.map_or(JsValue::NULL, JsValue::from),
+            ),
+            ("dives", dives.into()),
+        ] {
+            Reflect::set(&object, &key.into(), &value)
+                .map_err(|error| JsError::new(&format!("result metadata: {error:?}")))?;
+        }
+        Ok(object.into())
+    }
 }
 
 async fn download_pelagic(
