@@ -7,7 +7,7 @@
 use alloc::{string::String, vec::Vec};
 use core::time::Duration;
 
-use crate::units::{Depth, GasFraction, Pressure, Temperature};
+use crate::units::{Depth, GasFraction, Pressure, Temperature, Volume};
 
 /// A dive as downloaded, before parsing: the bytes exactly as the device sent them, and
 /// the fingerprint that identifies the dive for incremental downloads.
@@ -249,6 +249,10 @@ pub struct Tank {
     pub usage: Option<GasUsage>,
     /// Index into [`Dive::gas_mixes`].
     pub gas_mix: Option<usize>,
+    /// Internal water capacity in litres, when recorded.
+    pub volume: Option<Volume>,
+    /// Rated working pressure in bar, when recorded.
+    pub working_pressure: Option<Pressure>,
     /// Pressure at the start of the dive.
     pub begin_pressure: Option<Pressure>,
     /// Pressure at the end of the dive.

@@ -205,7 +205,7 @@ WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
 
 - Defined once in `divecomputer-core`, informed by `docs/spec/common/data-model.md`.
 - SI units with lightweight newtypes (`Depth` m, `Temperature` °C, `Pressure` bar,
-  `GasFraction` percent) so conversions happen once, at the parser boundary. Elapsed times
+  `GasFraction` percent, `Volume` litres) so conversions happen once, at the parser boundary. Elapsed times
   are `core::time::Duration`, serialized as milliseconds.
 - One `Dive` is one device's recording of a dive, mirroring a DiveJSON recording: header
   values, gas mixes and tanks (referenced by index), samples, and events on the same
@@ -456,3 +456,9 @@ and device data toggles. Legacy PL2303 resets use this capability rather than a
 generic setup request. Browser USB marks all pending transfers interrupted before
 awaiting them and permits further I/O only after successful result validation.
 Explicit device close remains available after errors or canceled futures.
+
+DLF gas-integration configuration maps twelve transmitter slots, tank water capacity,
+working pressure and pressure samples. The shared tank model uses `Volume` for water
+capacity, and DiveJSON export retains that capacity. Garmin FIT maps pod sensor IDs,
+summary endpoint pressures, local timestamp correlations and CCR setpoint alerts.
+Elapsed sample times remain relative to UTC start even when local clock metadata exists.

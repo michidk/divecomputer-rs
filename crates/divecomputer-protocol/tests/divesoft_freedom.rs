@@ -303,6 +303,18 @@ fn tank_slots_pressures_and_prerelease_gas_ids_are_mapped() -> Result<()> {
     let dive = parse(&dlf_records(&records, true), PointTail::Preserve)?;
     assert_eq!(dive.tanks.len(), 3);
     assert_eq!(
+        dive.tanks[0]
+            .volume
+            .map(divecomputer_core::units::Volume::litres),
+        Some(12.0)
+    );
+    assert_eq!(
+        dive.tanks[0]
+            .working_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(200.0)
+    );
+    assert_eq!(
         dive.gas_mixes
             .iter()
             .map(|g| g.oxygen.percent())
@@ -369,5 +381,18 @@ fn tank_prepass_obeys_the_same_backward_time_policy() -> Result<()> {
     let dive = parse(&dlf_records(&records, false), PointTail::Preserve)?;
     assert_eq!(dive.tanks.len(), 0);
     assert_eq!(dive.samples.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn tank_geometry_sentinels_remain_absent() -> Result<()> {
+    for (volume, pressure) in [(0u16, 0u16), (991, 401), (65535, 65535)] {
+        let mut config = tank_configuration(0, 0, 21);
+        config[6..8].copy_from_slice(&volume.to_le_bytes());
+        config[8..10].copy_from_slice(&pressure.to_le_bytes());
+        let dive = parse(&dlf_records(&[config], false), PointTail::Preserve)?;
+        assert_eq!(dive.tanks[0].volume, None);
+        assert_eq!(dive.tanks[0].working_pressure, None);
+    }
     Ok(())
 }

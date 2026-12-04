@@ -62,6 +62,14 @@ unit!(
     "percent"
 );
 
+unit!(
+    /// A tank's internal water capacity, in litres.
+    Volume,
+    from_litres,
+    litres,
+    "litres"
+);
+
 impl Depth {
     /// A depth in feet.
     #[must_use]

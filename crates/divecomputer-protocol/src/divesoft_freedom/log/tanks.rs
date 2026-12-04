@@ -5,7 +5,7 @@ use divecomputer_core::{
     Result,
     bytes::Reader,
     dive::{Dive, GasUsage, Sample, Tank, TankPressure},
-    units::Pressure,
+    units::{Pressure, Volume},
 };
 
 pub(super) struct Tanks {
@@ -39,9 +39,18 @@ pub(super) fn prepare(dive: &mut Dive, data: &[u8], width: usize) -> Result<Tank
             .slots
             .get_mut(usize::from(r.u8(10)?))
             .ok_or_else(|| invalid("transmitter slot"))?;
+        let volume = r.u16_le(6)?;
+        let volume =
+            (volume > 0 && volume <= 990).then(|| Volume::from_litres(f64::from(volume) / 10.0));
+        let working = r.u16_le(8)?;
+        let working =
+            (working > 0 && working <= 400).then(|| Pressure::from_bar(f64::from(working)));
         if let Some(index) = *slot {
             let existing = dive.tanks.get(index).ok_or_else(|| invalid("tank index"))?;
-            if existing.gas_mix != Some(gas_mix) {
+            if existing.gas_mix != Some(gas_mix)
+                || existing.volume != volume
+                || existing.working_pressure != working
+            {
                 return Err(invalid("conflicting transmitter configuration"));
             }
         } else {
@@ -49,6 +58,8 @@ pub(super) fn prepare(dive: &mut Dive, data: &[u8], width: usize) -> Result<Tank
             let mut tank = Tank::default();
             tank.gas_mix = Some(gas_mix);
             tank.usage = Some(usage);
+            tank.volume = volume;
+            tank.working_pressure = working;
             dive.tanks.push(tank);
         }
         Ok(())

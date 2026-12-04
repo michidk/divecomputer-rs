@@ -366,3 +366,21 @@ fn a_dive_without_samples_keeps_its_device() {
         Some("Teric")
     );
 }
+
+#[test]
+fn tank_water_capacity_survives_export_and_invalid_values_stay_absent() {
+    use divecomputer_core::units::Volume;
+    for (volume, expected) in [
+        (12.0, Some(12.0)),
+        (0.0, None),
+        (-1.0, None),
+        (f64::NAN, None),
+        (f64::INFINITY, None),
+    ] {
+        let mut dive = rebreather_dive();
+        dive.tanks[0].volume = Some(Volume::from_litres(volume));
+        let document =
+            to_divejson(core::slice::from_ref(&dive), exported_at(), generator()).unwrap();
+        assert_eq!(document.dives[0].cylinders[1].volume, expected);
+    }
+}

@@ -210,6 +210,10 @@ impl Gases {
                 cylinders.len().saturating_sub(1)
             };
             if let Some(cylinder) = cylinders.get_mut(index) {
+                cylinder.volume = tank
+                    .volume
+                    .map(divecomputer_core::units::Volume::litres)
+                    .filter(|v| v.is_finite() && *v > 0.0);
                 // 0 is a device's absent-marker (converting.md, "Cylinders").
                 cylinder.start_pressure = tank
                     .begin_pressure
