@@ -12,6 +12,13 @@ pub mod wire;
 pub use parser::parse;
 use wire::{dword, field, invalid, linear_ring, word};
 
+/// Shared Mares BLE service UUID (family specification, Transport parameters / BLE).
+pub const SERVICE_UUID: &str = "544e326b-5b72-c6b0-1c46-41c1bc448118";
+/// Host-to-device characteristic, using writes with response.
+pub const WRITE_UUID: &str = "99a91ebd-b21f-1689-bb43-681f1f55e966";
+/// Device-to-host notification characteristic.
+pub const NOTIFY_UUID: &str = "1d1aae28-d2a8-91a1-1242-9d2973fbe571";
+
 /// Supported memory layouts. Select explicitly when the product name is unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

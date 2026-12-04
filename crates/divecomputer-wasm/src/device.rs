@@ -13,6 +13,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
 mod extra;
+mod mares;
 mod metadata;
 pub(crate) use metadata::{ParserContext, RawMetadata};
 
@@ -74,6 +75,16 @@ pub async fn download_device(
                 &device,
                 fingerprint.as_deref(),
                 reference_year,
+                &dives,
+                on_dive.as_ref(),
+                &mut callback_error,
+            )
+            .await?
+        }
+        "mares-genius" => {
+            mares::download(
+                &device,
+                fingerprint.as_deref(),
                 &dives,
                 on_dive.as_ref(),
                 &mut callback_error,

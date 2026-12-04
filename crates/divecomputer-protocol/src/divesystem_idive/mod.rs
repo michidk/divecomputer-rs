@@ -7,10 +7,11 @@ use core::{ops::ControlFlow, time::Duration};
 use divecomputer_core::{
     Error, Result,
     dive::RawDive,
-    transport::{ByteStream, Clock, PacketLink},
+    transport::{ByteStream, Clock},
 };
 pub mod packet;
 mod parser;
+pub use divecomputer_core::transport::PacketStream as UartLink;
 pub use parser::parse;
 
 /// BLE service UUID (family specification, Transport parameters / BLE).
@@ -401,69 +402,5 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             1 => Ok(u8::from_le_bytes(byte)),
             _ => Err(invalid("impossible stream read length")),
         }
-    }
-}
-
-/// Adapts transparent UART packets to the byte stream without losing coalesced frames.
-/// Outgoing frames are split to at most 20 bytes and the negotiated packet limit.
-pub struct UartLink<P> {
-    link: P,
-    pending: Vec<u8>,
-    offset: usize,
-}
-impl<P: PacketLink> UartLink<P> {
-    /// Wraps an already connected and subscribed packet link.
-    pub const fn new(link: P) -> Self {
-        Self {
-            link,
-            pending: Vec::new(),
-            offset: 0,
-        }
-    }
-    /// Returns the underlying link for disconnection.
-    pub fn into_inner(self) -> P {
-        self.link
-    }
-}
-impl<P: PacketLink> ByteStream for UartLink<P> {
-    async fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize> {
-        if buf.is_empty() {
-            return Err(invalid("empty stream read buffer"));
-        }
-        if self.offset == self.pending.len() {
-            self.pending = self.link.receive(timeout).await?;
-            self.offset = 0;
-        }
-        let remaining = self
-            .pending
-            .get(self.offset..)
-            .ok_or_else(|| invalid("UART buffer offset"))?;
-        if remaining.is_empty() {
-            return Err(invalid("empty UART notification"));
-        }
-        let n = remaining.len().min(buf.len());
-        let source = remaining
-            .get(..n)
-            .ok_or_else(|| invalid("UART source range"))?;
-        buf.get_mut(..n)
-            .ok_or_else(|| invalid("UART destination range"))?
-            .copy_from_slice(source);
-        self.offset = self.offset.saturating_add(n);
-        Ok(n)
-    }
-    async fn write(&mut self, data: &[u8]) -> Result<()> {
-        let size = self.link.max_packet_len().min(20);
-        if size == 0 {
-            return Err(invalid("zero UART MTU"));
-        }
-        for chunk in data.chunks(size) {
-            self.link.send(chunk).await?;
-        }
-        Ok(())
-    }
-    async fn purge(&mut self) -> Result<()> {
-        self.pending.clear();
-        self.offset = 0;
-        self.link.purge().await
     }
 }

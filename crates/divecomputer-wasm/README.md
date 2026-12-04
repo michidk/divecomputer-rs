@@ -2,8 +2,11 @@
 
 JavaScript bindings for [divecomputer-rs](https://github.com/michidk/divecomputer-rs):
 download dive computers from the browser over Web Bluetooth in Chromium-based
-browsers. This branch adds family-aware Shearwater, Pelagic Atom2, Suunto EON, Halcyon Symbios and
-Garmin GFDI V0/V1 download routes. The new bindings require rebuilding the WebAssembly assets;
+browsers. Family-aware downloads cover Shearwater, Pelagic Atom2, Suunto EON,
+Halcyon Symbios, Garmin GFDI V0/V1, DiveSystem/Ratio, Uwatec Smart and Mares
+Genius-generation BLE devices. Mares framing is selected from the exact version
+name and cross-checked against the model object. Binary-memory Mares models
+sharing its GATT service remain unsupported in the browser. The new bindings require rebuilding the WebAssembly assets;
 the published tools may still serve an earlier build. Hardware validation and
 full protocol parity remain incomplete.
 

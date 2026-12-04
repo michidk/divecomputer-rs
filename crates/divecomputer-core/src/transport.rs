@@ -15,6 +15,9 @@ use core::time::Duration;
 
 use crate::Result;
 
+mod packet_stream;
+pub use packet_stream::PacketStream;
+
 mod serial;
 pub use serial::{DataBits, FlowControl, Parity, SerialControl, SerialSettings, StopBits};
 

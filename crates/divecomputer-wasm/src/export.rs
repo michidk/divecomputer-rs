@@ -133,7 +133,7 @@ fn device_document(
 ) -> Result<Document, JsError> {
     if matches!(
         metadata.family.as_str(),
-        "pelagic-atom2" | "deepblu-cosmiq" | "uwatec-smart"
+        "pelagic-atom2" | "deepblu-cosmiq" | "uwatec-smart" | "mares-genius"
     ) && metadata.serial.as_ref().is_none_or(String::is_empty)
     {
         return Err(JsError::new(

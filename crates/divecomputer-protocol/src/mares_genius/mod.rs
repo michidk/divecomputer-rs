@@ -9,6 +9,9 @@ use divecomputer_core::{
     dive::RawDive,
     transport::{ByteStream, Clock, PacketLink},
 };
+mod identity;
+pub use identity::{BleMode, Identity, Product};
+
 mod parser;
 pub use parser::{parse, parse_record};
 

@@ -40,7 +40,7 @@ export function readSavedDives(text, parse) {
     return Uint8Array.from(hex.match(/../g), (byte) => Number.parseInt(byte, 16));
   };
   const family = saved.family === undefined ? "shearwater" : saved.family;
-  const lengths = new Map([["shearwater", 4], ["pelagic-atom2", 0], ["suunto-eonsteel", 4], ["deepblu-cosmiq", 6], ["garmin-descent", 4], ["halcyon-symbios", 4], ["divesystem-idive", 4], ["uwatec-smart", 4], ["citizen-aqualand", 0], ["diverite-nitekq", 0], ["mclean-extreme", 0], ["tecdiving-divecomputereu", 0], ["zeagle-n2ition3", 0], ["mares-genius", 0], ["deepsix-excursion", 0]]);
+  const lengths = new Map([["shearwater", 4], ["pelagic-atom2", 0], ["suunto-eonsteel", 4], ["deepblu-cosmiq", 6], ["garmin-descent", 4], ["halcyon-symbios", 4], ["divesystem-idive", 4], ["uwatec-smart", 4], ["citizen-aqualand", 0], ["diverite-nitekq", 0], ["mclean-extreme", 0], ["tecdiving-divecomputereu", 0], ["zeagle-n2ition3", 0], ["mares-genius", 4], ["deepsix-excursion", 0]]);
   const fingerprintLength = lengths.get(family);
   if (fingerprintLength === undefined) throw new Error("Unknown backup protocol family.");
   if (family === "pelagic-atom2" && (!Number.isInteger(saved.modelCode) || saved.modelCode < 0 || saved.modelCode > 65535)) {

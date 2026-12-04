@@ -180,6 +180,13 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         write: crate::uwatec_smart::WRITE_UUID,
         notify: crate::uwatec_smart::NOTIFY_UUID,
     },
+    #[cfg(feature = "mares-genius")]
+    BleProfile {
+        family: Family::MaresGenius,
+        service: crate::mares_iconhd::SERVICE_UUID,
+        write: crate::mares_iconhd::WRITE_UUID,
+        notify: crate::mares_iconhd::NOTIFY_UUID,
+    },
     #[cfg(feature = "garmin-descent")]
     BleProfile {
         family: Family::GarminDescent,

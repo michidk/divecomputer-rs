@@ -7,6 +7,15 @@ clock))` supports whole-notification BLE variable mode (241 bytes). `FixedLink::
 the serial line through `SerialControl`; the caller connects/subscribes to GATT. This module does not invent discovery IDs,
 configure pairing, or interpret the optional characteristic.
 
+`Product::from_version` selects fixed or variable BLE framing from the exact
+NUL-padded product name in the 140-byte version payload. It excludes serial-only
+Horizon and binary-memory models. `Session::identify` cross-checks object
+0x2000/02 and obtains the six ASCII serial digits from object 0x2000/04, retaining
+leading zeros. The browser connects to the documented common Mares service,
+selects the carriage using this version result, and saves model and serial in
+raw backups. The optional characteristic is not used. Synthetic real-Wasm GATT
+tests exercise both carriages through download, parse, export and backup restore.
+
 `object(index, sub, expected_size)` validates object echoes, announced lengths, segment
 toggles and bounds. Expedited responses require an explicit expected size. A host safety
 limit caps objects at 16 MiB. Missing-profile abort 0x08000020 is accepted in init or in a

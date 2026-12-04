@@ -248,3 +248,73 @@ fn malformed_profile_boundaries() {
     bad[n - 1] = b'Z';
     assert!(parse(&h, Some(&bad)).is_err());
 }
+
+#[test]
+fn exact_version_names_select_only_documented_ble_carriages() -> Result<()> {
+    use divecomputer_protocol::mares_genius::{BleMode, Product};
+    let mut version = [0; 140];
+    for (name, code, mode) in [
+        ("Genius", 0x1c, BleMode::Fixed),
+        ("Puck Air 2", 0x2d, BleMode::Variable),
+        ("Sirius", 0x2f, BleMode::Variable),
+        ("Quad Ci", 0x31, BleMode::Variable),
+        ("Quad2", 0x32, BleMode::Variable),
+        ("Sirius L", 0x33, BleMode::Variable),
+        ("Puck4", 0x35, BleMode::Variable),
+        ("Puck Lite", 0x35, BleMode::Variable),
+        ("Puck", 0x35, BleMode::Variable),
+        ("Puck Pro U", 0x35, BleMode::Variable),
+    ] {
+        version.fill(0);
+        version[0x46..0x46 + name.len()].copy_from_slice(name.as_bytes());
+        let product = Product::from_version(&version)?;
+        assert_eq!(product.name(), name);
+        assert_eq!(product.code(), code);
+        assert_eq!(product.ble_mode(), mode);
+    }
+    for name in ["Horizon", "Quad", "Smart", "genius", "Unknown"] {
+        version.fill(0);
+        version[0x46..0x46 + name.len()].copy_from_slice(name.as_bytes());
+        assert!(Product::from_version(&version).is_err());
+    }
+    version.fill(0);
+    version[0x46..0x4c].copy_from_slice(b"Genius");
+    version[0x50] = b'X';
+    assert!(Product::from_version(&version).is_err());
+    assert!(Product::from_version(&version[..139]).is_err());
+    Ok(())
+}
+
+#[test]
+fn object_identity_cross_checks_version_and_preserves_six_digit_serial() -> Result<()> {
+    use divecomputer_protocol::mares_genius::Product;
+    let mut version = [0; 140];
+    version[0x46..0x4c].copy_from_slice(b"Sirius");
+    let product = Product::from_version(&version)?;
+    let mut serial = vec![0; 16];
+    serial[10..].copy_from_slice(b"001234");
+    let mut script = upload(0x2000, 2, &0x2fu32.to_le_bytes());
+    script.extend(upload(0x2000, 4, &serial));
+    let mut session = Session::new(Replay {
+        commands: script.into(),
+    });
+    let identity = run(session.identify(product))?;
+    assert_eq!(identity.serial, "001234");
+    assert_eq!(identity.product, product);
+    assert!(session.close().commands.is_empty());
+    let mut mismatch = Session::new(Replay {
+        commands: upload(0x2000, 2, &0x31u32.to_le_bytes()).into(),
+    });
+    assert!(run(mismatch.identify(product)).is_err());
+    for bytes in [&b"bad123"[..], &b"12345"[..]] {
+        let mut serial = vec![0; 10];
+        serial.extend_from_slice(bytes);
+        let mut script = upload(0x2000, 2, &0x2fu32.to_le_bytes());
+        script.extend(upload(0x2000, 4, &serial));
+        let mut bad = Session::new(Replay {
+            commands: script.into(),
+        });
+        assert!(run(bad.identify(product)).is_err());
+    }
+    Ok(())
+}

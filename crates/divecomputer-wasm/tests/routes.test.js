@@ -147,3 +147,86 @@ test("legacy Smart parsing uses the saved clock rather than today's browser cloc
   expect(parsed.utc_offset).toBe(0);
   expect(() => parseDeviceDive(raw, { ...metadata, parserContext: null })).toThrow();
 });
+
+const maresProfile = {
+  service: "544e326b-5b72-c6b0-1c46-41c1bc448118",
+  write: "99a91ebd-b21f-1689-bb43-681f1f55e966",
+  notify: "1d1aae28-d2a8-91a1-1242-9d2973fbe571",
+};
+
+// Fixed mode deliberately fragments replies. Variable mode must keep each
+// response notification whole and wait for AA before sending object arguments.
+for (const [product, code, variable] of [["Genius", 0x1c, false], ["Sirius", 0x2f, true]]) {
+  test(`Mares ${product} browser route selects its version-defined carriage`, async () => {
+    const version = new Uint8Array(140);
+    version.set(new TextEncoder().encode(product), 0x46);
+    const serial = new Uint8Array(16);
+    serial.set(new TextEncoder().encode("001234"), 10);
+    const header = new Uint8Array(184);
+    header.set([1, 0]);
+    header.set(le32(0x7e777bce), 8);
+    header.set([1, 0], 32);
+    header.set([250, 0], 34);
+    header.set(le32(0x15 | (0x4f << 7) | (1 << 21)), 84);
+    const objects = [
+      [0x2000, 2, le32(code), true],
+      [0x2000, 4, Array.from(serial), false],
+      [0x2008, 1, [1, 0], true],
+      [0x3000, 2, Array.from(header), false],
+      [0x3000, 3, null, false],
+    ];
+    let awaitingArgs = false;
+    let remaining = [];
+    let toggle = 0;
+    const selected = device(maresProfile, "Mares", (request) => {
+      if (awaitingArgs) {
+        awaitingArgs = false;
+        const [index, sub, value, expedited] = objects.shift();
+        expect(Array.from(request)).toEqual([0x40, index & 255, index >>> 8, sub, ...new Array(12).fill(0)]);
+        let reply = [value === null ? 0x80 : expedited ? 0x42 : 0x41, index & 255, index >>> 8, sub];
+        reply.push(...(value === null ? le32(0x08000020) : expedited ? value : le32(value.length)));
+        reply = [...reply, ...new Array(16 - reply.length).fill(0)];
+        if (value && !expedited) { remaining = value; toggle = 0; }
+        return [...reply, 0xea];
+      }
+      expect(request).toHaveLength(2);
+      expect(request[1]).toBe(request[0] ^ 0xa5);
+      if (request[0] === 0xc2) return [0xaa, ...version, 0xea];
+      if (request[0] === 0xbf) { awaitingArgs = true; return [0xaa]; }
+      expect(request[0]).toBe(toggle ? 0xfe : 0xac);
+      const payload = remaining.slice(0, variable ? 241 : 124);
+      remaining = remaining.slice(payload.length);
+      const flag = (toggle << 4) | (remaining.length === 0 ? 1 : 0);
+      toggle ^= 1;
+      return [0xaa, flag, ...payload, 0xea];
+    }, variable ? 244 : 19);
+    const received = [];
+    const result = await downloadDevice(selected, "mares-genius", null, (raw) => received.push(raw));
+    expect(objects).toHaveLength(0);
+    expect(remaining).toHaveLength(0);
+    expect(awaitingArgs).toBe(false);
+    expect(selected.gatt.connected).toBe(false);
+    expect(result.model).toBe(product);
+    expect(result.modelCode).toBe(code);
+    expect(result.serial).toBe("001234");
+    expect(received).toHaveLength(1);
+    expect(received[0].parseError).toBeUndefined();
+    expect(readSavedDives(backup(result), parseDeviceDive).dives[0].dive).toEqual(received[0].dive);
+    expect(JSON.parse(exportDeviceDiveJson([header], result)).dives).toHaveLength(1);
+    expect(() => exportDeviceDiveJson([header], { ...result, serial: null })).toThrow();
+  });
+}
+
+test("shared Mares service rejects a binary-memory product before object commands", async () => {
+  const version = new Uint8Array(140);
+  version.set(new TextEncoder().encode("Smart"), 0x46);
+  let requests = 0;
+  const selected = device(maresProfile, "Mares Smart", (request) => {
+    requests++;
+    expect(Array.from(request)).toEqual([0xc2, 0x67]);
+    return [0xaa, ...version, 0xea];
+  }, 20);
+  await expect(downloadDevice(selected, "mares-genius", null, null)).rejects.toThrow("no Genius-generation BLE carriage");
+  expect(requests).toBe(1);
+  expect(selected.gatt.connected).toBe(false);
+});

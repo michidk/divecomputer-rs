@@ -37,6 +37,11 @@ backups retain tagged parser context for Ratio firmware and Uwatec clock correla
 including interrupted downloads. Uwatec legacy dates use the saved host/device
 correlation in UTC; modern logs retain their own recorded offset. Ambiguous Galileo
 layout flags continue to require explicit policy rather than an inferred layout.
+Mares Genius-generation BLE uses the common version exchange to select fixed or
+variable framing, then cross-checks the model object and retains the six-digit serial.
+Binary-memory Mares models sharing the service remain unsupported in the browser.
+The shared core `PacketStream` adapter preserves notification tails for Ratio and
+fixed-mode Mares; variable-mode Mares retains whole notifications.
 The browser uses the compiled BLE carriage registry for service permissions and
 download dispatch. Generated Wasm must be rebuilt before new drivers become
 available in the preview. Existing generated Shearwater bindings remain usable
