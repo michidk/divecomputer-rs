@@ -171,6 +171,15 @@ pub enum BleRoles {
 
 /// Known BLE carriages of compiled drivers. COSMIQ is absent until UUIDs are confirmed.
 pub const BLE_PROFILES: &[BleProfile] = &[
+    #[cfg(feature = "mclean-extreme")]
+    BleProfile {
+        family: Family::McleanExtreme,
+        service: "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+        roles: BleRoles::Known {
+            write: "49535343-8841-43f4-a8d4-ecbe34729bb3",
+            notify: "49535343-1e4d-4bd9-ba61-23c647249616",
+        },
+    },
     #[cfg(feature = "tusa-dc-solar-link")]
     BleProfile {
         family: Family::TusaDcSolarLink,

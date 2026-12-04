@@ -18,6 +18,7 @@ pub mod files;
 pub mod hid;
 pub mod i330r;
 mod mares;
+mod mclean;
 mod metadata;
 mod models;
 pub mod ostc;
@@ -369,6 +370,9 @@ async fn download_family(
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
     match family {
+        "mclean-extreme" => {
+            mclean::download(device, fingerprint, dives, callback, callback_error).await
+        }
         "cressi-goa" => {
             cressi::download(device, fingerprint, dives, callback, callback_error).await
         }

@@ -348,3 +348,10 @@ share the main link's inbox so fragments from both characteristics retain browse
 arrival order. Start/end control bytes use writes without response. The Wasm route
 requires explicit model, marker handling and index offset, retains those choices in
 backups and does not infer a serial from the ambiguous advertised suffix.
+
+McLean Extreme has an experimental browser BLE route using the specification's
+provisional Microchip UART mapping. It adapts the GATT link through `PacketStream`
+to the same framed session as serial. Writes stay within 20 bytes, incoming frames
+may span or share notifications, and the session close command runs after download
+or callback failures. The opaque serial bytes are not presented as a decoded serial.
+The mapping remains uncertain until confirmed with device traffic.
