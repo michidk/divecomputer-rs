@@ -51,6 +51,13 @@
         <label for="serial-model">Dive computer</label>
         <select id="serial-model" disabled><option value="">Choose a model</option></select>
 
+        <fieldset id="suunto-options" hidden>
+          <legend>Suunto D-series / HelO2 log interpretation</legend>
+          <p>These choices are saved in the raw backup. Leave the uncertain gas event length undecided unless you know the device format.</p>
+          <label><input id="suunto-helo2-block" type="checkbox"> Permit the unconfirmed HelO2 extra header block</label>
+          <label for="suunto-gas-event">Gas-change event layout on DX / Vyper Novo / later D6i logs</label>
+          <select id="suunto-gas-event"><option value="">Undecided</option><option value="false">Four bytes, without ppO₂</option><option value="true">Five bytes, including ppO₂</option></select>
+        </fieldset>
         <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
         <p id="serial-help" class="muted">Checking Web Serial support…</p>
       </details>

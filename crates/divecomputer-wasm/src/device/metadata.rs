@@ -25,6 +25,12 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "suunto-d9")]
+    D9 {
+        #[serde(default)]
+        helo2_extra_block: bool,
+        extended_gas_event: Option<bool>,
+    },
     #[serde(rename = "tusa-dc-solar-link")]
     Solar {
         model: solar::Model,
@@ -104,6 +110,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     pub(super) fn family(self) -> &'static str {
         match self {
+            Self::D9 { .. } => "suunto-d9",
             Self::Solar { .. } => "tusa-dc-solar-link",
             Self::Cobalt { .. } => "atomics-cobalt",
             Self::Black { .. } => "xdeep-black",
@@ -124,6 +131,23 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::D9 {
+                helo2_extra_block,
+                extended_gas_event,
+            } => {
+                let code = metadata
+                    .model_code
+                    .and_then(|code| u8::try_from(code).ok())
+                    .ok_or(Error::Unsupported("D9 backup requires an 8-bit modelCode"))?;
+                divecomputer_protocol::suunto_d9::parse_with_options(
+                    divecomputer_protocol::suunto_d9::Model::new(code)?,
+                    data,
+                    divecomputer_protocol::suunto_d9::ParseOptions {
+                        helo2_extra_block,
+                        extended_gas_event,
+                    },
+                )?
+            }
             Self::Solar { model, markers, .. } => divecomputer_protocol::tusa_dc_solar_link::parse(
                 data,
                 model.protocol(),

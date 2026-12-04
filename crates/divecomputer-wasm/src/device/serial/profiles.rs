@@ -46,6 +46,12 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     for (family, code, label) in MODEL_CHOICES.iter().copied() {
         let mut metadata = metadata(family);
         metadata.model_code = Some(code);
+        if family == "suunto-d9" {
+            metadata.parser_context = Some(ParserContext::D9 {
+                helo2_extra_block: false,
+                extended_gas_event: None,
+            });
+        }
         choices.push(Choice {
             label: label.into(),
             metadata,

@@ -519,3 +519,30 @@ test("Solar Link Bluetooth requires explicit provisional choices",async()=>{
     document.getElementById("download").click();await new Promise(resolve=>setTimeout(resolve,0));expect(download).toHaveBeenCalledTimes(1);expect(received.parserContext).toEqual({family:"tusa-dc-solar-link",model:"z1",markers:"skip",indexOffset:1});
   }finally{download.mockRestore();}
 });
+
+
+test("Suunto serial interpretation choices are sent and locked during downloads",async()=> {
+  const choices=bindings.serialProfiles();let release,received;
+  const download=spyOn(bindings,"downloadSerialDevice").mockImplementation(async(_port,metadata)=> {
+    received=metadata;await new Promise(resolve=>{release=resolve;});return {...metadata,dives:[]};
+  });
+  try {
+    window.document.body.innerHTML=await Bun.file(new URL("../www/index.html",import.meta.url)).text();globalThis.document=window.document;
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{serial:{requestPort:async()=>({})}}});
+    await import("../www/downloader.js?scenario=suunto-options");
+    const model=document.getElementById("serial-model"),options=document.getElementById("suunto-options");
+    expect(options.hidden).toBe(true);
+    model.value=String(choices.findIndex(choice=>choice.metadata.family==="suunto-d9"));model.dispatchEvent(new window.Event("change"));
+    expect(options.hidden).toBe(false);
+    const block=document.getElementById("suunto-helo2-block"),gas=document.getElementById("suunto-gas-event");
+    expect(gas.value).toBe("");block.checked=true;gas.value="true";
+    document.getElementById("serial-download").click();
+    expect(block.disabled).toBe(true);expect(gas.disabled).toBe(true);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(received.parserContext).toEqual({family:"suunto-d9",helo2ExtraBlock:true,extendedGasEvent:true});
+    release();await new Promise(resolve=>setTimeout(resolve,0));
+    expect(block.disabled).toBe(false);expect(gas.disabled).toBe(false);
+    model.value=String(choices.findIndex(choice=>choice.metadata.family==="cressi-leonardo"));model.dispatchEvent(new window.Event("change"));
+    expect(options.hidden).toBe(true);
+  } finally {download.mockRestore();}
+});

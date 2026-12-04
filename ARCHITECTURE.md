@@ -365,3 +365,9 @@ waits for pending reads and releases the OS handle. Linux/macOS pseudoterminal
 tests exercise actual OS data, timeout, purge and reconfiguration paths. Windows
 compilation is checked separately; no hardware device or modem-line validation is
 claimed. `NativeClock` sleeps on the worker pool.
+
+Suunto D9-family backups retain explicit HelO2 header-padding and extended gas-event
+policies. The serial choice selects the handshake; identification supplies the actual
+model code used by the parser. Undecided layouts remain errors rather than guessing
+how many event bytes to consume. Older backups without tagged context retain the
+default interpretation.

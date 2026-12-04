@@ -92,7 +92,7 @@ try {
     storageFiles.disabled = busy || !storageAvailable || storageModel.value === "";
     hidModel.disabled = busy || !hidAvailable;
     hidButton.disabled = busy || !hidAvailable || hidModel.value === "";
-    document.querySelectorAll("#ostc-options input, #ostc-options select").forEach((input) => { input.disabled = busy; });
+    document.querySelectorAll("#ostc-options input, #ostc-options select, #suunto-options input, #suunto-options select").forEach((input) => { input.disabled = busy; });
     document.querySelectorAll("#solar-ble-controls input, #solar-ble-controls select").forEach(input => {input.disabled = busy || !bluetoothAvailable || !bindings.downloadSolarDevice;});
     ostcBleModel.disabled = busy || !bluetoothAvailable || !bindings.downloadOstcDevice;
     serialModel.disabled = busy || !serialAvailable;
@@ -106,6 +106,7 @@ try {
   usbDensity.addEventListener("input", updateConnectButton);
   function updateOstcOptions() {
     const choice = serialChoices[Number(serialModel.value)];
+    document.getElementById("suunto-options").hidden = serialModel.value === "" || choice?.metadata.family !== "suunto-d9";
     const serialOstc = serialModel.value !== "" && ["hw-ostc-legacy", "hw-ostc3"].includes(choice?.metadata.family);
     document.getElementById("ostc-options").hidden = !serialOstc && ostcBleModel.value === "";
     updateConnectButton();
@@ -344,6 +345,13 @@ try {
       : previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
   }
   function serialMetadata(choice) {
+    if (choice.metadata.family === "suunto-d9") {
+      const gasEvent = document.getElementById("suunto-gas-event").value;
+      return { ...choice.metadata, parserContext: {family:"suunto-d9",
+        helo2ExtraBlock:document.getElementById("suunto-helo2-block").checked,
+        extendedGasEvent:gasEvent === "" ? null : gasEvent === "true",
+      }};
+    }
     if (!["hw-ostc-legacy", "hw-ostc3"].includes(choice.metadata.family)) return choice.metadata;
     const correction = document.getElementById("ostc-old-length").value;
     return { ...choice.metadata, parserContext: { ...choice.metadata.parserContext,

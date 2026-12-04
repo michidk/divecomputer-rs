@@ -254,13 +254,14 @@ for (const ai of [false,true]) test(`VT serial ${ai ? "500 AI INTR" : "MOD"} sta
 });
 
 function d9Record(code) {
-  const modern=code>=0x19;
-  const config=modern ? 0x65 : 0x3a;
+  const [date,time,interval,config,yearFirst] = code===0x15 ? [0x17,0x0d,0x1e,0x84,false]
+    : code===0x1c ? [0x17,0x0d,0x22,0xc1+66,true]
+    : code>=0x19 ? [0x13,0x0d,0x1e,0x65,true] : [0x11,0x0b,0x18,0x3a,false];
   const raw=new Uint8Array(config+20), view=new DataView(raw.buffer);
-  view.setUint32(1,0x1871c062,true); view.setUint16(9,1234,true);
-  view.setUint16(modern?0x0d:0x0b,2,true);
-  raw[modern?0x1e:0x18]=10;
-  raw.set(modern ? [0xea,7,11,29,12,34,56] : [12,34,56,0xea,7,11,29],modern?0x13:0x11);
+  view.setUint32(1,code===0x1c ? 0x18922062 : 0x1871c062,true); view.setUint16(9,1234,true);
+  view.setUint16(time,2,true);
+  raw[interval]=10;
+  raw.set(yearFirst ? [0xea,7,11,29,12,34,56] : [12,34,56,0xea,7,11,29],date);
   raw.set([1,0,0x64,1,24,1,0],config);
   raw.set([0,1,0,0xd2,4,3,4,2,1,1,0,10,0],config+7);
   return raw;
@@ -305,4 +306,29 @@ test("Veo and VT saved parser contexts reject unknown model codes",()=> {
   const vt=new Uint8Array(64); vt.set([0x30,0x82,0,0x12,0x60]);vt[0x22]=0x40;vt[0x23]=0x80;vt[43]=20;vt[46]=68;vt[51]=21;
   expect(parseDeviceDive(vt,{family:"pelagic-vtpro",modelCode:0x4245}).start).toStartWith("2024-");
   for(const family of ["pelagic-veo250","pelagic-vtpro"]) expect(()=>parseDeviceDive(vt,{family,modelCode:65535})).toThrow("model code");
+});
+
+
+test("Suunto HelO2 and DX backups retain explicit format policies",()=> {
+  const base=d9Record(0x15),padding=0x84+5;
+  const helo2=new Uint8Array(base.length+12);
+  helo2.set(base.slice(0,padding));helo2.fill(255,padding,padding+12);helo2.set(base.slice(padding),padding+12);
+  const dxBase=d9Record(0x1c),event=dxBase.length-8;
+  const dx=new Uint8Array(event+11);dx.set(dxBase.slice(0,event));
+  dx[0x21]=5;dx[0x31]=0x80;
+  for(let entry=0;entry<11;entry++) dx[0xc1+entry*6+1]=21;
+  dx.set([6,0x80,0,21,10,2,1,1,0,10,0],event);
+  for(const [modelCode,data,options] of [[0x15,helo2,{helo2ExtraBlock:true,extendedGasEvent:null}],[0x1c,dx,{helo2ExtraBlock:false,extendedGasEvent:true}]]) {
+    const metadata={family:"suunto-d9",modelCode,serial:"01020304",parserContext:{family:"suunto-d9",...options}};
+    expect(()=>parseDeviceDive(data,{family:"suunto-d9",modelCode})).toThrow();
+    const dive=parseDeviceDive(data,metadata);
+    expect(dive.start).toBe("2026-11-29T12:34:56");
+    expect(dive.samples).toHaveLength(2);
+    const saved=readSavedDives(backup({...metadata,dives:[{data,fingerprint:data.slice(1,5)}]}),parseDeviceDive);
+    expect(saved.dives[0].dive).toEqual(dive);
+    expect(JSON.parse(exportDeviceDiveJson([data],metadata)).dives).toHaveLength(1);
+    for(const badCode of [null,256,65535]) expect(()=>parseDeviceDive(data,{...metadata,modelCode:badCode})).toThrow("8-bit modelCode");
+  }
+  dx[event+3]=32;
+  expect(()=>parseDeviceDive(dx,{family:"suunto-d9",modelCode:0x1c,parserContext:{family:"suunto-d9",extendedGasEvent:true}})).toThrow();
 });
