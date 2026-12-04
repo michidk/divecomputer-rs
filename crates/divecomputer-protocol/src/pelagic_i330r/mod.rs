@@ -2,7 +2,7 @@
 //!
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/pelagic-i330r.html>.
 //! Enable `pelagic-i330r`. Supply a connected packet link with notifications enabled.
-//! Characteristic UUIDs remain uncertain; discovery and MTU negotiation are caller-owned.
+//! Characteristic UUIDs follow the BLE transport table; hardware confirmation remains open.
 //! Each notification must contain exactly one complete protocol packet.
 #![forbid(unsafe_code)]
 mod log;
@@ -19,6 +19,13 @@ use divecomputer_core::{
 };
 pub use log::parse;
 
+/// Service UUID documented in the BLE transport table, with likely confidence.
+pub const SERVICE_UUID: &str = "ca7b0001-f785-4c38-b599-c7c5fbadb034";
+/// Host write characteristic documented in the BLE transport table.
+pub const WRITE_UUID: &str = "ca7b0003-f785-4c38-b599-c7c5fbadb034";
+/// Device notification characteristic documented in the BLE transport table.
+pub const NOTIFY_UUID: &str = "ca7b0002-f785-4c38-b599-c7c5fbadb034";
+
 /// Device model reported by wake-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -31,6 +38,19 @@ pub enum Model {
     Dsx,
 }
 impl Model {
+    /// Validates a model code reported by wake-up or retained in a raw backup.
+    ///
+    /// # Errors
+    /// Rejects codes outside the i330R, console and DSX model set.
+    pub fn from_code(code: u16) -> Result<Self> {
+        match code {
+            0x4744 => Ok(Self::I330r),
+            0x474d => Ok(Self::I330rConsole),
+            0x4741 => Ok(Self::Dsx),
+            _ => Err(Error::Unsupported("i330R wake-up model")),
+        }
+    }
+
     /// Numeric model code.
     #[must_use]
     pub const fn code(self) -> u16 {
@@ -282,12 +302,7 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
             .exchange(0x40, 0x21, &[0, 0, 0, 0, 12, 0, 0, 0, 0], 16, 2)
             .await?;
         let record = Reader::new(&record).field::<16>(0)?;
-        let model = match Reader::new(&record).u16_be(12)? {
-            0x4744 => Model::I330r,
-            0x474d => Model::I330rConsole,
-            0x4741 => Model::Dsx,
-            _ => return Err(Error::Unsupported("i330R wake-up model")),
-        };
+        let model = Model::from_code(Reader::new(&record).u16_be(12)?)?;
         let mut authentication = [0; 9];
         authentication
             .get_mut(..4)

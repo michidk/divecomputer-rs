@@ -41,10 +41,13 @@ export function readSavedDives(text, parse) {
     return Uint8Array.from(hex.match(/../g), (byte) => Number.parseInt(byte, 16));
   };
   const family = saved.family === undefined ? "shearwater" : saved.family;
-  const lengths = new Map([["xdeep-black", 4], ["divesoft-freedom", 4], ["liquivision-lynx", 4], ["uwatec-aladin-memomouse", 4], ["cochran-commander", 6], ["mares-iconhd", 10], ["mares-nemo-puck-darwin", 5], ["hw-ostc-legacy", 5], ["hw-ostc3", 5], ["reefnet-sensus", 4], ["cressi-goa", 6], ["seac-screen", 4], ["suunto-d9", 7], ["pelagic-veo250", 8], ["pelagic-vtpro", 8], ["cressi-edy", 0], ["cressi-leonardo", 5], ["suunto-solution-eon", 0], ["suunto-vyper", 5], ["sporasub-sp2", 6], ["shearwater", 4], ["pelagic-atom2", 0], ["suunto-eonsteel", 4], ["deepblu-cosmiq", 6], ["garmin-descent", 4], ["halcyon-symbios", 4], ["divesystem-idive", 4], ["uwatec-smart", 4], ["citizen-aqualand", 8], ["diverite-nitekq", 6], ["mclean-extreme", 4], ["tecdiving-divecomputereu", 7], ["zeagle-n2ition3", 16], ["mares-genius", 4], ["deepsix-excursion", 0]]);
+  const lengths = new Map([["pelagic-i330r", 0], ["xdeep-black", 4], ["divesoft-freedom", 4], ["liquivision-lynx", 4], ["uwatec-aladin-memomouse", 4], ["cochran-commander", 6], ["mares-iconhd", 10], ["mares-nemo-puck-darwin", 5], ["hw-ostc-legacy", 5], ["hw-ostc3", 5], ["reefnet-sensus", 4], ["cressi-goa", 6], ["seac-screen", 4], ["suunto-d9", 7], ["pelagic-veo250", 8], ["pelagic-vtpro", 8], ["cressi-edy", 0], ["cressi-leonardo", 5], ["suunto-solution-eon", 0], ["suunto-vyper", 5], ["sporasub-sp2", 6], ["shearwater", 4], ["pelagic-atom2", 0], ["suunto-eonsteel", 4], ["deepblu-cosmiq", 6], ["garmin-descent", 4], ["halcyon-symbios", 4], ["divesystem-idive", 4], ["uwatec-smart", 4], ["citizen-aqualand", 8], ["diverite-nitekq", 6], ["mclean-extreme", 4], ["tecdiving-divecomputereu", 7], ["zeagle-n2ition3", 16], ["mares-genius", 4], ["deepsix-excursion", 0]]);
   let fingerprintLength = lengths.get(family);
   if (family === "cochran-commander" && [0, 1].includes(saved.modelCode)) fingerprintLength = 4;
   if (family === "mares-nemo-puck-darwin" && ["darwin", "darwin-air"].includes(saved.parserContext?.variant)) fingerprintLength = 6;
+  if (family === "pelagic-i330r") {
+    fingerprintLength = saved.modelCode === 0x4741 ? 512 : [0x4744, 0x474d].includes(saved.modelCode) ? 64 : undefined;
+  }
   const solution = family === "suunto-solution-eon" && saved.parserContext?.family === family && saved.parserContext.model === "solution";
   if (family === "suunto-solution-eon" && !solution) fingerprintLength = 5;
   if (fingerprintLength === undefined) throw new Error("Unknown backup protocol family.");

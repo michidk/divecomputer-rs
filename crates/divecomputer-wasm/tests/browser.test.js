@@ -451,3 +451,18 @@ test("folder import chooses the explicit parser context and exports received fil
     expect(selected).toEqual({family:"xdeep-black",parserContext:{family:"xdeep-black",timing:"tick-seconds"}});expect(document.getElementById("save").hidden).toBe(false);expect(document.querySelectorAll("tbody tr")).toHaveLength(1);expect(input.disabled).toBe(false);
   }finally{download.mockRestore();}
 });
+
+test("i330R browser pairing caches access only in memory for the selected device",async()=>{
+  const service="ca7b0001-f785-4c38-b599-c7c5fbadb034",device={id:"paired-fixture",name:"GD123456",gatt:{connected:true,async connect(){this.connected=true;return this;},disconnect(){this.connected=false;},async getPrimaryService(uuid){if(uuid!==service)throw new DOMException("missing","NotFoundError");return {};}}};
+  const bluetooth={getAvailability:async()=>true,requestDevice:async()=>device};let calls=0,prompts=0;
+  const original=Object.getOwnPropertyDescriptor(globalThis,"prompt");Object.defineProperty(globalThis,"prompt",{configurable:true,value:()=>{prompts++;return "012345";}});
+  const download=spyOn(bindings,"downloadI330rDevice").mockImplementation(async(_device,code,requestPin,saveCode,_fp,callback)=>{
+    calls++;if(calls===1){expect(code).toBeNull();expect(await requestPin()).toBe("012345");saveCode(new Uint8Array(16).fill(7));}else expect(code).toEqual(new Uint8Array(16).fill(7));
+    const metadata={family:"pelagic-i330r",modelCode:0x4744,serial:"123456"},raw={metadata,data:new Uint8Array([1,2]),fingerprint:new Uint8Array(64),parseError:"fixture"};callback(raw);return {...metadata,model:"i330R",dives:[raw]};
+  });
+  try {
+    await loadDownloader(bluetooth,"i330r-pairing");document.getElementById("select-device").click();await new Promise(resolve=>setTimeout(resolve,0));
+    for(let i=0;i<2;i++){document.getElementById("download").click();await new Promise(resolve=>setTimeout(resolve,0));}
+    expect(calls).toBe(2);expect(prompts).toBe(1);expect(document.getElementById("save").hidden).toBe(false);
+  }finally{download.mockRestore();if(original)Object.defineProperty(globalThis,"prompt",original);else delete globalThis.prompt;}
+});

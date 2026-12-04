@@ -7,6 +7,7 @@ use divecomputer_protocol::{
 
 pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Result<Dive> {
     match family {
+        Family::PelagicI330r => super::i330r::parse(metadata, data),
         Family::SeacScreen => divecomputer_protocol::seac_screen::parse(
             data,
             u32::from(

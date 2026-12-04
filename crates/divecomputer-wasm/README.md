@@ -110,3 +110,14 @@ const roundTrip = convertUddfToDiveJson(converted.text);
 // Each note has kind, at, message, and optional code/member fields.
 console.log(roundTrip.dive_count, roundTrip.notes);
 ```
+
+## Authenticated i330R / DSX downloads
+
+The downloader uses `downloadI330rDevice` for this family. It accepts a stored
+16-byte access code or an asynchronous `requestPin` callback returning the six
+digits shown on the device. `onAccessCode` receives newly paired bytes before
+download begins. The example page keeps these bytes only in memory for the
+selected device; PINs and access codes are excluded from raw JSON backups.
+Saved dives retain the actual model code and full 64-byte or 512-byte logbook
+fingerprint for reproducible parsing. The BLE UUIDs follow the specification’s
+likely-confidence table; these browser replays do not establish hardware support.

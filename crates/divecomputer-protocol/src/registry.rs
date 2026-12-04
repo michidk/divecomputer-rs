@@ -208,4 +208,11 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         write: "6a4e4c80-667b-11e3-949a-0800200c9a66",
         notify: "6a4ecd28-667b-11e3-949a-0800200c9a66",
     },
+    #[cfg(feature = "pelagic-i330r")]
+    BleProfile {
+        family: Family::PelagicI330r,
+        service: crate::pelagic_i330r::SERVICE_UUID,
+        write: crate::pelagic_i330r::WRITE_UUID,
+        notify: crate::pelagic_i330r::NOTIFY_UUID,
+    },
 ];

@@ -45,7 +45,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [mclean-extreme](../spec/families/mclean-extreme.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [oceans-s1](../spec/families/oceans-s1.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [pelagic-atom2](../spec/families/pelagic-atom2.md) | Implemented; simulated replay | Implemented API; synthetic CI replay for shared backend | Open |
-| [pelagic-i330r](../spec/families/pelagic-i330r.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [pelagic-i330r](../spec/families/pelagic-i330r.md) | Implemented with PIN callback; CI pending | Pending / transport-dependent | Open |
 | [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |

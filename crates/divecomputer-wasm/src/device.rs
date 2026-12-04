@@ -13,6 +13,7 @@ mod contexts;
 mod extra;
 pub mod files;
 pub mod hid;
+pub mod i330r;
 mod mares;
 mod metadata;
 mod models;
@@ -37,6 +38,7 @@ fn serialize_dive(metadata: &RawMetadata, data: &[u8]) -> Result<JsValue, JsErro
 }
 
 /// Downloads from the explicit family selected by GATT service discovery.
+/// i330R/DSX authentication uses `downloadI330rDevice` with a host PIN callback.
 /// Results include family and model metadata for re-parsing backups. Callbacks
 /// receive each raw record, its parsed summary and `metadata` for saving interrupted
 /// downloads. A completed Pelagic transfer may include `cleanupWarning` if only
@@ -51,6 +53,11 @@ pub async fn download_device(
     fingerprint: Option<Vec<u8>>,
     on_dive: Option<Function>,
 ) -> Result<JsValue, JsError> {
+    if family == "pelagic-i330r" {
+        return Err(JsError::new(
+            "i330R/DSX requires downloadI330rDevice with an access code or PIN callback",
+        ));
+    }
     if family == "shearwater" {
         let result = crate::shearwater::download_shearwater(device, fingerprint, on_dive).await?;
         Reflect::set(&result, &"family".into(), &family.into())

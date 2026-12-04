@@ -62,6 +62,7 @@ try {
   });
   let busy = false;
   let selectedDevice = null;
+  const pairedAccessCodes = new Map();
   const updateConnectButton = () => {
     storageModel.disabled = busy || !storageAvailable;
     storageFiles.disabled = busy || !storageAvailable || storageModel.value === "";
@@ -228,7 +229,17 @@ try {
       if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
       phase = "Device download";
       setStatus(`Starting download from ${device.name || "dive computer"}…`);
-      result = await downloadDevice(device, family, null, receiveDive(device.name, family));
+      if (family === "pelagic-i330r") {
+        const key = device.id || device;
+        result = await bindings.downloadI330rDevice(
+          device, pairedAccessCodes.get(key) ?? null,
+          () => globalThis.prompt("Enter the six-digit PIN shown on your dive computer. Pairing lasts until you reload this page."),
+          code => pairedAccessCodes.set(key, Uint8Array.from(code)),
+          null, receiveDive(device.name, family),
+        );
+      } else {
+        result = await downloadDevice(device, family, null, receiveDive(device.name, family));
+      }
       completeDownload(device.name);
     } catch (error) {
       restorePrevious(previousResult);
