@@ -69,9 +69,9 @@ struct Download<'a> {
     callback_error: &'a mut Option<JsValue>,
 }
 impl Download<'_> {
-    fn emit(&mut self, raw: divecomputer_core::dive::RawDive) -> core::ops::ControlFlow<()> {
+    fn emit(&mut self, raw: &divecomputer_core::dive::RawDive) -> core::ops::ControlFlow<()> {
         emit(
-            &raw,
+            raw,
             self.metadata,
             self.dives,
             self.callback,
@@ -115,7 +115,7 @@ impl Download<'_> {
             self.metadata.model_code = Some(identity.model().code());
             self.metadata.serial = Some(identity.serial().into());
             session
-                .download(&identity, self.fingerprint, |raw| self.emit(raw))
+                .download(&identity, self.fingerprint, |raw| self.emit(&raw))
                 .await
         }
         .await;
@@ -127,7 +127,7 @@ impl Download<'_> {
     async fn citizen(&mut self, stream: &mut WebSerialStream) -> Result<(), JsError> {
         let mut session = citizen_aqualand::Session::open(stream, WebClock, 2048).await?;
         let result = session
-            .download(self.fingerprint, |raw| self.emit(raw))
+            .download(self.fingerprint, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;
@@ -138,7 +138,7 @@ impl Download<'_> {
         let mut session = diverite_nitekq::Session::open(stream, WebClock).await?;
         self.metadata.serial = Some(session.identity().serial.to_string());
         let result = session
-            .download(self.fingerprint, |raw| self.emit(raw))
+            .download(self.fingerprint, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;
@@ -148,7 +148,7 @@ impl Download<'_> {
     async fn zeagle(&mut self, stream: &mut WebSerialStream) -> Result<(), JsError> {
         let mut session = zeagle_n2ition3::Session::open(stream).await?;
         let result = session
-            .download(self.fingerprint, |raw| self.emit(raw))
+            .download(self.fingerprint, |raw| self.emit(&raw))
             .await;
         let _ = session.close();
         result?;
@@ -162,7 +162,7 @@ impl Download<'_> {
             let identity = session.identify().await?;
             firmware = identity.firmware.to_string();
             session
-                .download(self.fingerprint, |raw| self.emit(raw))
+                .download(self.fingerprint, |raw| self.emit(&raw))
                 .await
         }
         .await;
@@ -177,7 +177,7 @@ impl Download<'_> {
             tecdiving_divecomputereu::Session::connect(stream, WebClock, 1_000_000).await?;
         self.metadata.serial = Some(session.serial().to_string());
         let result = session
-            .download(self.fingerprint, |raw| self.emit(raw))
+            .download(self.fingerprint, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;
