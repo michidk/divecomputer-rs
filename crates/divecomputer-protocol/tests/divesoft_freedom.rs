@@ -269,7 +269,8 @@ fn mounted_dlf_downloads_sort_filter_cancel_and_reject_changes() -> Result<()> {
 fn dlf_records(records: &[[u8; 16]], rebreather: bool) -> Vec<u8> {
     let mut raw = record()[..32].to_vec();
     let count = u32::try_from(records.len()).unwrap_or(0);
-    raw[12..16].copy_from_slice(&((if rebreather { 2u32 } else { 1u32 } << 27) | 30).to_le_bytes());
+    raw[12..16]
+        .copy_from_slice(&((if rebreather { 2u32 } else { 1u32 } << 27) | 0x1e).to_le_bytes());
     raw[16..20].copy_from_slice(&(count | (200 << 18)).to_le_bytes());
     raw[26..28].copy_from_slice(&[21, 0]);
     let crc = CRC_16_MODBUS.checksum(&raw[6..32]);
@@ -320,9 +321,24 @@ fn tank_slots_pressures_and_prerelease_gas_ids_are_mapped() -> Result<()> {
             .collect::<Vec<_>>(),
         [(1, 180.0), (0, 200.0), (2, 160.0)]
     );
-    assert_eq!(dive.tanks[0].begin_pressure.map(|p| p.bar()), Some(200.0));
-    assert_eq!(dive.tanks[0].end_pressure.map(|p| p.bar()), Some(190.0));
-    assert_eq!(dive.tanks[2].end_pressure.map(|p| p.bar()), Some(160.0));
+    assert_eq!(
+        dive.tanks[0]
+            .begin_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(200.0)
+    );
+    assert_eq!(
+        dive.tanks[0]
+            .end_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(190.0)
+    );
+    assert_eq!(
+        dive.tanks[2]
+            .end_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(160.0)
+    );
     assert_eq!(dive.samples[1].pressures.len(), 2);
     Ok(())
 }
@@ -339,8 +355,8 @@ fn tank_configuration_is_bounded_and_unknown_readings_are_not_assigned() -> Resu
     assert!(parse(&dlf_records(&conflicting, false), PointTail::Preserve).is_err());
     let readings = [dlf_record(7, 7, 0, &[100, 255, 0])];
     let dive = parse(&dlf_records(&readings, false), PointTail::Preserve)?;
-    assert!(dive.tanks.is_empty());
-    assert!(dive.samples.is_empty());
+    assert_eq!(dive.tanks.len(), 0);
+    assert_eq!(dive.samples.len(), 0);
     Ok(())
 }
 #[test]
@@ -351,7 +367,7 @@ fn tank_prepass_obeys_the_same_backward_time_policy() -> Result<()> {
         dlf_record(7, 7, 10, &[100]),
     ];
     let dive = parse(&dlf_records(&records, false), PointTail::Preserve)?;
-    assert!(dive.tanks.is_empty());
+    assert_eq!(dive.tanks.len(), 0);
     assert_eq!(dive.samples.len(), 1);
     Ok(())
 }
