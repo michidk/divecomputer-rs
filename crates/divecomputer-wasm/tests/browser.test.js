@@ -484,3 +484,25 @@ test("Cobalt chooser runs in the user gesture and saves the density policy",asyn
     await new Promise(resolve=>setTimeout(resolve,0));expect(document.getElementById("status").textContent).toContain("1 dives received");expect(document.getElementById("save").hidden).toBe(false);expect(button.disabled).toBe(false);
   }finally{download.mockRestore();}
 });
+
+test("OSTC Bluetooth requires a generation and saves the selected interpretation options",async()=>{
+  const service="0000fefb-0000-1000-8000-00805f9b34fb";
+  const device={name:"OSTC",gatt:{connected:false,async connect(){this.connected=true;return this;},disconnect(){this.connected=false;},async getPrimaryService(uuid){if(uuid!==service)throw new DOMException("absent","NotFoundError");return {};}}};
+  const bluetooth={getAvailability:async()=>true,requestDevice:async()=>device};
+  let received;
+  const download=spyOn(bindings,"downloadOstcDevice").mockImplementation(async(_device,metadata)=>{received=metadata;return {...metadata,model:"OSTC",serial:"12345",firmware:"",dives:[]};});
+  try{
+    await loadDownloader(bluetooth,"ostc-generation");
+    document.getElementById("select-device").click();await new Promise(resolve=>setTimeout(resolve,0));
+    document.getElementById("download").click();await new Promise(resolve=>setTimeout(resolve,0));
+    expect(download).not.toHaveBeenCalled();expect(document.getElementById("status").textContent).toContain("Choose your OSTC generation");
+    expect(document.getElementById("ostc-ble-controls").open).toBe(true);
+    const model=document.getElementById("ostc-ble-model");model.value="1";model.dispatchEvent(new window.Event("change"));
+    expect(document.getElementById("ostc-options").hidden).toBe(false);
+    document.getElementById("ostc-date").value="dive-time";document.getElementById("ostc-pressure").value="decibar";
+    document.getElementById("download").click();await new Promise(resolve=>setTimeout(resolve,0));
+    expect(download).toHaveBeenCalledTimes(1);expect(received.family).toBe("hw-ostc3");
+    expect(received.parserContext.options.datePolicy).toBe("dive-time");expect(received.parserContext.options.tankPressureUnit).toBe("decibar");
+    expect(document.getElementById("status").textContent).toContain("0 dives downloaded");
+  }finally{download.mockRestore();}
+});

@@ -224,9 +224,9 @@ async fn connect(device: &BluetoothDevice) -> Result<CreditStream<Radio>> {
 }
 
 fn browser_error(error: JsValue) -> Error {
-    let message = js_sys::Reflect::get(&error, &"message".into())
-        .ok()
-        .and_then(|value| value.as_string())
-        .unwrap_or_else(|| format!("{error:?}"));
+    let message = match error.dyn_into::<js_sys::Error>() {
+        Ok(error) => String::from(error.message()),
+        Err(error) => error.as_string().unwrap_or_else(|| format!("{error:?}")),
+    };
     Error::Transport(message)
 }
