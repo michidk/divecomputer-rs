@@ -18,7 +18,7 @@ feature branch. The [decision log](protocol-parity-decisions.tsv) records outcom
 
 The table lists concrete browser entry points, not whole-family parity. “Pending”
 means application dispatch still needs work even where a reusable session exists.
-Serial API rows require validation before being counted as working. Native OS
+Serial API rows distinguish shared-backend checks from family replays. Native OS
 transports, USB/HID and IrDA still need implementation and integration.
 
 | Family | BLE application route | Serial application route | Whole-family completion |
@@ -46,13 +46,13 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [oceans-s1](../spec/families/oceans-s1.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [pelagic-atom2](../spec/families/pelagic-atom2.md) | Implemented; simulated replay | Implemented API; synthetic CI replay for shared backend | Open |
 | [pelagic-i330r](../spec/families/pelagic-i330r.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
+| [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [seac-screen](../spec/families/seac-screen.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
-| [suunto-d9](../spec/families/suunto-d9.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [suunto-d9](../spec/families/suunto-d9.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [suunto-eonsteel](../spec/families/suunto-eonsteel.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [suunto-solution-eon](../spec/families/suunto-solution-eon.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [suunto-vyper](../spec/families/suunto-vyper.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |

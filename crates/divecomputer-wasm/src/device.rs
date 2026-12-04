@@ -9,6 +9,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
+mod contexts;
 mod extra;
 mod mares;
 mod metadata;

@@ -15,6 +15,7 @@ use web_sys::SerialPort;
 
 mod legacy;
 mod oceanic;
+mod uart;
 mod profiles;
 pub use profiles::serial_profiles;
 
@@ -86,6 +87,15 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "cressi-goa" => {
+                firmware = self.goa(stream).await?;
+            }
+            "seac-screen" => {
+                firmware = self.seac(stream).await?;
+            }
+            "divesystem-idive" => {
+                firmware = self.idive(stream).await?;
+            }
             "pelagic-veo250" => self.veo(stream).await?,
             "pelagic-vtpro" => self.vtpro(stream).await?,
             "suunto-d9" => {

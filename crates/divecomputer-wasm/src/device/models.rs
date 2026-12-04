@@ -7,6 +7,14 @@ use divecomputer_protocol::{
 
 pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Result<Dive> {
     match family {
+        Family::SeacScreen => divecomputer_protocol::seac_screen::parse(
+            data,
+            u32::from(
+                metadata
+                    .model_code
+                    .ok_or(Error::Unsupported("Seac backup requires modelCode"))?,
+            ),
+        ),
         Family::PelagicVeo250 => divecomputer_protocol::pelagic_veo250::parse(
             data,
             divecomputer_protocol::pelagic_veo250::Model::from_code(

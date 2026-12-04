@@ -48,12 +48,12 @@ impl Download<'_> {
         let result = session.download(self.fingerprint).await;
         let closed = session.close().await;
         let records = result?;
-        closed?;
         for raw in records {
             if self.emit(&raw).is_break() {
                 break;
             }
         }
+        closed?;
         Ok(())
     }
     pub(super) async fn leonardo(&mut self, stream: &mut WebSerialStream) -> Result<(), JsError> {

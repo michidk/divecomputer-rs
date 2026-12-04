@@ -30,6 +30,11 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
             "pelagic-veo250",
             "Oceanic Veo 250 / Veo 200 / related models",
         ),
+        (
+            "cressi-goa",
+            "Cressi Goa / Cartesio / Neon / related models",
+        ),
+        ("seac-screen", "Seac Action / Screen / Tablet"),
         ("citizen-aqualand", "Citizen Aqualand"),
         ("cressi-edy", "Cressi Edy / Archimede / Tusa IQ-700"),
         (
@@ -63,6 +68,12 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
         });
     }
     for (family, code, label) in [
+        ("divesystem-idive", 0x02, "DiveSystem iDive / Orca"),
+        (
+            "divesystem-idive",
+            0x21,
+            "Ratio iX3M / iDive Color / Seac Jack",
+        ),
         ("pelagic-vtpro", 0x4151, "Aeris 500 AI"),
         (
             "pelagic-vtpro",

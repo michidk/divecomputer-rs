@@ -51,6 +51,15 @@ download dispatch. Generated Wasm must be rebuilt before new drivers become
 available in the preview. Existing generated Shearwater bindings remain usable
 while that build is pending.
 
+Browser serial routes retain model identification for Cressi Edy/Leonardo, Suunto
+Solution/EON/Vyper/D-series, Sporasub, the legacy Oceanic cable protocols, Seac and
+Ratio. Solution/EON requires an explicit model because that wire cannot identify it.
+Goa backups use tagged parser context with the original first nine identity bytes
+and the resolved two-byte format number. Each raw record contains its complete
+15- or 23-byte index entry followed by the unchanged dive payload. This preserves
+mode and fingerprint context per record and allows the parser to cross-check the
+index against the payload. This browser container is not a new device wire format.
+
 The browser tools keep dive data on the user's device. `scripts/build-pages.sh`
 stages both tools under `tools/` with the mdBook documentation. Decisions marked
 **open** below still need validation before they are final.

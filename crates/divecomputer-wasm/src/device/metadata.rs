@@ -15,6 +15,8 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "cressi-goa")]
+    Goa { identity: [u8; 11] },
     #[serde(rename = "suunto-solution-eon")]
     SuuntoLegacy { model: LegacySuuntoModel },
     #[serde(rename = "divesystem-idive")]
@@ -28,6 +30,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::Goa { .. } => "cressi-goa",
             Self::SuuntoLegacy { .. } => "suunto-solution-eon",
             Self::Idive { .. } => "divesystem-idive",
             Self::Uwatec { .. } => "uwatec-smart",
@@ -35,6 +38,7 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Goa { identity } => super::contexts::parse_goa(&identity, data)?,
             Self::SuuntoLegacy { model } => divecomputer_protocol::suunto_solution_eon::parse(
                 match model {
                     LegacySuuntoModel::Solution => {
