@@ -9,6 +9,8 @@ use divecomputer_core::{
     dive::{Deco, DecoModel, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Salinity, Sample},
     units::{Depth, GasFraction, Pressure, Temperature},
 };
+mod extras;
+
 fn diving(sport: Option<u64>, sub: Option<u64>) -> bool {
     sport == Some(53) || sub.is_some_and(|v| matches!(v, 53..=57 | 63))
 }
@@ -75,10 +77,12 @@ pub(super) fn parse(data: &[u8]) -> Result<Dive> {
     fit::visit(data, |kind, fields, _| {
         metadata(&mut dive, &mut gases, kind, fields)
     })?;
+    let mut extras = extras::Context::prepare(data, &mut dive)?;
     let mut previous = Sample::default();
+    previous.setpoint = extras.initial_setpoint(dive.mode);
     let mut last = 0u64;
     fit::visit(data, |kind, fields, time| {
-        if !matches!(kind, 20 | 21) {
+        if !matches!(kind, 20 | 21 | 319) {
             return Ok(());
         }
         let time = time.ok_or_else(|| invalid("sample/event has no timestamp"))?;
@@ -91,13 +95,18 @@ pub(super) fn parse(data: &[u8]) -> Result<Dive> {
         }
         last = seconds;
         let elapsed = Duration::from_secs(seconds);
-        if kind == 20 {
+        if kind == 319 {
+            extras.pressure(&mut dive, fields, elapsed)?;
+        } else if kind == 20 {
             previous.time = elapsed;
             sample(&mut previous, fields)?;
             dive.samples.push(previous.clone());
         } else {
             let code = number(fields, 0).ok_or_else(|| invalid("event code"))?;
             let value = number(fields, 3).unwrap_or(0);
+            if code == 56 {
+                extras.setpoint(&mut dive, &mut previous, value, elapsed);
+            }
             let kind = if code == 57 {
                 let reference = number(fields, 3)
                     .ok_or_else(|| invalid("gas-switch event has no valid gas index"))?;

@@ -261,3 +261,202 @@ fn gas_composition_cannot_invent_missing_helium() -> Result<()> {
     }
     Ok(())
 }
+
+type FitFields = Vec<(u8, u8, Vec<u8>)>;
+type FitMessage = (u16, FitFields);
+fn fit_messages(messages: &[FitMessage]) -> Vec<u8> {
+    let mut records = Vec::new();
+    for (kind, fields) in messages {
+        records.extend([0x40, 0, 0]);
+        records.extend(kind.to_le_bytes());
+        records.push(u8::try_from(fields.len()).unwrap_or(0));
+        for (number, base, data) in fields {
+            records.extend([*number, u8::try_from(data.len()).unwrap_or(0), *base]);
+        }
+        records.push(0);
+        for (_, _, data) in fields {
+            records.extend(data);
+        }
+    }
+    let mut bytes = vec![14, 0x20, 0x54, 8];
+    bytes.extend(u32::try_from(records.len()).unwrap_or(0).to_le_bytes());
+    bytes.extend(b".FIT");
+    bytes.extend(CRC_16_ARC.checksum(&bytes).to_le_bytes());
+    bytes.extend(records);
+    bytes.extend(CRC_16_ARC.checksum(&bytes).to_le_bytes());
+    bytes
+}
+fn fit_u32(number: u8, value: u32) -> (u8, u8, Vec<u8>) {
+    (number, 0x86, value.to_le_bytes().to_vec())
+}
+fn fit_u16(number: u8, value: u16) -> (u8, u8, Vec<u8>) {
+    (number, 0x84, value.to_le_bytes().to_vec())
+}
+fn pod(id: u32, name: &str) -> FitMessage {
+    (
+        147,
+        vec![
+            (0, 0x8c, id.to_le_bytes().to_vec()),
+            (52, 0, vec![28]),
+            (2, 7, name.as_bytes().to_vec()),
+        ],
+    )
+}
+#[test]
+fn fit_transmitter_ids_select_tanks_and_summary_pressures_win() -> Result<()> {
+    let start = 0x40bd_a520;
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        (
+            323,
+            vec![fit_u32(0, 22), fit_u16(1, 20000), fit_u16(2, 5000)],
+        ),
+        pod(11, "Back\0"),
+        pod(22, "Stage\0"),
+        (20, vec![fit_u32(253, start), fit_u32(92, 12345)]),
+        (
+            319,
+            vec![fit_u32(253, start + 1), fit_u32(0, 22), fit_u16(1, 19000)],
+        ),
+        (
+            319,
+            vec![fit_u32(253, start + 2), fit_u32(0, 11), fit_u16(1, 18000)],
+        ),
+        (
+            319,
+            vec![fit_u32(253, start + 3), fit_u32(0, 11), fit_u16(1, 17000)],
+        ),
+        (
+            319,
+            vec![fit_u32(253, start + 4), fit_u32(0, 22), fit_u16(1, 65535)],
+        ),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(dive.tanks.len(), 2);
+    assert_eq!(dive.tanks[0].name.as_deref(), Some("Back"));
+    assert_eq!(dive.tanks[1].name.as_deref(), Some("Stage"));
+    assert_eq!(dive.samples[1].pressures[0].tank, 1);
+    assert_eq!(dive.samples[2].pressures[0].tank, 0);
+    assert_eq!(dive.samples[2].pressures[0].pressure.bar(), 180.0);
+    assert_eq!(
+        dive.tanks[0]
+            .begin_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(180.0)
+    );
+    assert_eq!(
+        dive.tanks[0]
+            .end_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(170.0)
+    );
+    assert_eq!(
+        dive.tanks[1]
+            .begin_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(200.0)
+    );
+    assert_eq!(
+        dive.tanks[1]
+            .end_pressure
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(50.0)
+    );
+    assert_eq!(dive.samples.len(), 4);
+    Ok(())
+}
+#[test]
+fn fit_local_clock_uses_preferred_correlation_without_changing_elapsed_time() -> Result<()> {
+    let start = 0x40bd_a520;
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        (20, vec![fit_u32(253, start)]),
+        (
+            162,
+            vec![fit_u32(253, start + 10), fit_u32(3, start + 10 + 3600)],
+        ),
+        (
+            34,
+            vec![fit_u32(253, start + 20), fit_u32(5, start + 20 - 12600)],
+        ),
+        (20, vec![fit_u32(253, start + 21)]),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(dive.utc_offset, Some(-12600));
+    assert_eq!(dive.samples[1].time, Duration::from_secs(21));
+    let utc = jiff::Timestamp::from_second(i64::from(start) + 631065600)
+        .map_err(|_| Error::Disconnected)?;
+    let expected = jiff::tz::Offset::from_seconds(-12600)
+        .map_err(|_| Error::Disconnected)?
+        .to_datetime(utc);
+    assert_eq!(dive.start, Some(expected));
+    Ok(())
+}
+#[test]
+fn fit_ccr_alerts_change_setpoint_and_bailout_clears_sticky_value() -> Result<()> {
+    let start = 0x40bd_a520;
+    let alert = |seconds: u32, code: u32| {
+        (
+            21,
+            vec![
+                fit_u32(253, start + seconds),
+                (0, 0, vec![56]),
+                fit_u32(3, code),
+            ],
+        )
+    };
+    let record = |seconds: u32| (20, vec![fit_u32(253, start + seconds)]);
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53]), (1, 0, vec![63])]),
+        (258, vec![(23, 2, vec![70]), (26, 2, vec![130])]),
+        record(0),
+        alert(1, 25),
+        record(2),
+        alert(3, 29),
+        record(4),
+        alert(5, 30),
+        record(6),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(
+        dive.samples
+            .iter()
+            .map(|s| s.setpoint.map(divecomputer_core::units::Pressure::bar))
+            .collect::<Vec<_>>(),
+        [Some(0.7), Some(1.3), Some(1.3), None, Some(1.3), Some(1.3)]
+    );
+    assert_eq!(dive.events.len(), 3);
+    Ok(())
+}
+#[test]
+fn fit_rejects_bad_correlations_names_and_missing_pressure_identity() -> Result<()> {
+    let start = 0x40bd_a520;
+    for message in [
+        (34, vec![fit_u32(253, start), fit_u32(5, start + 200000)]),
+        (319, vec![fit_u32(253, start), fit_u16(1, 20000)]),
+        (
+            147,
+            vec![fit_u32(0, 1), (52, 0, vec![28]), (2, 7, vec![255])],
+        ),
+    ] {
+        let bytes = fit_messages(&[
+            (12, vec![(0, 0, vec![53])]),
+            (20, vec![fit_u32(253, start)]),
+            message,
+        ]);
+        assert!(parse(&bytes).is_err());
+    }
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        (20, vec![fit_u32(253, start)]),
+        (
+            319,
+            vec![fit_u32(253, start), fit_u32(0, 77), fit_u16(1, 20000)],
+        ),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(dive.tanks.len(), 1);
+    assert_eq!(dive.samples[1].pressures[0].tank, 0);
+    assert_eq!(dive.samples[1].pressures[0].pressure.bar(), 200.0);
+    Ok(())
+}

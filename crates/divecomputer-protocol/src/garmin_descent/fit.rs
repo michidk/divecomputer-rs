@@ -66,6 +66,28 @@ pub(super) fn number(fields: &[Field<'_>], id: u8) -> Option<u64> {
 pub(super) fn signed(fields: &[Field<'_>], id: u8) -> Option<i64> {
     fields.iter().find(|field| field.number == id)?.signed()
 }
+/// Reads a NUL-terminated FIT UTF-8 string without exposing field storage.
+pub(super) fn text<'a>(fields: &[Field<'a>], id: u8) -> Result<Option<&'a str>> {
+    let Some(field) = fields
+        .iter()
+        .find(|field| field.number == id && field.base == 7)
+    else {
+        return Ok(None);
+    };
+    let end = field
+        .data
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(field.data.len());
+    let value = core::str::from_utf8(
+        field
+            .data
+            .get(..end)
+            .ok_or_else(|| invalid("FIT string length"))?,
+    )
+    .map_err(|_| invalid("FIT string UTF-8"))?;
+    Ok((!value.is_empty()).then_some(value))
+}
 /// Walks validated FIT definitions and records without depending on std or a runtime.
 pub(super) fn visit(
     data: &[u8],
