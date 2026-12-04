@@ -79,6 +79,27 @@ pub enum Logbook {
     I450tFreedive,
 }
 
+impl Logbook {
+    fn layout(self, identity: &Identity) -> Result<(Layout, u32)> {
+        match self {
+            Self::Primary => Ok((identity.layout, 0x40)),
+            Self::I450tFreedive if identity.model.code() == 0x4641 => Ok((
+                Layout {
+                    log_begin: 0x0440,
+                    log_end: 0x10c0,
+                    entry_size: 32,
+                    pointers: 2,
+                    ..identity.layout
+                },
+                0xe0,
+            )),
+            Self::I450tFreedive => Err(Error::Unsupported(
+                "alternate freedive logbook requires i450T",
+            )),
+        }
+    }
+}
+
 /// Reason the download stopped. The session remains open and can be closed explicitly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -267,24 +288,7 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         {
             return Err(invalid("identity belongs to another session"));
         }
-        let (layout, pointer_page) = match logbook {
-            Logbook::Primary => (identity.layout, 0x40),
-            Logbook::I450tFreedive if identity.model.code() == 0x4641 => (
-                Layout {
-                    log_begin: 0x0440,
-                    log_end: 0x10c0,
-                    entry_size: 32,
-                    pointers: 2,
-                    ..identity.layout
-                },
-                0xe0,
-            ),
-            Logbook::I450tFreedive => {
-                return Err(Error::Unsupported(
-                    "alternate freedive logbook requires i450T",
-                ));
-            }
-        };
+        let (layout, pointer_page) = logbook.layout(identity)?;
         if fingerprint.is_some_and(|value| value.len() != layout.entry_size) {
             return Err(invalid("fingerprint entry size"));
         }
