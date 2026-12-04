@@ -210,7 +210,7 @@ pub const BLE_PROFILES: &[BleProfile] = &[
     },
     #[cfg(feature = "pelagic-i330r")]
     BleProfile {
-        family: Family::PelagicI330r,
+        family: Family::PelagicI330R,
         service: crate::pelagic_i330r::SERVICE_UUID,
         write: crate::pelagic_i330r::WRITE_UUID,
         notify: crate::pelagic_i330r::NOTIFY_UUID,
