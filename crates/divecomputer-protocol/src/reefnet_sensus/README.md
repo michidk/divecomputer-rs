@@ -7,8 +7,11 @@ callbacks at a timestamp fingerprint, and prevents session reuse. `close` sends 
 original model's required cancel byte when it is waiting for a decision.
 
 Ultra validates page numbers, prompts and CRCs, rejects two corrupt page copies before
-failing the third, and stops at erased older pages. It currently transfers memory before
-checking fingerprints or callback cancellation. It does not expose USER writes, sensing,
+failing the third, and stops at erased older pages. It scans newly received pages once, emits complete records as soon as their headers arrive,
+and stops acknowledging pages on a matching fingerprint, callback break or explicit
+`download_with_cancel` cancellation. Cross-page headers and profiles retain the same
+bounded reverse scan used for saved images. Original and Pro still require their
+full-memory transfer before delivery. It does not expose USER writes, sensing,
 or recording-parameter changes. Pro uses repeated zero-byte wake rather than BREAK.
 
 `parse` requires `ParseOptions` with the saved handshake clock and host local date-time.
@@ -18,7 +21,8 @@ are explicit. The parser rejects truncated records, invalid intervals, invalid U
 parameters and impossible clock correlations. Corrupt memory scans have a bounded work
 budget. Raw bytes and four-byte timestamp fingerprints remain available to callers.
 
-Three synthetic integration tests replay cancel, full Pro memory and Ultra CRC retries,
-and check clock correlation, units, truncation and session reuse. They are generated
+Five synthetic integration tests replay cancel, full Pro memory and Ultra CRC retries,
+and check clock correlation, units, truncation, session reuse, incremental page stopping,
+cross-page profiles and cancellation. They are generated
 from specification facts, not recordings. No physical device, native serial backend,
 recorded-session snapshot or fuzz-run evidence is claimed. Reconnect after errors.

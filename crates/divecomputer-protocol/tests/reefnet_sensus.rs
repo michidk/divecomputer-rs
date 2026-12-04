@@ -246,3 +246,88 @@ fn ultra_prompt_crc_retry_and_record_units() -> Result<()> {
         Ok(())
     })
 }
+
+fn ultra_record(samples: usize) -> Vec<u8> {
+    let mut raw = vec![0; 4];
+    raw.extend(900u32.to_le_bytes());
+    for value in [10u16, 1111, 15, 1] {
+        raw.extend(value.to_le_bytes());
+    }
+    for _ in 0..samples {
+        raw.extend(29815u16.to_le_bytes());
+        raw.extend(2013u16.to_le_bytes());
+    }
+    raw.extend([255; 4]);
+    raw
+}
+fn ultra_packet(page: u16, data: &[u8]) -> Vec<u8> {
+    let mut packet = page.to_le_bytes().to_vec();
+    packet.extend(crc(data.to_vec()));
+    packet
+}
+#[test]
+fn ultra_stops_page_acknowledgments_on_fingerprint_and_callback_break() -> Result<()> {
+    run(async {
+        let raw = ultra_record(1);
+        for known in [false, true] {
+            let mut page = vec![255; 512];
+            page[100..100 + raw.len()].copy_from_slice(&raw);
+            let mut input = handshake(Model::Ultra);
+            input.extend([0xa5, 0xa5]);
+            input.extend(ultra_packet(0, &page));
+            let link = Link {
+                input: input.into(),
+                expected: VecDeque::from([vec![0x21], vec![0xb4]]),
+            };
+            let mut session = Session::open(link, Timer, Model::Ultra).await?;
+            let fingerprint = 900u32.to_le_bytes();
+            let mut count = 0;
+            session
+                .download(known.then_some(fingerprint.as_slice()), |_| {
+                    count += 1;
+                    ControlFlow::Break(())
+                })
+                .await?;
+            assert_eq!(count, usize::from(!known));
+            assert_eq!(session.close().await?.expected.len(), 0);
+        }
+        Ok(())
+    })
+}
+#[test]
+fn ultra_joins_cross_page_records_before_emitting_and_can_cancel() -> Result<()> {
+    run(async {
+        let raw = ultra_record(150);
+        let mut memory = vec![255; 1024];
+        memory[100..100 + raw.len()].copy_from_slice(&raw);
+        let mut input = handshake(Model::Ultra);
+        input.extend([0xa5, 0xa5]);
+        input.extend(ultra_packet(0, &memory[512..]));
+        input.push(0xa5);
+        input.extend(ultra_packet(1, &memory[..512]));
+        let link = Link {
+            input: input.into(),
+            expected: VecDeque::from([vec![0x21], vec![0xb4], vec![0xa5]]),
+        };
+        let mut session = Session::open(link, Timer, Model::Ultra).await?;
+        let cancelled = core::cell::Cell::new(false);
+        let mut received = Vec::new();
+        session
+            .download_with_cancel(
+                None,
+                || cancelled.get(),
+                |record| {
+                    received.push(record);
+                    cancelled.set(true);
+                    ControlFlow::Continue(())
+                },
+            )
+            .await?;
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].data(), raw);
+        let link = session.close().await?;
+        assert_eq!(link.expected.len(), 0);
+        assert_eq!(link.input.len(), 0);
+        Ok(())
+    })
+}

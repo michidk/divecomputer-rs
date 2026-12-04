@@ -231,17 +231,35 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 packet.truncate(56_320);
                 Ok(packet)
             }
-            Model::Ultra => self.ultra_memory().await,
+            Model::Ultra => Err(invalid("Ultra requires the paged download path")),
         }
     }
-    async fn ultra_memory(&mut self) -> Result<Vec<u8>> {
+    async fn ultra_download(
+        &mut self,
+        known: Option<u32>,
+        cancelled: &mut impl FnMut() -> bool,
+        callback: &mut impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<()> {
+        if cancelled() {
+            return Ok(());
+        }
         self.prompted(0x21).await?;
+        if cancelled() {
+            return Ok(());
+        }
         self.prompted(0xb4).await?;
         let mut memory = vec![0xff; self.identity.model.memory_size()];
+        let mut scan = log::ReverseScan::new(memory.len(), Model::Ultra);
         for page in 0u16..4064 {
+            if cancelled() {
+                break;
+            }
             let mut packet = [0; 516];
             let mut valid = false;
             for retry in 0..3 {
+                if cancelled() {
+                    return Ok(());
+                }
                 read_exact(&mut self.stream, &mut packet, TIMEOUT).await?;
                 let r = Reader::new(&packet);
                 if r.u16_le(0)? != page {
@@ -252,6 +270,9 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                     break;
                 }
                 if retry < 2 {
+                    if cancelled() {
+                        return Ok(());
+                    }
                     self.prompted(0).await?;
                 }
             }
@@ -259,9 +280,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 return Err(invalid("Ultra page CRC retry limit"));
             }
             let data = Reader::new(&packet).slice(2, 512)?;
-            if page > 0 && data.iter().all(|b| *b == 0xff) {
-                break;
-            }
+            let erased = page > 0 && data.iter().all(|b| *b == 0xff);
             let offset = memory
                 .len()
                 .checked_sub(usize::from(page).saturating_add(1).saturating_mul(512))
@@ -270,11 +289,33 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 .get_mut(offset..offset.saturating_add(512))
                 .ok_or_else(|| invalid("page bounds"))?
                 .copy_from_slice(data);
+            let mut stopped = false;
+            let _ = scan.advance(&memory, offset, |record| {
+                if cancelled() {
+                    stopped = true;
+                    return ControlFlow::Break(());
+                }
+                let timestamp = record
+                    .fingerprint()
+                    .get(..4)
+                    .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+                    .map(u32::from_le_bytes);
+                if timestamp.is_some_and(|timestamp| known.is_some_and(|known| timestamp <= known))
+                    || callback(record).is_break()
+                {
+                    stopped = true;
+                    return ControlFlow::Break(());
+                }
+                ControlFlow::Continue(())
+            })?;
+            if stopped || erased || cancelled() {
+                break;
+            }
             if page < 4063 {
                 self.prompted(0xa5).await?;
             }
         }
-        Ok(memory)
+        Ok(())
     }
     /// Downloads validated memory and emits complete dives newest first.
     /// A four-byte timestamp fingerprint stops at that timestamp or any older dive.
@@ -282,11 +323,26 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     ///
     /// # Errors
     /// Rejects reused sessions, malformed replies and fingerprints of other lengths.
-    /// Any download error poisons the session. Ultra cancellation currently follows
-    /// memory transfer rather than stopping at the first matching page.
+    /// Any download error poisons the session. Ultra emits complete records as pages
+    /// arrive and stops acknowledging pages on a fingerprint or consumer break.
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
+        callback: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<()> {
+        self.download_with_cancel(fingerprint, || false, callback)
+            .await
+    }
+    /// Downloads with cancellation before commands, page reads and record callbacks.
+    /// Ultra aborts by withholding the next page acknowledgment. Original/Pro can
+    /// stop delivery after their full-memory transfer, which has no page flow control.
+    ///
+    /// # Errors
+    /// The same state, fingerprint, framing and transport errors as [`Self::download`].
+    pub async fn download_with_cancel(
+        &mut self,
+        fingerprint: Option<&[u8]>,
+        mut cancelled: impl FnMut() -> bool,
         mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
     ) -> Result<()> {
         if self.state != State::Waiting {
@@ -302,9 +358,22 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             })?),
             None => None,
         };
+        if cancelled() {
+            return Ok(());
+        }
         self.state = State::Failed;
+        if self.identity.model == Model::Ultra {
+            self.clock.sleep(Duration::from_millis(10)).await;
+            self.ultra_download(known, &mut cancelled, &mut callback)
+                .await?;
+            self.state = State::Finished;
+            return Ok(());
+        }
         let memory = self.memory().await?;
         for record in extract(&memory, self.identity.model)? {
+            if cancelled() {
+                break;
+            }
             let timestamp = u32::from_le_bytes(Reader::new(record.fingerprint()).field(0)?);
             if known.is_some_and(|value| timestamp <= value) {
                 break;

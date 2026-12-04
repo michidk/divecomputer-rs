@@ -108,51 +108,86 @@ pub fn extract(data: &[u8], model: Model) -> Result<Vec<RawDive>> {
     if data.len() > model.memory_size() {
         return Err(invalid("memory image exceeds device capacity"));
     }
-    let (size, timestamp, _) = header(model);
-    let mut bound = data.len();
-    let mut scan_budget = data.len().saturating_mul(4);
-    let r = Reader::new(data);
+    let mut scan = ReverseScan::new(data.len(), model);
     let mut output = Vec::new();
-    let Some(last) = data.len().checked_sub(size) else {
-        return Ok(output);
-    };
-    for pos in (0..=last).rev() {
-        if pos >= bound || !is_header(r, pos, model) {
-            continue;
-        }
-        // A longer zero run starts at its first zero, not its final four bytes.
-        if model == Model::Ultra && pos > 0 && r.u8(pos.saturating_sub(1))? == 0 {
-            continue;
-        }
-        let candidate = data
-            .get(pos..bound)
-            .ok_or_else(|| invalid("candidate bounds"))?;
-        let interval = if model == Model::Original {
-            u16::from(Reader::new(candidate).u8(1)?)
-        } else {
-            Reader::new(candidate).u16_le(if model == Model::Pro { 4 } else { 8 })?
-        };
-        if interval == 0 {
-            continue;
-        }
-        let result = record_end(candidate, model);
-        let scanned = match &result {
-            Ok(end) => *end,
-            Err(_) => candidate.len(),
-        };
-        scan_budget = scan_budget
-            .checked_sub(scanned)
-            .ok_or_else(|| invalid("corrupt memory scan budget exceeded"))?;
-        if let Ok(end) = result {
-            let raw = Reader::new(candidate).slice(0, end)?;
-            output.push(RawDive::new(
-                Reader::new(raw).slice(timestamp, 4)?.to_vec(),
-                raw.to_vec(),
-            ));
-            bound = pos;
+    let _ = scan.advance(data, 0, |record| {
+        output.push(record);
+        core::ops::ControlFlow::Continue(())
+    })?;
+    Ok(output)
+}
+/// Incremental reverse scan of newly received older pages, with one shared work budget.
+pub(super) struct ReverseScan {
+    model: Model,
+    bound: usize,
+    next: Option<usize>,
+    budget: usize,
+}
+impl ReverseScan {
+    pub(super) fn new(capacity: usize, model: Model) -> Self {
+        Self {
+            model,
+            bound: capacity,
+            next: capacity.checked_sub(header(model).0),
+            budget: capacity.saturating_mul(4),
         }
     }
-    Ok(output)
+    pub(super) fn advance(
+        &mut self,
+        data: &[u8],
+        start: usize,
+        mut emit: impl FnMut(RawDive) -> core::ops::ControlFlow<()>,
+    ) -> Result<core::ops::ControlFlow<()>> {
+        let (_, timestamp, _) = header(self.model);
+        let Some(last) = self.next else {
+            return Ok(core::ops::ControlFlow::Continue(()));
+        };
+        let r = Reader::new(data);
+        for pos in (start..=last).rev() {
+            if pos >= self.bound || !is_header(r, pos, self.model) {
+                continue;
+            }
+            // Page-boundary zero runs are resolved after their preceding byte arrives.
+            if self.model == Model::Ultra && pos == start && start > 0 {
+                self.next = Some(pos);
+                return Ok(core::ops::ControlFlow::Continue(()));
+            }
+            if self.model == Model::Ultra && pos > 0 && r.u8(pos.saturating_sub(1))? == 0 {
+                continue;
+            }
+            let candidate = data
+                .get(pos..self.bound)
+                .ok_or_else(|| invalid("candidate bounds"))?;
+            let interval = if self.model == Model::Original {
+                u16::from(Reader::new(candidate).u8(1)?)
+            } else {
+                Reader::new(candidate).u16_le(if self.model == Model::Pro { 4 } else { 8 })?
+            };
+            if interval == 0 {
+                continue;
+            }
+            let result = record_end(candidate, self.model);
+            let scanned = match &result {
+                Ok(end) => *end,
+                Err(_) => candidate.len(),
+            };
+            self.budget = self
+                .budget
+                .checked_sub(scanned)
+                .ok_or_else(|| invalid("corrupt memory scan budget exceeded"))?;
+            if let Ok(end) = result {
+                let raw = Reader::new(candidate).slice(0, end)?;
+                let record =
+                    RawDive::new(Reader::new(raw).slice(timestamp, 4)?.to_vec(), raw.to_vec());
+                self.bound = pos;
+                if emit(record).is_break() {
+                    return Ok(core::ops::ControlFlow::Break(()));
+                }
+            }
+        }
+        self.next = start.checked_sub(1);
+        Ok(core::ops::ControlFlow::Continue(()))
+    }
 }
 /// Parses one complete record with explicit clock and physical assumptions.
 ///
