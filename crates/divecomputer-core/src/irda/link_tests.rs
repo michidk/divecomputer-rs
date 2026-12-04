@@ -1,6 +1,6 @@
 //! Synthetic link exchanges, not recorded device sessions.
 extern crate std;
-use super::*;
+use super::{PARAMETERS, Physical, State, Stream, decode_discovery, discover, validate_ua};
 use crate::{
     Error, Result,
     transport::{ByteStream, Clock, MonotonicClock, PacketLink},
@@ -23,6 +23,7 @@ struct Link {
     settings: Vec<(u32, u8)>,
     elapsed: Rc<Cell<Duration>>,
     wait: bool,
+    reset_fail: bool,
 }
 #[derive(Clone, Default)]
 struct Timer(Rc<Cell<Duration>>);
@@ -57,14 +58,19 @@ impl PacketLink for Link {
         }
         result
     }
-    async fn purge(&mut self) -> Result<()> {
-        Ok(())
+    fn purge(&mut self) -> impl Future<Output = Result<()>> {
+        core::future::ready(Ok(()))
     }
 }
 impl Physical for Link {
-    async fn configure(&mut self, baud: u32, extra_bofs: u8) -> Result<()> {
-        self.settings.push((baud, extra_bofs));
-        Ok(())
+    fn configure(&mut self, baud: u32, extra_bofs: u8) -> impl Future<Output = Result<()>> {
+        let result = if baud == 9600 && self.settings.len() > 1 && self.reset_fail {
+            Err(Error::Disconnected)
+        } else {
+            self.settings.push((baud, extra_bofs));
+            Ok(())
+        };
+        core::future::ready(result)
     }
 }
 fn run<T>(future: impl Future<Output = T>) -> T {
@@ -155,8 +161,8 @@ fn connect_splits_commands_and_restores_discovery_mode_on_close() -> Result<()> 
         Ok(vec![0x54, 0x91]),
         Ok(vec![0x54, 0x73]),
     ])?;
-    assert_eq!(stream.link.settings, [(9600, 11), (115200, 0)]);
-    run(stream.write(&vec![9; 130]))?;
+    assert_eq!(stream.link.settings, [(9600, 11), (115_200, 0)]);
+    run(stream.write(&[9; 130]))?;
     assert_eq!(
         stream
             .link
@@ -182,6 +188,7 @@ fn duplicate_frames_do_not_repeat_data_or_credits_and_tails_survive() -> Result<
         Ok(first),
         Ok(vec![0x54, 0x34, 2, 1, 0, 12]),
         Ok(vec![0x54, 0x51]),
+        Ok(vec![0x54, 0x71]),
     ])?;
     let mut data = [0; 1];
     for value in [10, 11, 12] {
@@ -189,10 +196,18 @@ fn duplicate_frames_do_not_repeat_data_or_credits_and_tails_survive() -> Result<
         assert_eq!(data, [value]);
     }
     assert_eq!(stream.rx, 3);
+    assert_eq!(stream.grant, 2);
+    run(stream.write(&[42]))?;
     assert_eq!(stream.rx_credits, 16);
-    assert_eq!(stream.tx_credits, 16);
+    assert_eq!(stream.tx_credits, 15);
     assert_eq!(
-        stream.link.output.last().and_then(|v| v.get(2..)),
+        stream
+            .link
+            .output
+            .iter()
+            .rev()
+            .nth(1)
+            .and_then(|v| v.get(2..)),
         Some([1, 2, 2].as_slice())
     );
     Ok(())
@@ -263,5 +278,52 @@ fn credit_exhaustion_and_sequence_wrap_are_checked() -> Result<()> {
     assert_eq!(stream.tx_credits, 8);
     stream.rx_credits = 0;
     assert!(stream.multiplex(&[2, 1, 0, 1]).is_err());
+    Ok(())
+}
+
+#[test]
+fn buffered_payload_precedes_failing_credit_maintenance() -> Result<()> {
+    let mut stream = connected([
+        Ok(vec![0x54, 0x32, 2, 1, 0, 10]),
+        Ok(vec![0x54, 0x34, 2, 1, 0, 11]),
+        Err(Error::Timeout),
+        Err(Error::Timeout),
+        Err(Error::Timeout),
+    ])?;
+    let mut byte = [0; 1];
+    for value in [10, 11] {
+        assert_eq!(run(stream.read(&mut byte, Duration::from_secs(2)))?, 1);
+        assert_eq!(byte, [value]);
+    }
+    assert!(matches!(
+        run(stream.read(&mut byte, Duration::from_secs(2))),
+        Err(Error::Timeout)
+    ));
+    Ok(())
+}
+#[test]
+fn canceled_close_and_failed_physical_reset_can_be_retried() -> Result<()> {
+    let mut stream = connected([
+        Ok(vec![0x54, 0x73]),
+        Ok(vec![0x54, 0x73]),
+        Ok(vec![0x54, 0x73]),
+    ])?;
+    stream.link.wait = true;
+    {
+        let mut closing = pin!(stream.close());
+        assert!(
+            closing
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    stream.link.wait = false;
+    stream.link.reset_fail = true;
+    assert!(run(stream.close()).is_err());
+    assert!(stream.state == State::InFlight);
+    stream.link.reset_fail = false;
+    run(stream.close())?;
+    assert_eq!(stream.link.settings.last(), Some(&(9600, 11)));
     Ok(())
 }

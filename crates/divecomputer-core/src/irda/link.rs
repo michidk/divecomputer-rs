@@ -1,4 +1,4 @@
-//! Primary-side window-one link and unsegmented `TinyTP` from the IrDA specification.
+//! Primary-side window-one link and unsegmented `TinyTP` from the `IrDA` specification.
 //! The initial implementation offers only 115200 baud, 64-byte information fields,
 //! zero extra BOFs after connection and a 10 ms minimum turnaround. Other negotiated
 //! modes and segmented `TinyTP` are rejected explicitly.
@@ -71,12 +71,13 @@ pub fn decode_discovery(frame: &[u8], host: [u8; 4]) -> Result<Discovered> {
     {
         return Err(invalid());
     }
-    let [flags, slot, version, mut info @ ..] = source.get(8..).ok_or_else(invalid)? else {
+    let [flags, slot, version, info @ ..] = source.get(8..).ok_or_else(invalid)? else {
         return Err(invalid());
     };
     if flags & !7 != 0 || !matches!(*slot, 0..=15 | 255) || *version != 0 {
         return Err(invalid());
     }
+    let mut info = info;
     // Each hint byte with its high bit set announces one following hint byte.
     loop {
         let (hint, tail) = info.split_first().ok_or_else(invalid)?;
@@ -141,16 +142,15 @@ pub async fn discover(
                 Err(Error::Timeout) => break,
                 Err(e) => return Err(e),
             };
-            if let Ok(device) = decode_discovery(&frame, host) {
-                if !devices
+            if let Ok(device) = decode_discovery(&frame, host)
+                && !devices
                     .iter()
                     .any(|d: &Discovered| d.address == device.address)
-                {
-                    if devices.len() >= 32 {
-                        return Err(invalid());
-                    }
-                    devices.push(device);
+            {
+                if devices.len() >= 32 {
+                    return Err(invalid());
                 }
+                devices.push(device);
             }
         }
         let wait = remaining(clock, deadline)?;
@@ -159,7 +159,7 @@ pub async fn discover(
     link.send(&xid(host, 255, nickname)).await?;
     Ok(devices)
 }
-/// Validates the peer's UA QoS against the supported fixed operating mode.
+/// Validates the peer's UA `QoS` against the supported fixed operating mode.
 /// Unknown TLVs are retained on the wire but ignored. Duplicate known parameters
 /// and missing required parameters are errors. No defaults are inferred.
 ///
@@ -268,7 +268,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
     /// Pass a borrowed physical driver to retain cleanup access on connection failure.
     ///
     /// # Errors
-    /// Invalid identifiers, incompatible QoS, handshake, timeout or transport failure.
+    /// Invalid identifiers, incompatible `QoS`, handshake, timeout or transport failure.
     pub async fn connect(
         link: P,
         clock: C,
@@ -310,7 +310,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         stream.link.send(&snrm).await?;
         let ua = stream.link.receive(TIMEOUT).await?;
         validate_ua(&ua, host, remote, connection)?;
-        stream.link.configure(115200, 0).await?;
+        stream.link.configure(115_200, 0).await?;
         let until = deadline(&stream.clock, TIMEOUT)?;
         stream.poll(until).await?;
         let request = [0x81, lsap, 1, 0, CREDITS];
@@ -349,36 +349,32 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         }
         Ok(response)
     }
-    // Returns peer acknowledgement, and whether a reject requests retransmission.
-    fn response(&mut self, frame: &[u8]) -> Result<(u8, bool)> {
+    // Returns the peer acknowledgement. An unacknowledged I-frame is retransmitted.
+    fn response(&mut self, frame: &[u8]) -> Result<u8> {
         let control = *frame.get(1).ok_or_else(invalid)?;
         let nr = control >> 5;
         if control & 1 == 0 {
             let ns = control >> 1 & 7;
             if ns == self.rx {
                 self.multiplex(frame.get(2..).ok_or_else(invalid)?)?;
-                self.rx = (self.rx + 1) & 7;
-            } else if ns != (self.rx + 7) & 7 {
+                self.rx = self.rx.wrapping_add(1) & 7;
+            } else if ns != self.rx.wrapping_add(7) & 7 {
                 return Err(invalid());
             }
             self.remote_busy = false;
-            Ok((nr, false))
+            Ok(nr)
         } else {
             if frame.len() != 2 {
                 return Err(invalid());
             }
             match control & 15 {
-                1 => {
+                1 | 9 => {
                     self.remote_busy = false;
-                    Ok((nr, false))
+                    Ok(nr)
                 }
                 5 => {
                     self.remote_busy = true;
-                    Ok((nr, false))
-                }
-                9 => {
-                    self.remote_busy = false;
-                    Ok((nr, true))
+                    Ok(nr)
                 }
                 _ => Err(invalid()),
             }
@@ -388,7 +384,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         let response = self
             .send(&[(self.connection << 1) | 1, (self.rx << 5) | 0x11], until)
             .await?;
-        let (nr, _) = self.response(&response)?;
+        let nr = self.response(&response)?;
         if nr != self.tx {
             return Err(invalid());
         }
@@ -418,8 +414,8 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                 Err(Error::Timeout) => continue,
                 Err(e) => return Err(e),
             };
-            let (nr, reject) = self.response(&response)?;
-            if nr == (self.tx + 1) & 7 {
+            let nr = self.response(&response)?;
+            if nr == self.tx.wrapping_add(1) & 7 {
                 self.tx = nr;
                 return Ok(());
             }
@@ -431,8 +427,8 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                     let response = self
                         .send(&[(self.connection << 1) | 1, (self.rx << 5) | 0x11], until)
                         .await?;
-                    let (nr, _) = self.response(&response)?;
-                    if nr == (self.tx + 1) & 7 {
+                    let nr = self.response(&response)?;
+                    if nr == self.tx.wrapping_add(1) & 7 {
                         self.tx = nr;
                         return Ok(());
                     }
@@ -446,8 +442,6 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                 if self.remote_busy {
                     return Err(Error::Timeout);
                 }
-            } else if !reject {
-                continue;
             }
         }
         Err(Error::Timeout)
@@ -522,7 +516,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         if self.state == State::Closed {
             return Ok(());
         }
-        self.state = State::Closed;
+        self.state = State::InFlight;
         let result = async {
             let until = deadline(&self.clock, TIMEOUT)?;
             let response = self
@@ -535,12 +529,14 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         }
         .await;
         let reset = self.link.configure(9600, 11).await;
+        if reset.is_ok() {
+            self.state = State::Closed;
+        }
         result.and(reset)
     }
     async fn read_inner(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
         let until = deadline(&self.clock, timeout)?;
         for _ in 0..1024 {
-            self.replenish(until).await?;
             if self.offset < self.pending.len() {
                 let source = self.pending.get(self.offset..).ok_or_else(invalid)?;
                 let count = source.len().min(buffer.len());
@@ -551,7 +547,10 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                 self.offset = self.offset.saturating_add(count);
                 return Ok(count);
             }
-            self.poll(until).await?;
+            self.replenish(until).await?;
+            if self.offset == self.pending.len() {
+                self.poll(until).await?;
+            }
         }
         Err(Error::Timeout)
     }
