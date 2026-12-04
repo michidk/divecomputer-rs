@@ -1,4 +1,4 @@
-//! Experimental Microchip UART carriage for the existing McLean stream session.
+//! Experimental Microchip UART carriage for the existing `McLean` stream session.
 use super::{DownloadedIdentity, RawMetadata, emit};
 use divecomputer_core::transport::PacketStream;
 use divecomputer_protocol::mclean_extreme::Session;
