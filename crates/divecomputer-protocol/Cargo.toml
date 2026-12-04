@@ -18,7 +18,7 @@ default = ["shearwater"]
 ## Shearwater Predator, Petrel, Perdix, NERD, Teric, Peregrine, Tern.
 shearwater = []
 ## Pelagic Atom2, including Aqualung i770R.
-pelagic-atom2 = []
+pelagic-atom2 = ["pelagic-veo250"]
 ## Suunto EON Steel, EON Core and D5.
 suunto-eonsteel = []
 ## Deepblu COSMIQ+ ASCII protocol and parser.

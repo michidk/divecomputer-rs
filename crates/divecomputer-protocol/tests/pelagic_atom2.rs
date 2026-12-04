@@ -852,3 +852,32 @@ fn serial_setup_applies_model_baud_and_reset_order_and_propagates_failures() {
         }
     });
 }
+
+#[test]
+fn react_pro_white_dispatches_to_veo_format_through_atom2_context() {
+    use divecomputer_protocol::registry::Parser;
+    let model = Model::from_code(0x4354).unwrap();
+    let mut record = vec![0; 64];
+    record[1] = 12;
+    record[2] = 30;
+    record[3] = 14;
+    record[5] = 0x90;
+    record[7] = 0x60;
+    record[42] = 30;
+    record[46] = 68;
+    record[47] = 0x10;
+    record[54] = 32;
+    let dive = Parser::PelagicAtom2((model, 2026)).parse(&record).unwrap();
+    assert_eq!(dive.device.model.as_deref(), Some("Pelagic 4354"));
+    assert_eq!(dive.start.unwrap().to_string(), "2009-06-12T14:30:00");
+    assert_eq!(dive.samples.len(), 1);
+    assert_eq!(dive.samples[0].time, Duration::from_secs(15));
+    assert!((dive.samples[0].depth.unwrap().metres() - 9.144).abs() < 1e-9);
+    assert!((dive.samples[0].temperature.unwrap().celsius() - 20.0).abs() < 1e-9);
+    assert_eq!(dive.gas_mixes[0].oxygen.percent(), 32.0);
+    for size in 0..56 {
+        assert!(parse(&record[..size], model).is_err());
+    }
+    record[7] = 0;
+    assert!(parse_with_year(&record, model, 2026).is_err());
+}

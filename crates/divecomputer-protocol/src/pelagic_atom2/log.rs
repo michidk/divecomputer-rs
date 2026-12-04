@@ -49,6 +49,9 @@ struct Geometry {
 
 fn decode(data: &[u8], model: Model, reference_year: Option<i16>) -> Result<Dive> {
     let code = model.code();
+    if code == 0x4354 {
+        return crate::pelagic_veo250::parse(data, crate::pelagic_veo250::Model::ReactProWhite);
+    }
     let geometry = geometry(code)?;
     let end = data
         .len()

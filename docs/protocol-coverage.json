@@ -11075,7 +11075,7 @@
         },
         {
           "path": "crates/divecomputer-protocol/Cargo.toml",
-          "sha256": "3dc6e92e149352197d8d37e6108a05b8a98a262a5db38f08a2a7e087eb0b652b",
+          "sha256": "cb891dfb753a493859a5b5e5cb58d79e07d00a4121481379011db17e170f3d2a",
           "anchors": [
             "shearwater = []"
           ]

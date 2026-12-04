@@ -187,10 +187,13 @@ fn parser(family: &str, control: &[u8], data: &[u8]) -> Option<Parser> {
         }
         "mclean-extreme" => Parser::McleanExtreme,
         "oceans-s1" => Parser::OceansS1(4096),
-        "pelagic-atom2" => Parser::PelagicAtom2((
-            protocol::pelagic_atom2::Model::from_code(0x4651).ok()?,
-            2026,
-        )),
+        "pelagic-atom2" => {
+            let count = protocol::pelagic_atom2::Model::all().count();
+            Parser::PelagicAtom2((
+                protocol::pelagic_atom2::Model::all().nth(usize::from(a) % count)?,
+                2026,
+            ))
+        }
         "pelagic-i330r" => {
             use protocol::pelagic_i330r::Model;
             Parser::PelagicI330R(

@@ -29,7 +29,8 @@ The tables also describe the other documented Atom2 layouts and parser
 geometries, but those devices lack replay evidence here. This unit does not
 establish complete family or libdivecomputer/DiveMate parity. In particular:
 
-- React Pro White records use a different parser and are explicitly unsupported.
+- React Pro White records dispatch to the shared Veo parser after Atom2 download.
+  A synthetic registry test verifies the model context, shifted interval and sample fields.
 - The alternate i450T freedive logbook is not downloaded.
 - Unrecognized version strings are rejected; speculative size-tag fallback is
   not used.
@@ -37,8 +38,8 @@ establish complete family or libdivecomputer/DiveMate parity. In particular:
 `SerialLink::open` applies the documented model-specific baud rate and 8N1
 framing through core `SerialControl`, raises DTR, pulses RTS and waits before
 purging. Control failures stop setup before any protocol command is sent.
-`SerialLink::new` remains available for host-configured streams. An actual native
-OS serial backend is still required; this adapter does not supply one.
+`SerialLink::new` remains available for host-configured streams. The transport crate now supplies an optional native
+OS serial backend; this protocol adapter remains independent of it.
 
 `VtxLink` implements the distinct VTX GATT service as a transparent byte stream.
 It skips E5 access control, preserves fragmented notification bytes, and uses
