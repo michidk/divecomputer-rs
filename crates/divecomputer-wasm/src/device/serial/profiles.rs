@@ -68,6 +68,9 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
         });
     }
     for (family, code, label) in [
+        ("reefnet-sensus", 1, "ReefNet Sensus"),
+        ("reefnet-sensus", 2, "ReefNet Sensus Pro"),
+        ("reefnet-sensus", 3, "ReefNet Sensus Ultra"),
         ("divesystem-idive", 0x02, "DiveSystem iDive / Orca"),
         (
             "divesystem-idive",

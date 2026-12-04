@@ -47,6 +47,18 @@ pub struct Identity {
     /// Free-running device clock, seconds.
     pub device_seconds: u32,
 }
+impl Identity {
+    /// Restores handshake fields saved with a raw backup. No device I/O is performed.
+    #[must_use]
+    pub const fn new(model: Model, firmware: u8, serial: u16, device_seconds: u32) -> Self {
+        Self {
+            model,
+            firmware,
+            serial,
+            device_seconds,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     Waiting,

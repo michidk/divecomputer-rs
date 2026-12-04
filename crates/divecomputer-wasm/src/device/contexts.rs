@@ -15,3 +15,52 @@ pub(super) fn parse_goa(identity: &[u8; 11], data: &[u8]) -> Result<Dive> {
         .ok_or(Error::Unsupported("Goa backup missing log bytes"))?;
     cressi_goa::parse(&cressi_goa::Record::new(&identity, entry, bytes.to_vec())?)
 }
+
+pub(super) fn sensus_model(
+    code: Option<u16>,
+) -> Result<divecomputer_protocol::reefnet_sensus::Model> {
+    use divecomputer_protocol::reefnet_sensus::Model;
+    match code {
+        Some(1) => Ok(Model::Original),
+        Some(2) => Ok(Model::Pro),
+        Some(3) => Ok(Model::Ultra),
+        _ => Err(Error::Unsupported(
+            "Sensus backup requires modelCode 1, 2 or 3",
+        )),
+    }
+}
+pub(super) fn clock_millis() -> Result<i64> {
+    js_sys::Date::now()
+        .to_string()
+        .parse()
+        .map_err(|_| Error::Unsupported("browser clock integer milliseconds"))
+}
+pub(super) fn parse_sensus(
+    metadata: &super::RawMetadata,
+    firmware: u8,
+    device_seconds: u32,
+    host_unix_millis: i64,
+    data: &[u8],
+) -> Result<Dive> {
+    use divecomputer_protocol::reefnet_sensus::{Identity, ParseOptions, parse};
+    let serial = metadata
+        .serial
+        .as_ref()
+        .and_then(|serial| serial.parse::<u16>().ok())
+        .ok_or(Error::Unsupported(
+            "Sensus backup requires a 16-bit decimal serial",
+        ))?;
+    let host = jiff::Timestamp::from_millisecond(host_unix_millis)
+        .map_err(|_| Error::Unsupported("Sensus host clock range"))?
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .datetime();
+    let identity = Identity::new(
+        sensus_model(metadata.model_code)?,
+        firmware,
+        serial,
+        device_seconds,
+    );
+    let mut dive = parse(data, &ParseOptions::new(identity, host))?;
+    dive.utc_offset = Some(0);
+    Ok(dive)
+}

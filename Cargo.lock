@@ -96,6 +96,7 @@ dependencies = [
  "divecomputer-protocol",
  "divecomputer-transport",
  "divejson",
+ "jiff",
  "js-sys",
  "serde",
  "serde-wasm-bindgen",

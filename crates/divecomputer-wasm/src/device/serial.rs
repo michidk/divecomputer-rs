@@ -15,8 +15,9 @@ use web_sys::SerialPort;
 
 mod legacy;
 mod oceanic;
-mod uart;
 mod profiles;
+mod sensus;
+mod uart;
 pub use profiles::serial_profiles;
 
 /// Downloads via a user-selected Web Serial port and always awaits port cleanup.
@@ -87,6 +88,9 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "reefnet-sensus" => {
+                firmware = self.sensus(stream).await?;
+            }
             "cressi-goa" => {
                 firmware = self.goa(stream).await?;
             }

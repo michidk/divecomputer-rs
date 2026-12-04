@@ -19,9 +19,10 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 divecomputer-core = { workspace = true, features = ["serde"] }
 divecomputer-export.workspace = true
-divecomputer-protocol = { workspace = true, features = ["seac-screen", "suunto-d9", "pelagic-vtpro", "suunto-vyper", "cressi-leonardo", "sporasub-sp2", "divesystem-idive", "uwatec-smart", "pelagic-atom2", "suunto-eonsteel", "deepblu-cosmiq", "garmin-descent", "halcyon-symbios", "citizen-aqualand", "diverite-nitekq", "mclean-extreme", "tecdiving-divecomputereu", "zeagle-n2ition3", "mares-genius", "deepsix-excursion"] }
+divecomputer-protocol = { workspace = true, features = ["reefnet-sensus", "seac-screen", "suunto-d9", "pelagic-vtpro", "suunto-vyper", "cressi-leonardo", "sporasub-sp2", "divesystem-idive", "uwatec-smart", "pelagic-atom2", "suunto-eonsteel", "deepblu-cosmiq", "garmin-descent", "halcyon-symbios", "citizen-aqualand", "diverite-nitekq", "mclean-extreme", "tecdiving-divecomputereu", "zeagle-n2ition3", "mares-genius", "deepsix-excursion"] }
 divecomputer-transport = { workspace = true, features = ["serial"] }
 divejson = { workspace = true, features = ["uddf"] }
+jiff.workspace = true
 js-sys.workspace = true
 serde.workspace = true
 serde-wasm-bindgen.workspace = true
