@@ -11,6 +11,11 @@ clock and interpretation context. Its convenience parser handles self-describing
 No group establishes full model/transport parity or hardware compatibility. The pinned
 inventory and evidence requirements are in [the coverage audit](docs/protocol-coverage.md).
 
+Shearwater includes the Predator full-memory path. Legacy Predator identification
+uses the cached dump rather than Petrel data items; ring extraction preserves the
+identity block and supports fingerprints and consumer cancellation. Serial byte order
+follows the block parser and still needs captured-device confirmation.
+
 Browser BLE carriages are registered only when their service and characteristic roles
 have an executable browser route. Recognizing a device name does not register a carriage.
 Native serial, USB, IrDA and mounted-file backends remain incomplete. The core `FileStore`

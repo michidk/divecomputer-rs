@@ -11048,16 +11048,16 @@
   "evidence": {
     "shearwater-download": {
       "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-      "sha256": "ffce4e13aad9e7e86e9f58f33fe491b5271769e038f008715524720c7b56e107",
+      "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
       "stage": "download",
       "anchors": [
         "pub async fn connect(",
         "pub async fn identify(",
         "pub async fn download(",
         "if identity.model == Model::Predator {",
-        "Shearwater Predator full-memory download"
+        "pub async fn connect_predator("
       ],
-      "review": "Petrel-family manifest and compressed dive upload. Predator explicitly rejected. Model recognition alone does not attest individual models.",
+      "review": "Petrel manifest/compressed upload and Predator raw 0x20080-byte upload. Explicit legacy connection caches memory during identification without Petrel RDBI. Full model/transport parity and captured-session evidence remain pending.",
       "validation": "source-reviewed",
       "functions": [
         "pub async fn connect(",
@@ -11099,7 +11099,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "ffce4e13aad9e7e86e9f58f33fe491b5271769e038f008715524720c7b56e107",
+          "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
           "anchors": [
             "mod log;",
             "pub use log::parse;"
@@ -11174,7 +11174,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "ffce4e13aad9e7e86e9f58f33fe491b5271769e038f008715524720c7b56e107",
+          "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
           "anchors": [
             "mod ble;",
             "pub use ble::{BleStream,"
@@ -11184,7 +11184,7 @@
     },
     "shearwater-simulation": {
       "path": "crates/divecomputer-protocol/tests/shearwater.rs",
-      "sha256": "61aa78ca4d42d14d5cb69a6fe489b59793e66585dfdd3f1283afab63e000ef63",
+      "sha256": "2865cefa351163ec1735837ea39eb1155520aae9610f496175fae4c5085b0581",
       "stage": "replay",
       "anchors": [
         "Downloads from a simulated Shearwater device",
@@ -11201,9 +11201,34 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/tests/shearwater.rs",
-          "sha256": "61aa78ca4d42d14d5cb69a6fe489b59793e66585dfdd3f1283afab63e000ef63",
+          "sha256": "2865cefa351163ec1735837ea39eb1155520aae9610f496175fae4c5085b0581",
           "anchors": [
             "#![cfg(feature = \"shearwater\")]"
+          ]
+        }
+      ]
+    },
+    "shearwater-predator-memory": {
+      "path": "crates/divecomputer-protocol/src/shearwater/predator.rs",
+      "sha256": "1101baf149adf50eb3890472a0441ae7e8960311d0d18abcc6625b57e5ef910c",
+      "stage": "download",
+      "anchors": [
+        "pub fn extract_predator(",
+        "fn newest_end(",
+        "pub(super) fn identity("
+      ],
+      "review": "Specification-derived bounded ring extraction, matching opening/closing counters, newest-first records with original identity, fingerprints and callback cancellation. Serial byte order follows the existing block parser; hardware confirmation remains pending.",
+      "validation": "source-reviewed",
+      "functions": [
+        "pub fn extract_predator("
+      ],
+      "registration": [
+        {
+          "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
+          "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
+          "anchors": [
+            "mod predator;",
+            "pub use predator::extract_predator;"
           ]
         }
       ]
@@ -11783,7 +11808,8 @@
       "status": "partial",
       "paths": {
         "download": [
-          "shearwater-download"
+          "shearwater-download",
+          "shearwater-predator-memory"
         ],
         "parser": [
           "shearwater-parser"
@@ -11798,7 +11824,7 @@
       },
       "model_routes": [],
       "limitations": [
-        "Predator full-memory download is unsupported; its recognition and block parser do not change that.",
+        "Predator full-memory download and ring extraction have synthetic session tests; no captured Predator session or concrete native RFCOMM backend is supplied.",
         "Petrel-family downloader and block/native parser exist. Session tests simulate a Perdix 2 identity.",
         "Only browser BLE has a concrete backend in the reviewed baseline. RFCOMM simulation does not prove native Bluetooth support.",
         "No captured hardware replay or model-by-model firmware validation."

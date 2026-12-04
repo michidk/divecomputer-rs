@@ -88,8 +88,12 @@ The Shearwater download API is `Shearwater::connect`, `identify`, `download` and
 `WebBluetoothLink` is a concrete browser GATT backend. Those paths exist in source;
 the original baseline audit did not compile Rust; integration subsequently exercises synthetic tests.
 
-Predator download returns an explicit unsupported error. Recognizing its model code
-and parsing a Predator block record do not establish download support. Petrel-family
+Predator downloads now upload the uncompressed 0x20080-byte memory and extract
+complete dives from the circular log. `Shearwater::connect_predator` identifies legacy
+devices from the cached dump without requiring Petrel data-item commands. Synthetic
+tests exercise wrapping, incremental fingerprints, cancellation and overwritten data.
+The serial byte order follows the existing block parser and remains unconfirmed on
+hardware. No concrete native RFCOMM backend or captured Predator replay is supplied. Petrel-family
 session tests simulate a Perdix 2 identity, generate dive bytes, and exercise byte
 stream and BLE framing variants. They are simulations, not recorded device replays.
 They do not attest every recognized model or firmware. A simulated RFCOMM-shaped
@@ -148,7 +152,7 @@ JSON implementation paths and each module README for current limitations.
 | [pelagic-vtpro](spec/families/pelagic-vtpro.md) | 24 | Partial, registered | Complete evidence pending |
 | [reefnet-sensus](spec/families/reefnet-sensus.md) | 7 | Partial, registered | Complete evidence pending |
 | [seac-screen](spec/families/seac-screen.md) | 6 | Partial, registered | Complete evidence pending |
-| [shearwater](spec/families/shearwater.md) | 41 | Partial; Predator download unsupported | Petrel path / block + native / browser BLE / simulated only |
+| [shearwater](spec/families/shearwater.md) | 41 | Partial; Predator memory download implemented | Petrel path / block + native / browser BLE / simulated only |
 | [sporasub-sp2](spec/families/sporasub-sp2.md) | 2 | Partial, registered | Complete evidence pending |
 | [suunto-d9](spec/families/suunto-d9.md) | 49 | Partial, registered | Complete evidence pending |
 | [suunto-eonsteel](spec/families/suunto-eonsteel.md) | 15 | Partial, registered | Complete evidence pending |
@@ -174,8 +178,8 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
 1. **P0: establish device evidence.** All 39 groups have registered source and
    synthetic tests. Add captured-session replay fixtures with device, firmware,
    transport provenance and expected parser output. Review each model/route before
-   attesting support. Keep Shearwater partial and implement Predator's distinct
-   full-memory path.
+   attesting support. Keep Shearwater partial until Predator and Petrel routes have captured
+   session evidence and reviewed model coverage.
 2. **P0: provide the concrete transport routes.** Browser BLE is implemented for
    selected families. Full parity also needs native BLE and Bluetooth SPP, serial
    control and FTDI/CP210x/PL2303/CDC adapters, HID, raw USB control/bulk, IrDA and

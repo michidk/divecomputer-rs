@@ -28,7 +28,7 @@ use divecomputer_core::{
     slip::{self, SlipDecoder},
     transport::{ByteStream, Clock, PacketLink},
 };
-use divecomputer_protocol::shearwater::{BleStream, Model, Shearwater, Variant};
+use divecomputer_protocol::shearwater::{BleStream, Model, Shearwater, Variant, extract_predator};
 
 const DIVE_BASE: u32 = 0x8000_0000;
 const DIVE_SPACING: u32 = 0x1000;
@@ -65,6 +65,7 @@ struct Device {
     manifest_reads: usize,
     requests: Vec<Vec<u8>>,
     closed: bool,
+    predator: Option<Vec<u8>>,
 }
 
 impl Device {
@@ -80,6 +81,7 @@ impl Device {
             manifest_reads: 0,
             requests: Vec::new(),
             closed: false,
+            predator: None,
         }
     }
 
@@ -115,6 +117,7 @@ impl Device {
                 let value: &[u8] = match u16::from_be_bytes([*hi, *lo]) {
                     0x8010 => b"12AB34CD",
                     0x8011 => b"V92",
+                    0x8060 if self.predator.is_some() => &[2],
                     0x8060 => &[11],
                     0x8021 => &[0x00, 0x80, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04],
                     other => panic!("unexpected data item {other:#06x}"),
@@ -124,6 +127,16 @@ impl Device {
             [0x2E, 0x90, 0x20, 0x00] => {
                 self.closed = true;
                 return;
+            }
+            [0x35, 0x00, 0x34, 0xDD, 0x00, 0x00, 0x00, 0x02, 0x00, 0x80] => {
+                self.blocks = self
+                    .predator
+                    .as_ref()
+                    .expect("full memory upload requires a Predator fixture")
+                    .chunks(MAX_BLOCK)
+                    .map(<[u8]>::to_vec)
+                    .collect();
+                vec![0x75, 0x10, u8::try_from(MAX_BLOCK).unwrap()]
             }
             [0x35, flags, 0x34, a0, a1, a2, a3, 0xFF, 0xFF, 0xFF] => {
                 assert_eq!(*flags, 0x10, "dives must be requested compressed");
@@ -444,4 +457,193 @@ fn downloads_over_ble_with_variant_2() {
         &[0xFF, 0x01, 0x00, 0x00, 0x03, 0x22, 0x80, 0x10, 0xC0]
     );
     assert!(link.device.closed);
+}
+
+// Synthetic Predator memory. No captured device traffic is used by these tests.
+fn predator_dump() -> Vec<u8> {
+    let mut memory = vec![0xFF; 0x20080];
+    let identity = &mut memory[0x20000..];
+    identity.fill(0);
+    identity[..2].copy_from_slice(&[0xFF, 0xFD]);
+    identity[2..6].copy_from_slice(&0x12AB_34CDu32.to_be_bytes());
+    identity[10] = 0x92;
+    identity[13] = 2;
+    memory
+}
+
+fn place_predator_dive(memory: &mut [u8], start: usize, number: u16) -> Vec<u8> {
+    let mut record = vec![0; 384];
+    record[..2].copy_from_slice(&[0xFF, 0xFF]);
+    record[2..4].copy_from_slice(&number.to_be_bytes());
+    record[12..16].copy_from_slice(&(1_700_000_000 + u32::from(number)).to_be_bytes());
+    record[128..256].fill(0x24);
+    record[256..258].copy_from_slice(&[0xFF, 0xFE]);
+    record[258..260].copy_from_slice(&number.to_be_bytes());
+    for (index, block) in record.chunks_exact(128).enumerate() {
+        let offset = ((start + index) % 1004) * 128;
+        memory[offset..offset + 128].copy_from_slice(block);
+    }
+    record.extend_from_slice(&memory[0x20000..]);
+    record
+}
+
+fn predator_records(
+    memory: &[u8],
+    fingerprint: Option<&[u8]>,
+    limit: usize,
+) -> Result<Vec<RawDive>> {
+    let mut dives = Vec::new();
+    extract_predator(memory, fingerprint, |raw| {
+        dives.push(raw);
+        if dives.len() == limit {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })?;
+    Ok(dives)
+}
+
+#[test]
+fn predator_extracts_wrapped_dives_and_appends_original_identity() {
+    let mut memory = predator_dump();
+    let old = place_predator_dive(&mut memory, 1000, 40);
+    let new = place_predator_dive(&mut memory, 1003, 41);
+    let dives = predator_records(&memory, None, usize::MAX).unwrap();
+    assert_eq!(dives.len(), 2);
+    assert_eq!(dives[0].data(), new);
+    assert_eq!(dives[1].data(), old);
+    assert_eq!(dives[0].fingerprint(), &new[12..16]);
+    let incremental = predator_records(&memory, Some(&old[12..16]), usize::MAX).unwrap();
+    assert_eq!(incremental.len(), 1);
+    assert_eq!(predator_records(&memory, None, 1).unwrap().len(), 1);
+    assert!(
+        predator_records(&memory, Some(&new[12..16]), usize::MAX)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn predator_ignores_erased_blocks_and_unfinished_newest_dive() {
+    let mut memory = predator_dump();
+    assert!(
+        predator_records(&memory, None, usize::MAX)
+            .unwrap()
+            .is_empty()
+    );
+    let complete = place_predator_dive(&mut memory, 0, 12);
+    let incomplete = &mut memory[384..512];
+    incomplete.fill(0);
+    incomplete[..2].copy_from_slice(&[0xFF, 0xFF]);
+    incomplete[2..4].copy_from_slice(&13u16.to_be_bytes());
+    let dives = predator_records(&memory, None, usize::MAX).unwrap();
+    assert_eq!(dives.len(), 1);
+    assert_eq!(dives[0].data(), complete);
+}
+
+#[test]
+fn predator_ignores_overwritten_oldest_dive() {
+    let mut memory = predator_dump();
+    memory[..128].fill(0);
+    memory[128..256].fill(0);
+    memory[128..130].copy_from_slice(&[0xFF, 0xFE]);
+    memory[130..132].copy_from_slice(&9u16.to_be_bytes());
+    let new = place_predator_dive(&mut memory, 2, 10);
+    let dives = predator_records(&memory, None, usize::MAX).unwrap();
+    assert_eq!(dives.len(), 1);
+    assert_eq!(dives[0].data(), new);
+}
+
+#[test]
+fn predator_rejects_malformed_memory_and_mismatched_pairs() {
+    let memory = predator_dump();
+    for length in [0, 127, 0x2007F] {
+        assert!(predator_records(&memory[..length], None, usize::MAX).is_err());
+    }
+    let mut extended = memory.clone();
+    extended.push(0);
+    assert!(predator_records(&extended, None, usize::MAX).is_err());
+    assert!(predator_records(&memory, Some(&[1, 2, 3]), usize::MAX).is_err());
+    let mut wrong_model = memory.clone();
+    wrong_model[0x2000D] = 3;
+    assert!(matches!(
+        predator_records(&wrong_model, None, usize::MAX),
+        Err(Error::Unsupported(_))
+    ));
+    let mut no_final = memory.clone();
+    no_final[0x20001] = 0;
+    assert!(predator_records(&no_final, None, usize::MAX).is_err());
+    let mut mismatch = memory;
+    place_predator_dive(&mut mismatch, 1003, 42);
+    mismatch[130..132].copy_from_slice(&41u16.to_be_bytes());
+    assert!(predator_records(&mismatch, None, usize::MAX).is_err());
+}
+
+#[test]
+fn predator_download_identifies_from_one_cached_memory_upload_without_rdbi() {
+    block_on(async {
+        let mut memory = predator_dump();
+        let expected = place_predator_dive(&mut memory, 1003, 17);
+        let mut device = Device::new(Variant::V1, 0);
+        device.predator = Some(memory);
+        let mut session = Shearwater::connect_predator(device, NoDelay, Variant::V1)
+            .await
+            .unwrap();
+        let identity = session.identify().await.unwrap();
+        assert_eq!(identity.serial(), 0x12AB_34CD);
+        assert_eq!(identity.firmware(), "92");
+        assert_eq!(identity.model(), Model::Predator);
+        assert_eq!(session.identify().await.unwrap(), identity);
+        let mut dives = Vec::new();
+        session
+            .download(&identity, None, |raw| {
+                dives.push(raw);
+                ControlFlow::Continue(())
+            })
+            .await
+            .unwrap();
+        assert_eq!(dives.len(), 1);
+        assert_eq!(dives[0].data(), expected);
+        let device = session.close().await.unwrap();
+        assert!(device.closed);
+        assert_eq!(
+            device
+                .requests
+                .iter()
+                .filter(|r| r.starts_with(&[0x35]))
+                .count(),
+            1
+        );
+        assert!(device.requests.iter().all(|r| !r.starts_with(&[0x22])));
+        assert_eq!(
+            device
+                .requests
+                .iter()
+                .filter(|r| r.starts_with(&[0x36]))
+                .count(),
+            0x20080usize.div_ceil(MAX_BLOCK)
+        );
+    });
+}
+
+#[test]
+fn predator_recognized_by_rdbi_uses_memory_instead_of_manifest() {
+    block_on(async {
+        let mut device = Device::new(Variant::V1, 0);
+        device.predator = Some(predator_dump());
+        device.reject_item = Some(0x8021);
+        let mut session = Shearwater::connect(device, NoDelay, Variant::V1)
+            .await
+            .unwrap();
+        let identity = session.identify().await.unwrap();
+        assert_eq!(identity.model(), Model::Predator);
+        session
+            .download(&identity, None, |_| ControlFlow::Continue(()))
+            .await
+            .unwrap();
+        let device = session.close().await.unwrap();
+        assert_eq!(device.manifest_reads, 0);
+        assert!(!device.requests.contains(&vec![0x22, 0x80, 0x21]));
+    });
 }
