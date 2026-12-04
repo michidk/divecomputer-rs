@@ -29,6 +29,7 @@ struct Inbox {
 /// Dropping the link stops listening and disconnects.
 pub struct WebBluetoothLink {
     max_write_len: usize,
+    with_response: bool,
     server: BluetoothRemoteGattServer,
     write: BluetoothRemoteGattCharacteristic,
     notify: BluetoothRemoteGattCharacteristic,
@@ -94,6 +95,84 @@ impl WebBluetoothLink {
             .await
             .map_err(js_error)?;
 
+        let result = Self::subscribe(server.clone(), write, notify, max_write_len, true).await;
+        if result.is_err() {
+            server.disconnect();
+        }
+        result
+    }
+
+    /// Discovers one writable and one notifying or indicating characteristic.
+    /// A characteristic can fulfill both roles. Multiple candidates for either
+    /// role are rejected because their protocol meaning is unknown.
+    /// Prefers writes with response when the selected characteristic supports both.
+    /// `max_write_len` is a host limit from 1 through 512 bytes, not a negotiated MTU.
+    ///
+    /// # Errors
+    /// Invalid limit, unavailable or ambiguous roles, connection or subscription failure.
+    pub async fn discover(
+        device: &BluetoothDevice,
+        service: &str,
+        max_write_len: usize,
+    ) -> Result<Self> {
+        if !(1..=512).contains(&max_write_len) {
+            return Err(Error::Unsupported(
+                "GATT write limit must be 1 through 512 bytes",
+            ));
+        }
+        let server = device
+            .gatt()
+            .ok_or(Error::Unsupported("the device has no GATT server"))?;
+        let server = if server.connected() {
+            server
+        } else {
+            server.connect().await.map_err(js_error)?
+        };
+        let result = async {
+            let service = server
+                .get_primary_service_with_str(service)
+                .await
+                .map_err(js_error)?;
+            let characteristics = service.get_characteristics().await.map_err(js_error)?;
+            let mut write = None;
+            let mut notify = None;
+            for value in characteristics.iter() {
+                let characteristic: BluetoothRemoteGattCharacteristic = value.unchecked_into();
+                let properties = characteristic.properties();
+                if properties.write() || properties.write_without_response() {
+                    if write.is_some() {
+                        return Err(Error::Unsupported("ambiguous GATT write characteristics"));
+                    }
+                    write = Some(characteristic.clone());
+                }
+                if properties.notify() || properties.indicate() {
+                    if notify.is_some() {
+                        return Err(Error::Unsupported(
+                            "ambiguous GATT notification characteristics",
+                        ));
+                    }
+                    notify = Some(characteristic);
+                }
+            }
+            let write = write.ok_or(Error::Unsupported("no writable GATT characteristic"))?;
+            let notify = notify.ok_or(Error::Unsupported("no notifying GATT characteristic"))?;
+            let with_response = write.properties().write();
+            Self::subscribe(server.clone(), write, notify, max_write_len, with_response).await
+        }
+        .await;
+        if result.is_err() {
+            server.disconnect();
+        }
+        result
+    }
+
+    async fn subscribe(
+        server: BluetoothRemoteGattServer,
+        write: BluetoothRemoteGattCharacteristic,
+        notify: BluetoothRemoteGattCharacteristic,
+        max_write_len: usize,
+        with_response: bool,
+    ) -> Result<Self> {
         let inbox = Rc::new(RefCell::new(Inbox::default()));
         let listener = Closure::<dyn FnMut(Event)>::new({
             let inbox = Rc::clone(&inbox);
@@ -122,10 +201,17 @@ impl WebBluetoothLink {
         notify
             .add_event_listener_with_callback(VALUE_CHANGED, listener.as_ref().unchecked_ref())
             .map_err(js_error)?;
-        notify.start_notifications().await.map_err(js_error)?;
+        if let Err(error) = notify.start_notifications().await {
+            let _ = notify.remove_event_listener_with_callback(
+                VALUE_CHANGED,
+                listener.as_ref().unchecked_ref(),
+            );
+            return Err(js_error(error));
+        }
 
         Ok(Self {
             max_write_len,
+            with_response,
             server,
             write,
             notify,
@@ -146,11 +232,13 @@ impl PacketLink for WebBluetoothLink {
                 "GATT write exceeds host packet limit".into(),
             ));
         }
-        self.write
-            .write_value_with_response_with_u8_slice(packet)
-            .map_err(js_error)?
-            .await
-            .map_err(js_error)?;
+        let operation = if self.with_response {
+            self.write.write_value_with_response_with_u8_slice(packet)
+        } else {
+            self.write
+                .write_value_without_response_with_u8_slice(packet)
+        };
+        operation.map_err(js_error)?.await.map_err(js_error)?;
         Ok(())
     }
 

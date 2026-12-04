@@ -10,6 +10,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
 mod contexts;
+mod discovered;
 mod extra;
 pub mod files;
 pub mod hid;
@@ -94,6 +95,17 @@ pub async fn download_device(
         "mares-genius" => {
             mares::download(
                 &device,
+                fingerprint.as_deref(),
+                &dives,
+                on_dive.as_ref(),
+                &mut callback_error,
+            )
+            .await?
+        }
+        "seac-screen" => {
+            discovered::download(
+                &device,
+                family,
                 fingerprint.as_deref(),
                 &dives,
                 on_dive.as_ref(),
@@ -297,9 +309,7 @@ async fn download_registered(
         .iter()
         .filter(|profile| profile.family.id() == family)
     {
-        match WebBluetoothLink::connect(device, profile.service, profile.write, profile.notify)
-            .await
-        {
+        match connect_profile(device, profile).await {
             Ok(link) => {
                 selected = Some(link);
                 break;
@@ -379,5 +389,21 @@ async fn download_registered(
             cleanup_warning: None,
             parser_context: None,
         })
+    }
+}
+
+async fn connect_profile(
+    device: &BluetoothDevice,
+    profile: &divecomputer_protocol::registry::BleProfile,
+) -> divecomputer_core::Result<WebBluetoothLink> {
+    use divecomputer_protocol::registry::BleRoles;
+    match profile.roles {
+        BleRoles::Known { write, notify } => {
+            WebBluetoothLink::connect(device, profile.service, write, notify).await
+        }
+        BleRoles::Discover => WebBluetoothLink::discover(device, profile.service, 244).await,
+        _ => Err(divecomputer_core::Error::Unsupported(
+            "unknown GATT role policy",
+        )),
     }
 }

@@ -130,10 +130,23 @@ pub struct BleProfile {
     pub family: Family,
     /// Primary service UUID required in browser permissions.
     pub service: &'static str,
-    /// Host-to-device characteristic, using writes with response.
-    pub write: &'static str,
-    /// Device-to-host notification characteristic.
-    pub notify: &'static str,
+    /// Known characteristic IDs, or property-based discovery where IDs are unknown.
+    pub roles: BleRoles,
+}
+
+/// How a host locates the protocol's GATT characteristics.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum BleRoles {
+    /// Explicit host-write and device-notification UUIDs, using writes with response.
+    Known {
+        /// Host-to-device characteristic.
+        write: &'static str,
+        /// Device-to-host notification characteristic.
+        notify: &'static str,
+    },
+    /// Discover a unique writable and unique notifying/indicating characteristic.
+    Discover,
 }
 
 /// Known BLE carriages of compiled drivers. COSMIQ is absent until UUIDs are confirmed.
@@ -142,77 +155,105 @@ pub const BLE_PROFILES: &[BleProfile] = &[
     BleProfile {
         family: Family::Shearwater,
         service: crate::shearwater::SERVICE_UUID,
-        write: crate::shearwater::CHARACTERISTIC_UUID,
-        notify: crate::shearwater::CHARACTERISTIC_UUID,
+        roles: BleRoles::Known {
+            write: crate::shearwater::CHARACTERISTIC_UUID,
+            notify: crate::shearwater::CHARACTERISTIC_UUID,
+        },
     },
     #[cfg(feature = "pelagic-atom2")]
     BleProfile {
         family: Family::PelagicAtom2,
         service: crate::pelagic_atom2::SERVICE_UUID,
-        write: crate::pelagic_atom2::WRITE_UUID,
-        notify: crate::pelagic_atom2::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::pelagic_atom2::WRITE_UUID,
+            notify: crate::pelagic_atom2::NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "pelagic-atom2")]
     BleProfile {
         family: Family::PelagicAtom2,
         service: crate::pelagic_atom2::VTX_SERVICE_UUID,
-        write: crate::pelagic_atom2::VTX_WRITE_UUID,
-        notify: crate::pelagic_atom2::VTX_NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::pelagic_atom2::VTX_WRITE_UUID,
+            notify: crate::pelagic_atom2::VTX_NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "suunto-eonsteel")]
     BleProfile {
         family: Family::SuuntoEonSteel,
         service: crate::suunto_eonsteel::SERVICE_UUID,
-        write: crate::suunto_eonsteel::WRITE_UUID,
-        notify: crate::suunto_eonsteel::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::suunto_eonsteel::WRITE_UUID,
+            notify: crate::suunto_eonsteel::NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "halcyon-symbios")]
     BleProfile {
         family: Family::HalcyonSymbios,
         service: crate::halcyon_symbios::SERVICE_UUID,
-        write: crate::halcyon_symbios::WRITE_UUID,
-        notify: crate::halcyon_symbios::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::halcyon_symbios::WRITE_UUID,
+            notify: crate::halcyon_symbios::NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "divesystem-idive")]
     BleProfile {
         family: Family::DivesystemIdive,
         service: crate::divesystem_idive::SERVICE_UUID,
-        write: crate::divesystem_idive::WRITE_UUID,
-        notify: crate::divesystem_idive::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::divesystem_idive::WRITE_UUID,
+            notify: crate::divesystem_idive::NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "uwatec-smart")]
     BleProfile {
         family: Family::UwatecSmart,
         service: crate::uwatec_smart::SERVICE_UUID,
-        write: crate::uwatec_smart::WRITE_UUID,
-        notify: crate::uwatec_smart::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::uwatec_smart::WRITE_UUID,
+            notify: crate::uwatec_smart::NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "mares-genius")]
     BleProfile {
         family: Family::MaresGenius,
         service: crate::mares_iconhd::SERVICE_UUID,
-        write: crate::mares_iconhd::WRITE_UUID,
-        notify: crate::mares_iconhd::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::mares_iconhd::WRITE_UUID,
+            notify: crate::mares_iconhd::NOTIFY_UUID,
+        },
     },
     #[cfg(feature = "garmin-descent")]
     BleProfile {
         family: Family::GarminDescent,
         service: "6a4e2401-667b-11e3-949a-0800200c9a66",
-        write: "6a4e4c80-667b-11e3-949a-0800200c9a66",
-        notify: "6a4ecd28-667b-11e3-949a-0800200c9a66",
+        roles: BleRoles::Known {
+            write: "6a4e4c80-667b-11e3-949a-0800200c9a66",
+            notify: "6a4ecd28-667b-11e3-949a-0800200c9a66",
+        },
     },
     #[cfg(feature = "garmin-descent")]
     BleProfile {
         family: Family::GarminDescent,
         service: "6a4e8022-667b-11e3-949a-0800200c9a66",
-        write: "6a4e4c80-667b-11e3-949a-0800200c9a66",
-        notify: "6a4ecd28-667b-11e3-949a-0800200c9a66",
+        roles: BleRoles::Known {
+            write: "6a4e4c80-667b-11e3-949a-0800200c9a66",
+            notify: "6a4ecd28-667b-11e3-949a-0800200c9a66",
+        },
     },
     #[cfg(feature = "pelagic-i330r")]
     BleProfile {
         family: Family::PelagicI330R,
         service: crate::pelagic_i330r::SERVICE_UUID,
-        write: crate::pelagic_i330r::WRITE_UUID,
-        notify: crate::pelagic_i330r::NOTIFY_UUID,
+        roles: BleRoles::Known {
+            write: crate::pelagic_i330r::WRITE_UUID,
+            notify: crate::pelagic_i330r::NOTIFY_UUID,
+        },
+    },
+    #[cfg(feature = "seac-screen")]
+    BleProfile {
+        family: Family::SeacScreen,
+        service: crate::seac_screen::SERVICE_UUID,
+        roles: BleRoles::Discover,
     },
 ];

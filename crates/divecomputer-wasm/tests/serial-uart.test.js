@@ -3,6 +3,7 @@ import init,{downloadSerialDevice,parseDeviceDive,exportDeviceDiveJson} from "..
 import {readSavedDives} from "../www/files.js";
 import {Port,backup,crc3740} from "./support/serial.js";
 await init({module_or_path:await Bun.file(new URL("../www/pkg/divecomputer_wasm_bg.wasm",import.meta.url)).arrayBuffer()});
+import {seacRecord} from "./support/seac.js";
 const le32=(n)=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
 function goaFrame(command,payload=[]) {
   const body=[payload.length,command,...payload],crc=crc3740(body,0);
@@ -72,16 +73,7 @@ test("Ratio serial route saves the firmware used by its parser",async()=> {
   expect(port.events.at(-1)).toEqual(["close"]);
 });
 
-function seacRecord() {
-  const data=new Uint8Array(192),view=new DataView(data.buffer);
-  for(const [index,kind] of [0xcf,0xc0,0xaa].entries()) {view.setUint32(index*64,1,true);data[index*64+61]=kind;}
-  data.set([24,23,30,0,12,6,24],10);data[0x26]=1;
-  view.setUint32(0x44,1,true);view.setUint16(0x62,2000,true);view.setUint32(0x64,10,true);
-  view.setUint32(132,10,true);view.setUint16(136,2000,true);view.setUint16(138,2000,true);data[140]=21;
-  view.setUint16(146,60,true);view.setUint16(148,200,true);data[187]=85;data[188]=30;
-  for(let at=0;at<192;at+=64)view.setUint16(at+62,crc3740(data.slice(at,at+62)),false);
-  return data;
-}
+
 for(const model of [1,2,16])test(`Seac serial model ${model} downloads a wrapping profile`,async()=> {
   const begin=model===16?0xa0000:0x10000,end=model===16?0x400000:0x200000,start=end-64;
   const raw=seacRecord(),port=new Port();const base=model===16?0x1850:0x1840;

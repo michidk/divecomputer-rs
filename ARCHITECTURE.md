@@ -294,3 +294,12 @@ summary length followed by unchanged SUMMARY.BIN and LOGBOOK.BIN bytes. Explicit
 Black timing and Divesoft point-tail policies are saved in parser context. Folder
 imports allow 4096 files and implied directories, 16 MiB per file, and 64 MiB total
 emitted raw data. No MTP transport is implied by importing copied files.
+
+Browser BLE profiles distinguish explicit characteristic UUIDs from discovery by
+properties. Discovery requires exactly one writable and one notifying or indicating
+characteristic, which may be the same object. It prefers writes with response and
+uses writes without response only when that is the selected characteristic's sole
+write capability. Seac Tablet uses this route, retains its identified model and
+serial in backups, and checks that the BLE identity is a Tablet before downloading.
+No unknown characteristic UUID is fabricated. Synthetic GATT tests cover fragmented
+notifications, wrapping profiles, fingerprints and cleanup, without hardware claims.

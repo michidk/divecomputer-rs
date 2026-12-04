@@ -22,7 +22,7 @@ serial = ["web-sys/SerialPort", "web-sys/SerialOptions", "web-sys/SerialOutputSi
 ## Browser HID reports with explicit Suunto and Uwatec report-ID conventions.
 hid = ["web-sys/HidDevice", "web-sys/HidInputReportEvent", "web-sys/EventTarget"]
 ## Bluetooth Low Energy: Web Bluetooth in the browser.
-ble = ["web-sys/Bluetooth", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
+ble = ["web-sys/Bluetooth", "web-sys/BluetoothCharacteristicProperties", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
 
 [dependencies]
 divecomputer-core.workspace = true

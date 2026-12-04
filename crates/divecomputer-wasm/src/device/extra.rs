@@ -18,8 +18,7 @@ pub(super) async fn download(
         .iter()
         .find(|profile| profile.family.id() == family)
         .ok_or_else(|| JsError::new("Missing registered GATT carriage"))?;
-    let link =
-        WebBluetoothLink::connect(device, profile.service, profile.write, profile.notify).await?;
+    let link = super::connect_profile(device, profile).await?;
     match family {
         "divesystem-idive" => {
             download_idive(link, device, fingerprint, dives, callback, callback_error).await
