@@ -83,6 +83,7 @@ dependencies = [
  "divecomputer-core",
  "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

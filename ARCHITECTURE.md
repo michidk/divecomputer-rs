@@ -23,7 +23,8 @@ trait supports host-mounted directory access and does not implement SCSI/FAT or 
 Core also supplies checked integer reads, rings, serial settings, USB control/bulk traits,
 COBS and the shared CRC-protected frame used by McLean and Tecdiving.
 
-`divecomputer-transport` supplies browser Web Bluetooth and a clock, plus the
+`divecomputer-transport` supplies browser Web Bluetooth, Web Serial and a clock,
+plus the
 feature-gated native/WASI read-only `MountedFiles` backend for mounted devices.
 Its filesystem operations are blocking; applications with event loops must run
 those downloads on a worker. Raw USB mass storage and MTP remain unimplemented.
@@ -147,6 +148,13 @@ through trait bounds, so a protocol that needs DTR/RTS cannot be handed a BLE li
 | `ControlTransfer` | USB control requests | raw USB (e.g. Atomic Cobalt) |
 | `FileSource` | list and read files | USB mass storage and MTP exposed as files, browser file upload |
 | `Clock` | `now()` and async `sleep()` | native timer, browser `setTimeout`, virtual clock in tests |
+
+Borrowed `ByteStream`, `PacketLink` and `SerialControl` implementations let the
+host retain transport ownership while a family session runs, so it can await
+cleanup even when initialization or download fails. Web Serial retains one pending
+read across timeouts, preserves unread chunk tails, drains stale input with a bounded
+idle read, supports explicit modem lines and BREAK, and releases both stream locks
+before closing or reconfiguring the port. It cannot provide driver-level input flush.
 
 Shared adapters live once in core and turn one shape into another, for example a
 `PacketLink` plus BLE chunking rules into a `ByteStream` ("GATT serial"), or SLIP/HDLC

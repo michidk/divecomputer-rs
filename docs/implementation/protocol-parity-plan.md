@@ -1,0 +1,78 @@
+# Complete protocol implementation work list
+
+Completion requires an executable download route, reproducible parser context and
+replay coverage for every documented family and each distinct wire/model variant
+in the pinned DiveMate and libdivecomputer inventories. Module registration is not
+completion. Hardware evidence stays separate and cannot be created by simulation.
+The strict [coverage audit](../protocol-coverage.md) remains authoritative for
+model/transport attestations and captured-session evidence.
+
+Work proceeds through shared transports, family application routes, documented
+model variants, cross-target validation and final source-inventory comparison.
+Each unit is checked before starting dependent work. Rust compilation runs on CI
+because this pod has no Rust toolchain and its free disk space is below the local
+build threshold. Public commits use the managed signing API on the existing
+feature branch. The [decision log](protocol-parity-decisions.tsv) records outcomes.
+
+## Family routes
+
+The table lists concrete browser entry points, not whole-family parity. “Pending”
+means application dispatch still needs work even where a reusable session exists.
+Serial API rows require validation before being counted as working. Native OS
+transports, USB/HID and IrDA still need implementation and integration.
+
+| Family | BLE application route | Serial application route | Whole-family completion |
+| --- | --- | --- | --- |
+| [atomics-cobalt](../spec/families/atomics-cobalt.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [citizen-aqualand](../spec/families/citizen-aqualand.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [cochran-commander](../spec/families/cochran-commander.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [cressi-edy](../spec/families/cressi-edy.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [cressi-goa](../spec/families/cressi-goa.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [cressi-leonardo](../spec/families/cressi-leonardo.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [deepblu-cosmiq](../spec/families/deepblu-cosmiq.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [deepsix-excursion](../spec/families/deepsix-excursion.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [diverite-nitekq](../spec/families/diverite-nitekq.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [divesoft-freedom](../spec/families/divesoft-freedom.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [divesystem-idive](../spec/families/divesystem-idive.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [garmin-descent](../spec/families/garmin-descent.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [halcyon-symbios](../spec/families/halcyon-symbios.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [hw-ostc-legacy](../spec/families/hw-ostc-legacy.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [mares-nemo-puck-darwin](../spec/families/mares-nemo-puck-darwin.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [mclean-extreme](../spec/families/mclean-extreme.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [oceans-s1](../spec/families/oceans-s1.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [pelagic-atom2](../spec/families/pelagic-atom2.md) | Implemented; simulated replay | API added; validation pending | Open |
+| [pelagic-i330r](../spec/families/pelagic-i330r.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [seac-screen](../spec/families/seac-screen.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [suunto-d9](../spec/families/suunto-d9.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [suunto-eonsteel](../spec/families/suunto-eonsteel.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [suunto-solution-eon](../spec/families/suunto-solution-eon.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [suunto-vyper](../spec/families/suunto-vyper.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [tecdiving-divecomputereu](../spec/families/tecdiving-divecomputereu.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [tusa-dc-solar-link](../spec/families/tusa-dc-solar-link.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [uwatec-aladin-memomouse](../spec/families/uwatec-aladin-memomouse.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [uwatec-smart](../spec/families/uwatec-smart.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
+| [xdeep-black](../spec/families/xdeep-black.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [zeagle-n2ition3](../spec/families/zeagle-n2ition3.md) | Pending / transport-dependent | API added; validation pending | Open |
+
+## Remaining shared work
+
+- [ ] Web Serial framing, line control, timeouts, cleanup and application UI.
+- [ ] WebUSB control/bulk and WebHID reports with concrete family dispatch.
+- [ ] Native serial, BLE, HID, raw USB, SPP and IrDA backends.
+- [ ] Remaining BLE routes and any GATT discovery needed for uncertain roles.
+- [ ] Mounted-file browser imports, USB storage and MTP integration.
+- [ ] All remaining model-specific layouts and alternative download streams.
+- [ ] Parser snapshot and fuzz entry points for every parser and frame decoder.
+- [ ] Full clean-room inventory comparison and cross-target validation.
+
+Captured hardware sessions and unresolved factual questions are tracked explicitly;
+they must not be hidden by weakening the completeness gate.

@@ -22,3 +22,14 @@ filesystem access, not a USB mass-storage driver or MTP. The mounted directory m
 not be concurrently modified by an untrusted process.
 
 Licensed under either of Apache License, Version 2.0 or MIT license at your option.
+
+## Web Serial
+
+The `serial` feature exports `web::WebSerialStream`. Pass an unopened browser
+`SerialPort` selected from a user gesture. A family session supplies settings and
+line control through core `SerialControl`. Await `close` after each operation;
+dropping the stream also schedules best-effort cleanup. Timeouts retain the
+outstanding read so late data cannot disappear into an abandoned reader.
+Reconfiguration closes and reopens the port after releasing both stream locks.
+Browser APIs have no driver-level flush; purge drains up to 1 MiB until idle.
+This backend does not claim to implement native OS serial access.

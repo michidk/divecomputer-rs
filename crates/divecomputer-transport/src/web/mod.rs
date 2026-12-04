@@ -3,6 +3,10 @@
 #[cfg(feature = "ble")]
 mod ble;
 mod clock;
+#[cfg(feature = "serial")]
+mod serial;
+#[cfg(feature = "serial")]
+pub use serial::WebSerialStream;
 
 #[cfg(feature = "ble")]
 pub use ble::WebBluetoothLink;

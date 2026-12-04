@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-04T18:42:48Z	start	Resume continuous protocol implementation from 5de0722	The user requires all protocols to be added before handback; prior batches remain the validated baseline	5de0722ca234715e635157b1b0f84a0cd5b1dba4	open

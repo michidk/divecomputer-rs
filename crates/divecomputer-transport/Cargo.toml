@@ -17,6 +17,8 @@ categories.workspace = true
 default = ["ble"]
 ## Read-only access to a mounted device on native and WASI hosts.
 files = []
+## Browser serial byte streams, framing, modem lines and BREAK.
+serial = ["web-sys/SerialPort", "web-sys/SerialOptions", "web-sys/SerialOutputSignals", "web-sys/ReadableStream", "web-sys/ReadableStreamDefaultReader", "web-sys/WritableStream", "web-sys/WritableStreamDefaultWriter", "web-sys/ParityType", "web-sys/FlowControlType"]
 ## Bluetooth Low Energy: Web Bluetooth in the browser.
 ble = ["web-sys/Bluetooth", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
 
@@ -26,6 +28,7 @@ divecomputer-core.workspace = true
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 js-sys.workspace = true
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 web-sys.workspace = true
 
 [lints]

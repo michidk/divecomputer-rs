@@ -13,6 +13,7 @@ mod extra;
 mod mares;
 mod metadata;
 mod pelagic;
+pub mod serial;
 pub(crate) use metadata::{ParserContext, RawMetadata};
 
 /// Parses a raw record with its saved family, model, device identity and reference year.
