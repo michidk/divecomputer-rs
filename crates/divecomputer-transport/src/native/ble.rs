@@ -117,6 +117,19 @@ impl NativeBle {
         write_limit: usize,
         timeout: Duration,
     ) -> Result<Self> {
+        let connection = Connection::system()
+            .await
+            .map_err(|error| bus_error(&error))?;
+        Self::connect_on(connection, path, service, mode, write_limit, timeout).await
+    }
+    async fn connect_on(
+        connection: Connection,
+        path: String,
+        service: Option<Uuid>,
+        mode: BleWriteMode,
+        write_limit: usize,
+        timeout: Duration,
+    ) -> Result<Self> {
         if write_limit == 0
             || write_limit > 512
             || timeout.is_zero()
@@ -124,9 +137,6 @@ impl NativeBle {
         {
             return Err(Error::Unsupported("BLE write limit or operation timeout"));
         }
-        let connection = Connection::system()
-            .await
-            .map_err(|error| bus_error(&error))?;
         let device = proxy(&connection, path.clone(), DEVICE).await?;
         if bounded(device.get_property::<bool>("Connected"), timeout).await? {
             return Err(Error::Transport(
@@ -562,3 +572,6 @@ mod tests {
         });
     }
 }
+
+#[cfg(test)]
+mod bus_tests;

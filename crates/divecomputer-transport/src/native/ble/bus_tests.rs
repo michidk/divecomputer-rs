@@ -1,0 +1,191 @@
+//! Real private D-Bus traffic against a synthetic BlueZ GATT service.
+//! No Bluetooth adapter or dive-device hardware is exercised.
+#![allow(clippy::unwrap_used)]
+use super::*;
+use std::{
+    io::{BufRead, BufReader},
+    process::{Child, Command, Stdio},
+};
+use zbus::{connection::Builder, zvariant::ObjectPath};
+const DEVICE_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05";
+const SERVICE_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05/service1";
+const CHAR_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char1";
+const SERVICE_UUID: &str = "00000000-0000-4000-8000-000000000001";
+struct Bus(Child);
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+struct DeviceMock(Arc<AtomicBool>);
+#[zbus::interface(name = "org.bluez.Device1")]
+impl DeviceMock {
+    fn connect(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+    fn disconnect(&self) {
+        self.0.store(false, Ordering::Release);
+    }
+    #[zbus(property)]
+    fn connected(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+    #[zbus(property)]
+    fn services_resolved(&self) -> bool {
+        true
+    }
+}
+struct ServiceMock;
+#[zbus::interface(name = "org.bluez.GattService1")]
+impl ServiceMock {
+    #[zbus(property)]
+    fn device(&self) -> ObjectPath<'static> {
+        ObjectPath::try_from(DEVICE_PATH).unwrap()
+    }
+    #[zbus(property)]
+    fn uuid(&self) -> &str {
+        SERVICE_UUID
+    }
+}
+struct CharacteristicMock {
+    subscribed: Arc<AtomicBool>,
+}
+#[zbus::interface(name = "org.bluez.GattCharacteristic1")]
+impl CharacteristicMock {
+    #[zbus(property)]
+    fn service(&self) -> ObjectPath<'static> {
+        ObjectPath::try_from(SERVICE_PATH).unwrap()
+    }
+    #[zbus(property)]
+    fn flags(&self) -> Vec<&str> {
+        vec!["write", "notify"]
+    }
+    fn start_notify(&self) {
+        self.subscribed.store(true, Ordering::Release);
+    }
+    fn stop_notify(&self) {
+        self.subscribed.store(false, Ordering::Release);
+    }
+    async fn write_value(
+        &self,
+        bytes: Vec<u8>,
+        options: HashMap<String, OwnedValue>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<()> {
+        if !self.subscribed.load(Ordering::Acquire)
+            || options
+                .get("type")
+                .and_then(|value| <&str>::try_from(value).ok())
+                != Some("request")
+        {
+            return Err(zbus::fdo::Error::Failed(
+                "subscribe before acknowledged writes".into(),
+            ));
+        }
+        emit(connection, bytes)
+            .await
+            .map_err(|error| zbus::fdo::Error::Failed(error.to_string()))
+    }
+}
+async fn emit(connection: &Connection, bytes: Vec<u8>) -> zbus::Result<()> {
+    let changed: HashMap<&str, Value<'_>> = HashMap::from([("Value", Value::from(bytes))]);
+    connection
+        .emit_signal(
+            None::<&str>,
+            CHAR_PATH,
+            PROPERTIES,
+            "PropertiesChanged",
+            &(CHARACTERISTIC, changed, Vec::<String>::new()),
+        )
+        .await
+}
+#[test]
+fn actual_bus_discovery_subscription_packets_and_disconnect()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut child = Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--print-address=1"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let stdout = child.stdout.take().ok_or("missing bus stdout")?;
+    let _bus = Bus(child);
+    let mut address = String::new();
+    BufReader::new(stdout).read_line(&mut address)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let connected = Arc::new(AtomicBool::new(false));
+        let subscribed = Arc::new(AtomicBool::new(false));
+        let server = Builder::address(address.trim())?
+            .name("org.bluez")?
+            .serve_at("/", zbus::fdo::ObjectManager)?
+            .serve_at(DEVICE_PATH, DeviceMock(Arc::clone(&connected)))?
+            .serve_at(SERVICE_PATH, ServiceMock)?
+            .serve_at(
+                CHAR_PATH,
+                CharacteristicMock {
+                    subscribed: Arc::clone(&subscribed),
+                },
+            )?
+            .build()
+            .await?;
+        let client = Builder::address(address.trim())?.build().await?;
+        let mut link = NativeBle::connect_on(
+            client.clone(),
+            DEVICE_PATH.into(),
+            None,
+            BleWriteMode::PreferResponse,
+            20,
+            Duration::from_secs(2),
+        )
+        .await?;
+        assert!(connected.load(Ordering::Acquire));
+        assert!(subscribed.load(Ordering::Acquire));
+        assert_eq!(link.max_packet_len(), 20);
+        link.send(b"request").await?;
+        assert_eq!(link.receive(Duration::from_secs(2)).await?, b"request");
+        {
+            let mut receive = core::pin::pin!(link.receive(Duration::from_secs(2)));
+            assert!(
+                receive
+                    .as_mut()
+                    .poll(&mut core::task::Context::from_waker(
+                        core::task::Waker::noop()
+                    ))
+                    .is_pending()
+            );
+        }
+        emit(&server, vec![1, 2, 3]).await?;
+        assert_eq!(link.receive(Duration::from_secs(2)).await?, vec![1, 2, 3]);
+        assert!(link.send(&[0; 21]).await.is_err());
+        assert!(matches!(
+            link.receive(Duration::from_millis(1)).await,
+            Err(Error::Timeout)
+        ));
+        link.close().await?;
+        assert!(!connected.load(Ordering::Acquire));
+        assert!(!subscribed.load(Ordering::Acquire));
+        // A missing requested service fails after connect and schedules disconnect.
+        assert!(
+            NativeBle::connect_on(
+                client,
+                DEVICE_PATH.into(),
+                Some(Uuid::nil()),
+                BleWriteMode::PreferResponse,
+                20,
+                Duration::from_secs(2)
+            )
+            .await
+            .is_err()
+        );
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while connected.load(Ordering::Acquire) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await?;
+        Ok::<_, Box<dyn std::error::Error>>(())
+    })
+}
