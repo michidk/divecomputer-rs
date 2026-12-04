@@ -40,12 +40,17 @@ try {
   let busy = false;
   let selectedDevice = null;
   const updateConnectButton = () => {
+    document.querySelectorAll("#ostc-options input, #ostc-options select").forEach((input) => { input.disabled = busy; });
     serialModel.disabled = busy || !serialAvailable;
     serialButton.disabled = busy || !serialAvailable || serialModel.value === "";
     selectButton.disabled = busy || !bluetoothAvailable;
     downloadButton.disabled = busy || !bluetoothAvailable || !selectedDevice;
   };
-  serialModel.addEventListener("change", updateConnectButton);
+  serialModel.addEventListener("change", () => {
+    const choice = serialChoices[Number(serialModel.value)];
+    document.getElementById("ostc-options").hidden = serialModel.value === "" || !["hw-ostc-legacy", "hw-ostc3"].includes(choice?.metadata.family);
+    updateConnectButton();
+  });
   const setBluetoothAvailability = (available, message = "") => {
     bluetoothAvailable = available;
     connectionError.textContent = message;
@@ -250,6 +255,19 @@ try {
       ? ` ${result.dives.length} dives received before interruption. Use Save raw dives (JSON) to keep them, including parser errors.`
       : previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
   }
+  function serialMetadata(choice) {
+    if (!["hw-ostc-legacy", "hw-ostc3"].includes(choice.metadata.family)) return choice.metadata;
+    const correction = document.getElementById("ostc-old-length").value;
+    return { ...choice.metadata, parserContext: { ...choice.metadata.parserContext,
+      options: {
+        datePolicy: document.getElementById("ostc-date").value || null,
+        tankPressureUnit: document.getElementById("ostc-pressure").value || null,
+        tolerateMissingPpo2: document.getElementById("ostc-ppo2").checked,
+        suppressGnssPlaceholder: document.getElementById("ostc-gnss").checked,
+      },
+      ...(choice.metadata.family === "hw-ostc3" ? {pre093ExtraSubtract: correction === "" ? null : correction === "true"} : {}),
+    } };
+  }
   serialButton.addEventListener("click", async () => {
     if (busy || !serialAvailable || serialModel.value === "") return;
     const choice = serialChoices[Number(serialModel.value)];
@@ -265,7 +283,8 @@ try {
       phase = "Serial download";
       beginDownload();
       setStatus(`Starting download from ${choice.label}…`);
-      result = await bindings.downloadSerialDevice(port, choice.metadata, null, receiveDive(choice.label, choice.metadata.family));
+      const metadata = serialMetadata(choice);
+      result = await bindings.downloadSerialDevice(port, metadata, null, receiveDive(choice.label, metadata.family));
       completeDownload(choice.label);
     } catch (error) {
       restorePrevious(previousResult);

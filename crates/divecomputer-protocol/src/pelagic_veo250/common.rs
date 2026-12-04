@@ -18,6 +18,7 @@ pub(crate) fn byte(data: &[u8], at: usize) -> Result<u8> {
 pub(crate) fn word(data: &[u8], at: usize) -> Result<u16> {
     divecomputer_core::bytes::Reader::new(data).u16_le(at)
 }
+#[cfg(feature = "pelagic-i330r")]
 pub(crate) fn dword(data: &[u8], at: usize) -> Result<u32> {
     divecomputer_core::bytes::Reader::new(data).u32_le(at)
 }

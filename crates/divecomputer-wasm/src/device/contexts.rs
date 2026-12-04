@@ -50,10 +50,9 @@ pub(super) fn parse_sensus(
         .ok_or(Error::Unsupported(
             "Sensus backup requires a 16-bit decimal serial",
         ))?;
-    let host = jiff::Timestamp::from_millisecond(host_unix_millis)
-        .map_err(|_| Error::Unsupported("Sensus host clock range"))?
-        .to_zoned(jiff::tz::TimeZone::UTC)
-        .datetime();
+    let timestamp = jiff::Timestamp::from_millisecond(host_unix_millis)
+        .map_err(|_| Error::Unsupported("Sensus host clock range"))?;
+    let host = jiff::tz::Offset::UTC.to_datetime(timestamp);
     let identity = Identity::new(
         sensus_model(metadata.model_code)?,
         firmware,

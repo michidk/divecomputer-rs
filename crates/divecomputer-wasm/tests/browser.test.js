@@ -396,3 +396,25 @@ test("serial picker uses compiled models, disables all connection controls, and 
     expect(button.disabled).toBe(false);
   } finally {download.mockRestore();createUrl.mockRestore();click.mockRestore();}
 });
+
+test("OSTC serial options are explicit and saved in the downloader request",async()=> {
+  const choices=bindings.serialProfiles();
+  const download=spyOn(bindings,"downloadSerialDevice").mockImplementation(async(_port,metadata)=> {
+    expect(metadata.parserContext).toMatchObject({family:"hw-ostc3",options:{datePolicy:"dive-time",tankPressureUnit:"decibar",tolerateMissingPpo2:true},pre093ExtraSubtract:false});
+    return {...metadata,model:"OSTC",serial:"1",dives:[]};
+  });
+  try {
+    window.document.body.innerHTML=await Bun.file(new URL("../www/index.html",import.meta.url)).text();globalThis.document=window.document;
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{serial:{requestPort:async()=>({})}}});
+    await import("../www/downloader.js?scenario=ostc-options");
+    const model=document.getElementById("serial-model");model.value=String(choices.findIndex((choice)=>choice.metadata.family==="hw-ostc3"));model.dispatchEvent(new window.Event("change"));
+    expect(document.getElementById("ostc-options").hidden).toBe(false);
+    document.getElementById("ostc-date").value="dive-time";document.getElementById("ostc-pressure").value="decibar";
+    document.getElementById("ostc-ppo2").checked=true;document.getElementById("ostc-old-length").value="false";
+    document.getElementById("serial-download").click();
+    expect(document.getElementById("ostc-date").disabled).toBe(true);
+    await new Promise((resolve)=>setTimeout(resolve,0));expect(download).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("ostc-date").disabled).toBe(false);
+    expect(document.getElementById("status").textContent).toContain("0 dives downloaded");
+  } finally {download.mockRestore();}
+});

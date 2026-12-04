@@ -102,6 +102,31 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
             metadata,
         });
     }
+    let mut legacy = metadata("hw-ostc-legacy");
+    legacy.parser_context = Some(ParserContext::OstcLegacy {
+        options: Default::default(),
+    });
+    choices.push(Choice {
+        label: "OSTC / Mk2 / 2N / 2C (legacy PIC18)".into(),
+        metadata: legacy,
+    });
+    use super::super::metadata::ostc::Generation;
+    for (generation, label) in [
+        (Generation::HwOs, "OSTC hwOS / Sport / Tech"),
+        (Generation::Ostc4Or5, "OSTC 4 / 5"),
+        (Generation::Frog, "Heinrichs Weikamp Frog"),
+    ] {
+        let mut metadata = metadata("hw-ostc3");
+        metadata.parser_context = Some(ParserContext::Ostc {
+            generation,
+            options: Default::default(),
+            pre_093_extra_subtract: None,
+        });
+        choices.push(Choice {
+            label: label.into(),
+            metadata,
+        });
+    }
     for model in Model::all() {
         let mut metadata = metadata("pelagic-atom2");
         metadata.model_code = Some(model.code());

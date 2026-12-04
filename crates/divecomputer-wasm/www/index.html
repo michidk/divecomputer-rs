@@ -32,6 +32,18 @@
         <p>Connect the download cable and put the computer in transfer mode. Choose its model before opening the port picker. Close other apps using the cable.</p>
         <label for="serial-model">Dive computer</label>
         <select id="serial-model" disabled><option value="">Choose a model</option></select>
+        <fieldset id="ostc-options" hidden>
+          <legend>OSTC record interpretation</legend>
+          <p>These settings are saved with the raw backup. Leave an uncertain field undecided to preserve its bytes without guessing.</p>
+          <label for="ostc-date">Start time for older logs</label>
+          <select id="ostc-date"><option value="">Undecided</option><option value="total-rounded-minutes">Subtract total duration rounded to minutes</option><option value="dive-time">Subtract the header dive time</option></select>
+          <label for="ostc-pressure">Tank pressure units</label>
+          <select id="ostc-pressure"><option value="">Undecided</option><option value="bar">Bar</option><option value="decibar">Tenths of a bar</option></select>
+          <label><input id="ostc-ppo2" type="checkbox"> Apply the documented missing ppO₂ firmware workaround</label>
+          <label><input id="ostc-gnss" type="checkbox"> Omit the disputed OSTC 4/5 GPS placeholder</label>
+          <label for="ostc-old-length">Extra length correction before firmware 0.93</label>
+          <select id="ostc-old-length"><option value="">Undecided</option><option value="true">Apply</option><option value="false">Do not apply</option></select>
+        </fieldset>
         <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
         <p id="serial-help" class="muted">Checking Web Serial support…</p>
       </details>

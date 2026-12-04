@@ -15,6 +15,7 @@ use web_sys::SerialPort;
 
 mod legacy;
 mod oceanic;
+mod ostc;
 mod profiles;
 mod sensus;
 mod uart;
@@ -88,6 +89,10 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "hw-ostc-legacy" => {
+                firmware = self.ostc_legacy(stream).await?;
+            }
+            "hw-ostc3" => self.ostc(stream).await?,
             "reefnet-sensus" => {
                 firmware = self.sensus(stream).await?;
             }

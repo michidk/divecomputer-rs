@@ -3,6 +3,8 @@ use divecomputer_core::{Error, dive::Dive};
 use divecomputer_protocol::pelagic_atom2;
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod ostc;
+
 /// Explicit format selection for Suunto devices with no wire model identification.
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -15,6 +17,18 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "hw-ostc-legacy")]
+    OstcLegacy {
+        #[serde(default)]
+        options: ostc::Options,
+    },
+    #[serde(rename = "hw-ostc3")]
+    Ostc {
+        generation: ostc::Generation,
+        #[serde(default)]
+        options: ostc::Options,
+        pre_093_extra_subtract: Option<bool>,
+    },
     #[serde(rename = "reefnet-sensus")]
     Sensus {
         firmware: u8,
@@ -36,6 +50,8 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::OstcLegacy { .. } => "hw-ostc-legacy",
+            Self::Ostc { .. } => "hw-ostc3",
             Self::Sensus { .. } => "reefnet-sensus",
             Self::Goa { .. } => "cressi-goa",
             Self::SuuntoLegacy { .. } => "suunto-solution-eon",
@@ -45,6 +61,18 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::OstcLegacy { options } => {
+                divecomputer_protocol::hw_ostc_legacy::parse(data, options.protocol())?
+            }
+            Self::Ostc {
+                generation,
+                options,
+                ..
+            } => divecomputer_protocol::hw_ostc3::parse_with_options(
+                generation.log(),
+                data,
+                options.protocol(),
+            )?,
             Self::Sensus {
                 firmware,
                 device_seconds,
