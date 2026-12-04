@@ -37,7 +37,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [garmin-descent](../spec/families/garmin-descent.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [halcyon-symbios](../spec/families/halcyon-symbios.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [hw-ostc-legacy](../spec/families/hw-ostc-legacy.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
-| [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
+| [hw-ostc3](../spec/families/hw-ostc3.md) | Implemented; synthetic CI replay pending | Implemented; synthetic cable replay passed | Open |
 | [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [mares-iconhd](../spec/families/mares-iconhd.md) | Implemented with product/flash-size selection; CI pending | Implemented; synthetic cable replay passed | Open |

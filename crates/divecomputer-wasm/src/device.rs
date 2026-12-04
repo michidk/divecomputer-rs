@@ -20,6 +20,7 @@ pub mod i330r;
 mod mares;
 mod metadata;
 mod models;
+pub mod ostc;
 mod pelagic;
 pub mod serial;
 pub mod usb;

@@ -27,11 +27,21 @@
       <button id="select-device" type="button" disabled aria-describedby="connection-error">Select device</button>
       <button id="download" type="button" disabled aria-describedby="connection-error">Connect and download</button>
       <p id="selected-device" class="muted" aria-live="polite">No device selected.</p>
+      <details class="raw-import" id="ostc-ble-controls">
+        <summary>OSTC Bluetooth generation and log settings</summary>
+        <p>Choose the OSTC generation before downloading over Bluetooth. The radio profile is detected from its services.</p>
+        <label for="ostc-ble-model">OSTC generation</label>
+        <select id="ostc-ble-model"><option value="">Choose a generation</option></select>
+      </details>
       <details class="raw-import" id="serial-controls">
         <summary>Connect with a serial cable</summary>
         <p>Connect the download cable and put the computer in transfer mode. Choose its model before opening the port picker. Close other apps using the cable.</p>
         <label for="serial-model">Dive computer</label>
         <select id="serial-model" disabled><option value="">Choose a model</option></select>
+
+        <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
+        <p id="serial-help" class="muted">Checking Web Serial support…</p>
+      </details>
         <fieldset id="ostc-options" hidden>
           <legend>OSTC record interpretation</legend>
           <p>These settings are saved with the raw backup. Leave an uncertain field undecided to preserve its bytes without guessing.</p>
@@ -44,9 +54,6 @@
           <label for="ostc-old-length">Extra length correction before firmware 0.93</label>
           <select id="ostc-old-length"><option value="">Undecided</option><option value="true">Apply</option><option value="false">Do not apply</option></select>
         </fieldset>
-        <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
-        <p id="serial-help" class="muted">Checking Web Serial support…</p>
-      </details>
       <details class="raw-import" id="usb-controls">
         <summary>Connect an Atomic Cobalt USB cable</summary>
         <p>Download Cobalt or Cobalt 2 logs through WebUSB. On Windows, the device needs a WinUSB-compatible driver.</p>

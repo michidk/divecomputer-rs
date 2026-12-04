@@ -9,6 +9,7 @@ const downloadButton = document.getElementById("download");
 const selectButton = document.getElementById("select-device");
 const serialButton = document.getElementById("serial-download");
 const serialModel = document.getElementById("serial-model");
+const ostcBleModel = document.getElementById("ostc-ble-model");
 const usbButton = document.getElementById("usb-download");
 const usbModel = document.getElementById("usb-model");
 const usbDensity = document.getElementById("usb-density");
@@ -37,6 +38,13 @@ try {
   const connectionError = document.getElementById("connection-error");
   let bluetoothAvailable = Boolean(navigator.bluetooth);
   const serialChoices = bindings.serialProfiles?.() ?? [];
+  const ostcBleChoices = serialChoices.filter(choice => choice.metadata.family === "hw-ostc3");
+  ostcBleChoices.forEach((choice, index) => {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = choice.label;
+    ostcBleModel.append(option);
+  });
   const serialAvailable = Boolean(navigator.serial?.requestPort && bindings.downloadSerialDevice && serialChoices.length);
   serialChoices.forEach((choice, index) => {
     const option = document.createElement("option");
@@ -85,6 +93,7 @@ try {
     hidModel.disabled = busy || !hidAvailable;
     hidButton.disabled = busy || !hidAvailable || hidModel.value === "";
     document.querySelectorAll("#ostc-options input, #ostc-options select").forEach((input) => { input.disabled = busy; });
+    ostcBleModel.disabled = busy || !bluetoothAvailable || !bindings.downloadOstcDevice;
     serialModel.disabled = busy || !serialAvailable;
     serialButton.disabled = busy || !serialAvailable || serialModel.value === "";
     selectButton.disabled = busy || !bluetoothAvailable;
@@ -94,11 +103,14 @@ try {
   hidModel.addEventListener("change", updateConnectButton);
   usbModel.addEventListener("change", updateConnectButton);
   usbDensity.addEventListener("input", updateConnectButton);
-  serialModel.addEventListener("change", () => {
+  function updateOstcOptions() {
     const choice = serialChoices[Number(serialModel.value)];
-    document.getElementById("ostc-options").hidden = serialModel.value === "" || !["hw-ostc-legacy", "hw-ostc3"].includes(choice?.metadata.family);
+    const serialOstc = serialModel.value !== "" && ["hw-ostc-legacy", "hw-ostc3"].includes(choice?.metadata.family);
+    document.getElementById("ostc-options").hidden = !serialOstc && ostcBleModel.value === "";
     updateConnectButton();
-  });
+  }
+  serialModel.addEventListener("change", updateOstcOptions);
+  ostcBleModel.addEventListener("change", updateOstcOptions);
   const setBluetoothAvailability = (available, message = "") => {
     bluetoothAvailable = available;
     connectionError.textContent = message;
@@ -247,7 +259,14 @@ try {
       if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
       phase = "Device download";
       setStatus(`Starting download from ${device.name || "dive computer"}…`);
-      if (family === "pelagic-i330r") {
+      if (family === "hw-ostc3") {
+        const choice = ostcBleModel.value === "" ? null : ostcBleChoices[Number(ostcBleModel.value)];
+        if (!choice || !bindings.downloadOstcDevice) {
+          document.getElementById("ostc-ble-controls").open = true;
+          throw new Error("Choose your OSTC generation in OSTC Bluetooth generation and log settings, then connect again.");
+        }
+        result = await bindings.downloadOstcDevice(device, serialMetadata(choice), null, receiveDive(device.name, family));
+      } else if (family === "pelagic-i330r") {
         const key = device.id || device;
         result = await bindings.downloadI330rDevice(
           device, pairedAccessCodes.get(key) ?? null,

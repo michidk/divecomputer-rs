@@ -334,3 +334,11 @@ memory products use fixed framing and 128-byte reads. Quad flash-query failure
 reconnects before applying the documented 256 KiB fallback, so a failed exchange
 cannot leave unread bytes in the following memory session. Unsupported flash sizes
 and products without a documented BLE route fail before memory reads.
+
+OSTC Bluetooth composes separate credit and data `WebBluetoothLink` channels in
+Wasm. Credit subscriptions complete before data subscriptions and the initial
+credit grant. UART writes use the documented write-without-response property;
+credit grants wait for acknowledged writes. The shared protocol `CreditStream`
+handles packet budgets and replenishment for Terminal I/O and u-blox radios.
+The browser requires an explicit OSTC generation and saves interpretation options
+with every raw record, using the same download/parser engine as serial.

@@ -147,10 +147,43 @@ pub enum BleRoles {
     },
     /// Discover a unique writable and unique notifying/indicating characteristic.
     Discover,
+    /// Separate data and credit channels. The host must subscribe to credits first.
+    Credits {
+        /// Host UART writes, without response.
+        data_write: &'static str,
+        /// Device UART notifications.
+        data_notify: &'static str,
+        /// Acknowledged host credit grants.
+        credit_write: &'static str,
+        /// Device credit indications or notifications.
+        credit_notify: &'static str,
+    },
 }
 
 /// Known BLE carriages of compiled drivers. COSMIQ is absent until UUIDs are confirmed.
 pub const BLE_PROFILES: &[BleProfile] = &[
+    #[cfg(feature = "hw-ostc3")]
+    BleProfile {
+        family: Family::HwOstc3,
+        service: "0000fefb-0000-1000-8000-00805f9b34fb",
+        roles: BleRoles::Credits {
+            data_write: "00000001-0000-1000-8000-008025000000",
+            data_notify: "00000002-0000-1000-8000-008025000000",
+            credit_write: "00000003-0000-1000-8000-008025000000",
+            credit_notify: "00000004-0000-1000-8000-008025000000",
+        },
+    },
+    #[cfg(feature = "hw-ostc3")]
+    BleProfile {
+        family: Family::HwOstc3,
+        service: "2456e1b9-26e2-8f83-e744-f34f01e9d701",
+        roles: BleRoles::Credits {
+            data_write: "2456e1b9-26e2-8f83-e744-f34f01e9d703",
+            data_notify: "2456e1b9-26e2-8f83-e744-f34f01e9d703",
+            credit_write: "2456e1b9-26e2-8f83-e744-f34f01e9d704",
+            credit_notify: "2456e1b9-26e2-8f83-e744-f34f01e9d704",
+        },
+    },
     #[cfg(feature = "shearwater")]
     BleProfile {
         family: Family::Shearwater,

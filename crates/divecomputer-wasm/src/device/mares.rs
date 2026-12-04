@@ -133,27 +133,26 @@ async fn download_memory(
         mares_iconhd::wire::Mode::BleFixed,
     );
     let flash = if product.name() == "Quad" {
-        match command.exchange(0xb3, &[], 4).await {
-            Ok(bytes) => Some(divecomputer_core::bytes::Reader::new(&bytes).u32_le(0)?),
-            Err(_) => {
-                // A failed exchange poisons the wire. Reconnect before using the
-                // specified small-flash fallback so late response bytes cannot leak.
-                let (stream, _) = command.close();
-                drop(stream);
-                let link = WebBluetoothLink::connect(
-                    device,
-                    mares_iconhd::SERVICE_UUID,
-                    mares_iconhd::WRITE_UUID,
-                    mares_iconhd::NOTIFY_UUID,
-                )
-                .await?;
-                command = genius::FixedLink::new(
-                    PacketStream::new(link),
-                    WebClock,
-                    mares_iconhd::wire::Mode::BleFixed,
-                );
-                None
-            }
+        if let Ok(bytes) = command.exchange(0xb3, &[], 4).await {
+            Some(divecomputer_core::bytes::Reader::new(&bytes).u32_le(0)?)
+        } else {
+            // A failed exchange poisons the wire. Reconnect before using the
+            // specified small-flash fallback so late response bytes cannot leak.
+            let (stream, _) = command.close();
+            drop(stream);
+            let link = WebBluetoothLink::connect(
+                device,
+                mares_iconhd::SERVICE_UUID,
+                mares_iconhd::WRITE_UUID,
+                mares_iconhd::NOTIFY_UUID,
+            )
+            .await?;
+            command = genius::FixedLink::new(
+                PacketStream::new(link),
+                WebClock,
+                mares_iconhd::wire::Mode::BleFixed,
+            );
+            None
         }
     } else {
         None

@@ -69,6 +69,31 @@ impl WebBluetoothLink {
         notify: &str,
         max_write_len: usize,
     ) -> Result<Self> {
+        Self::connect_mode(device, service, write, notify, max_write_len, true).await
+    }
+
+    /// Connects a 20-byte UART channel whose protocol requires writes without response.
+    /// Notification subscription completes before this returns.
+    ///
+    /// # Errors
+    /// Connection, characteristic lookup or notification subscription failure.
+    pub async fn connect_without_response(
+        device: &BluetoothDevice,
+        service: &str,
+        write: &str,
+        notify: &str,
+    ) -> Result<Self> {
+        Self::connect_mode(device, service, write, notify, MAX_PACKET_LEN, false).await
+    }
+
+    async fn connect_mode(
+        device: &BluetoothDevice,
+        service: &str,
+        write: &str,
+        notify: &str,
+        max_write_len: usize,
+        with_response: bool,
+    ) -> Result<Self> {
         if !(1..=512).contains(&max_write_len) {
             return Err(Error::Unsupported(
                 "GATT write limit must be 1 through 512 bytes",
@@ -82,20 +107,22 @@ impl WebBluetoothLink {
         } else {
             server.connect().await.map_err(js_error)?
         };
-        let service = server
-            .get_primary_service_with_str(service)
-            .await
-            .map_err(js_error)?;
-        let write = service
-            .get_characteristic_with_str(write)
-            .await
-            .map_err(js_error)?;
-        let notify = service
-            .get_characteristic_with_str(notify)
-            .await
-            .map_err(js_error)?;
-
-        let result = Self::subscribe(server.clone(), write, notify, max_write_len, true).await;
+        let result = async {
+            let service = server
+                .get_primary_service_with_str(service)
+                .await
+                .map_err(js_error)?;
+            let write = service
+                .get_characteristic_with_str(write)
+                .await
+                .map_err(js_error)?;
+            let notify = service
+                .get_characteristic_with_str(notify)
+                .await
+                .map_err(js_error)?;
+            Self::subscribe(server.clone(), write, notify, max_write_len, with_response).await
+        }
+        .await;
         if result.is_err() {
             server.disconnect();
         }
