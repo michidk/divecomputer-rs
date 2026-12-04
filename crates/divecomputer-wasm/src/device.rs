@@ -1,11 +1,8 @@
 //! Family-aware browser dispatch and raw-record parsing.
 
-use core::{fmt::Write, ops::ControlFlow};
+use core::ops::ControlFlow;
 use divecomputer_core::dive::RawDive;
-use divecomputer_protocol::{
-    pelagic_atom2::{self, Atom2, BleLink},
-    suunto_eonsteel::{self, Carriage, Session},
-};
+use divecomputer_protocol::suunto_eonsteel::{self, Carriage, Session};
 use divecomputer_transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use serde::Serialize;
@@ -15,6 +12,7 @@ use web_sys::BluetoothDevice;
 mod extra;
 mod mares;
 mod metadata;
+mod pelagic;
 pub(crate) use metadata::{ParserContext, RawMetadata};
 
 /// Parses a raw record with its saved family, model, device identity and reference year.
@@ -60,7 +58,7 @@ pub async fn download_device(
     let mut callback_error = None;
     let identity = match family {
         "pelagic-atom2" => {
-            download_pelagic(
+            pelagic::download(
                 &device,
                 fingerprint.as_deref(),
                 reference_year,
@@ -167,66 +165,6 @@ impl DownloadedIdentity {
         }
         Ok(object.into())
     }
-}
-
-async fn download_pelagic(
-    device: &BluetoothDevice,
-    fingerprint: Option<&[u8]>,
-    reference_year: i16,
-    dives: &Array,
-    on_dive: Option<&Function>,
-    callback_error: &mut Option<JsValue>,
-) -> Result<DownloadedIdentity, JsError> {
-    let link = WebBluetoothLink::connect(
-        device,
-        pelagic_atom2::SERVICE_UUID,
-        pelagic_atom2::WRITE_UUID,
-        pelagic_atom2::NOTIFY_UUID,
-    )
-    .await?;
-    let name = device
-        .name()
-        .ok_or_else(|| JsError::new("Pelagic BLE access requires the advertised name"))?;
-    let mut session = Atom2::connect(BleLink::new(link), WebClock, Some(&name)).await?;
-    let identity = match session.identify().await {
-        Ok(identity) => identity,
-        Err(error) => {
-            let _ = session.close().await;
-            return Err(error.into());
-        }
-    };
-    let code = identity.model().code();
-    let metadata = RawMetadata {
-        family: "pelagic-atom2".into(),
-        model_code: Some(code),
-        serial: Some(identity.serial().into()),
-        reference_year: Some(reference_year),
-        parser_context: None,
-    };
-    let result = session
-        .download(&identity, fingerprint, |raw| {
-            emit(&raw, &metadata, dives, on_dive, callback_error)
-        })
-        .await;
-    let closed = session.close().await;
-    result?;
-    let cleanup_warning = closed
-        .err()
-        .map(|error| format!("Final device close failed: {error}"));
-    Ok(DownloadedIdentity {
-        model: identity.model().name().to_owned(),
-        code: Some(code),
-        serial: Some(identity.serial().to_owned()),
-        firmware: identity
-            .version()
-            .iter()
-            .fold(String::new(), |mut output, byte| {
-                let _ = write!(output, "{byte:02X}");
-                output
-            }),
-        cleanup_warning,
-        parser_context: None,
-    })
 }
 
 async fn download_eon(

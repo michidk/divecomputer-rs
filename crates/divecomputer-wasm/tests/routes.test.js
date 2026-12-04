@@ -230,3 +230,52 @@ test("shared Mares service rejects a binary-memory product before object command
   expect(requests).toBe(1);
   expect(selected.gatt.connected).toBe(false);
 });
+
+test("VTX browser download uses raw GATT, B1 reads and no E5 access handshake", async () => {
+  const profile = {
+    service: "da2b84f1-6279-48de-bdc0-afbea0226079",
+    notify: "18cda784-4bd3-4370-85bb-bfed91ec86af",
+    write: "bf03260c-7205-4c25-af43-93b1c299d159",
+  };
+  const memory = new Uint8Array(0x40000).fill(0xff);
+  memory.fill(0, 0, 16);
+  memory.set([0x45, 0x57, 0, 0x11, 0x24], 8);
+  memory.set([0, 9, 0, 9], 0x44);
+  const raw = new Uint8Array(128);
+  raw.set([0x25, 0x89]);
+  raw.set([0, 1, 6, 1], 4); // inclusive profile pages 0x100..0x106
+  raw.set([11, 29, 26], 8);
+  raw[0x2a] = 21;
+  raw[0x39] = 4; // one gas
+  raw[79] = 77;
+  memory.set(raw.slice(0, 16), 0x900);
+  memory.set(raw.slice(16), 0x1000);
+  const requests = [];
+  const reply = (data) => [0x5a, ...data, data.reduce((sum, byte) => (sum + byte) & 255, 0)];
+  const selected = device(profile, "EW001124", (request) => {
+    requests.push(Array.from(request));
+    if (request[0] === 0x84) {
+      expect(Array.from(request)).toEqual([0x84]);
+      return reply(new TextEncoder().encode("OCEANVTX \0\0 2048"));
+    }
+    if (request[0] === 0x6a) {
+      expect(Array.from(request)).toEqual([0x6a, 5, 0xa5, 0]);
+      return [0xa5];
+    }
+    expect(request).toHaveLength(3);
+    expect(request[0]).toBe(0xb1);
+    const address = ((request[1] << 8) | request[2]) * 16;
+    return reply(memory.slice(address, address + 16));
+  }, 7);
+  const received = [];
+  const result = await downloadDevice(selected, "pelagic-atom2", null, (raw) => received.push(raw));
+  expect(selected.gatt.connected).toBe(false);
+  expect(result.modelCode).toBe(0x4557);
+  expect(result.serial).toBe("001124");
+  expect(requests.filter((r) => r[0] === 0xb1)).toHaveLength(10);
+  expect(received).toHaveLength(1);
+  expect(received[0].parseError).toBeUndefined();
+  expect(received[0].data).toEqual(raw);
+  expect(readSavedDives(backup(result), parseDeviceDive).dives[0].dive).toEqual(received[0].dive);
+  expect(JSON.parse(exportDeviceDiveJson([raw], result)).dives).toHaveLength(1);
+});

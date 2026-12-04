@@ -650,3 +650,98 @@ fn every_short_ble_packet_and_oversized_payload_is_rejected() {
         assert!(link.exchange(&[0x84], 18).await.is_err());
     });
 }
+
+#[derive(Default)]
+struct VtxPackets {
+    replies: VecDeque<Vec<u8>>,
+    requests: Vec<Vec<u8>>,
+}
+impl PacketLink for VtxPackets {
+    fn max_packet_len(&self) -> usize {
+        20
+    }
+    async fn send(&mut self, command: &[u8]) -> Result<()> {
+        self.requests.push(command.to_vec());
+        let response = match command {
+            [0x84] => reply(b"OCEANVTX \0\0 2048", false),
+            [0xb1, 0, 0] => {
+                let mut config = [0; 16];
+                config[8..10].copy_from_slice(&0x4557u16.to_be_bytes());
+                config[10..13].copy_from_slice(&[0, 0x11, 0x24]);
+                reply(&config, false)
+            }
+            [0xb1, 0, 4] => {
+                let mut pointers = [0; 16];
+                pointers[4..8].copy_from_slice(&[0, 9, 0, 9]);
+                reply(&pointers, false)
+            }
+            [0xb1, 0, 0x90] => reply(&[0xff; 16], false),
+            [0x6a, 5, 0xa5, 0] => vec![0xa5],
+            other => panic!("unexpected VTX command {other:02x?}"),
+        };
+        self.replies.extend(response.chunks(7).map(<[u8]>::to_vec));
+        Ok(())
+    }
+    async fn receive(&mut self, _: Duration) -> Result<Vec<u8>> {
+        self.replies.pop_front().ok_or(Error::Timeout)
+    }
+    async fn purge(&mut self) -> Result<()> {
+        self.replies.clear();
+        Ok(())
+    }
+}
+#[test]
+fn vtx_raw_ble_uses_small_reads_without_wrapper_or_handshake() {
+    use divecomputer_protocol::pelagic_atom2::VtxLink;
+    run(async {
+        let mut session = Atom2::connect(
+            VtxLink::new(VtxPackets::default()),
+            ClockFake,
+            Some("EW001124"),
+        )
+        .await
+        .unwrap();
+        let identity = session.identify().await.unwrap();
+        assert_eq!(identity.model().code(), 0x4557);
+        assert_eq!(identity.serial(), "001124");
+        session
+            .download(&identity, None, |_| panic!("erased logbook emitted dive"))
+            .await
+            .unwrap();
+        let packets = session.close().await.unwrap().into_inner();
+        assert_eq!(
+            packets.requests,
+            [
+                vec![0x84],
+                vec![0xb1, 0, 0],
+                vec![0xb1, 0, 4],
+                vec![0xb1, 0, 0x90],
+                vec![0x6a, 5, 0xa5, 0]
+            ]
+        );
+        assert!(packets.replies.is_empty());
+        assert!(
+            Atom2::connect(
+                VtxLink::new(VtxPackets::default()),
+                ClockFake,
+                Some("FQ001124")
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            Atom2::connect(VtxLink::new(VtxPackets::default()), ClockFake, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            Atom2::connect(
+                BleLink::new(VtxPackets::default()),
+                ClockFake,
+                Some("EW001124")
+            )
+            .await
+            .is_err()
+        );
+    });
+}

@@ -37,6 +37,9 @@ backups retain tagged parser context for Ratio firmware and Uwatec clock correla
 including interrupted downloads. Uwatec legacy dates use the saved host/device
 correlation in UTC; modern logs retain their own recorded offset. Ambiguous Galileo
 layout flags continue to require explicit policy rather than an inferred layout.
+Pelagic VTX has a separate raw GATT carriage. Its `VtxLink` uses the shared packet
+stream adapter, omits wrapped-BLE access control and selects 16-byte memory reads;
+the session checks the advertised identity against version and configuration data.
 Mares Genius-generation BLE uses the common version exchange to select fixed or
 variable framing, then cross-checks the model object and retains the six-digit serial.
 Binary-memory Mares models sharing the service remain unsupported in the browser.

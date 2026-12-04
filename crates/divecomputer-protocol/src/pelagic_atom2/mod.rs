@@ -20,7 +20,10 @@ use divecomputer_core::{
     dive::RawDive,
     transport::Clock,
 };
-pub use link::{Atom2Link, BleLink, NOTIFY_UUID, SERVICE_UUID, SerialLink, WRITE_UUID};
+pub use link::{
+    Atom2Link, BleLink, Carriage, NOTIFY_UUID, SERVICE_UUID, SerialLink, VTX_NOTIFY_UUID,
+    VTX_SERVICE_UUID, VTX_WRITE_UUID, VtxLink, WRITE_UUID,
+};
 pub use log::{parse, parse_with_year};
 use model::Layout;
 pub use model::Model;
@@ -101,6 +104,14 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
     /// Invalid BLE name, unsupported model, or transport purge failure.
     pub async fn connect(mut link: L, clock: C, advertised_name: Option<&str>) -> Result<Self> {
         let advertised = advertised_name.map(advertised).transpose()?;
+        let vtx = advertised
+            .as_ref()
+            .is_some_and(|name| name.model.code() == 0x4557);
+        if (link.carriage() == Carriage::VtxBle) != vtx {
+            return Err(invalid(
+                "VTX BLE requires its raw carriage and EW serial name",
+            ));
+        }
         link.purge().await?;
         Ok(Self {
             link,
@@ -131,7 +142,9 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
             if name.model != model {
                 return Err(invalid("advertised model disagrees with version"));
             }
-            self.handshake().await?;
+            if self.link.carriage() != Carriage::VtxBle {
+                self.handshake().await?;
+            }
         }
         let config = self.read_range(layout, 0, 16).await?;
         let config_model = word_be(&config, 8)?;
@@ -428,7 +441,9 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         let mut output = Vec::with_capacity(size);
         let mut position = address;
         while position < end {
-            let block_size = if layout.high_base != 0 && position >= layout.high_base {
+            let block_size = if self.link.carriage() == Carriage::VtxBle {
+                16
+            } else if layout.high_base != 0 && position >= layout.high_base {
                 256
             } else {
                 layout.block

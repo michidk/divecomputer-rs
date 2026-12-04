@@ -152,6 +152,13 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         write: crate::pelagic_atom2::WRITE_UUID,
         notify: crate::pelagic_atom2::NOTIFY_UUID,
     },
+    #[cfg(feature = "pelagic-atom2")]
+    BleProfile {
+        family: Family::PelagicAtom2,
+        service: crate::pelagic_atom2::VTX_SERVICE_UUID,
+        write: crate::pelagic_atom2::VTX_WRITE_UUID,
+        notify: crate::pelagic_atom2::VTX_NOTIFY_UUID,
+    },
     #[cfg(feature = "suunto-eonsteel")]
     BleProfile {
         family: Family::SuuntoEonSteel,

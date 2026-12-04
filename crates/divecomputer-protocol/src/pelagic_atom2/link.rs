@@ -4,7 +4,7 @@ use alloc::{format, vec, vec::Vec};
 use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
-    transport::{ByteStream, PacketLink},
+    transport::{ByteStream, PacketLink, PacketStream},
 };
 
 /// Atom2 GATT service (spec: "BLE").
@@ -16,12 +16,36 @@ pub const WRITE_UUID: &str = "6606ab42-89d5-4a00-a8ce-4eb5e1414ee0";
 const TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_REPLY: usize = 259;
 
+/// VTX service UUID (spec: Transport parameters / BLE, single-source evidence).
+pub const VTX_SERVICE_UUID: &str = "da2b84f1-6279-48de-bdc0-afbea0226079";
+/// VTX device-to-host notification characteristic.
+pub const VTX_NOTIFY_UUID: &str = "18cda784-4bd3-4370-85bb-bfed91ec86af";
+/// VTX host-to-device characteristic, using writes with response.
+pub const VTX_WRITE_UUID: &str = "bf03260c-7205-4c25-af43-93b1c299d159";
+
+/// Command carriage determines access control and memory-read geometry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Carriage {
+    /// Configured serial connection.
+    Serial,
+    /// Sequence-indexed BLE wrapper with advertised-name access control.
+    WrappedBle,
+    /// VTX raw GATT byte stream, without access control or the BLE wrapper.
+    VtxBle,
+}
+
 /// A complete Atom2 command/reply exchange, retaining the status and checksum bytes.
 ///
 /// Backends use only the core transport traits. Implementations must bound replies to
 /// 259 bytes, return a bare negative status immediately, and never silently truncate.
 #[allow(async_fn_in_trait)]
 pub trait Atom2Link {
+    /// Command carriage. Custom serial adapters may use the default.
+    fn carriage(&self) -> Carriage {
+        Carriage::Serial
+    }
+
     /// Sends `command` and receives one reply. `expected_len` includes status and checksum.
     ///
     /// # Errors
@@ -117,6 +141,10 @@ impl<P> BleLink<P> {
     }
 }
 impl<P: PacketLink> Atom2Link for BleLink<P> {
+    fn carriage(&self) -> Carriage {
+        Carriage::WrappedBle
+    }
+
     async fn exchange(&mut self, command: &[u8], _expected_len: usize) -> Result<Vec<u8>> {
         if command.is_empty() || command.len() > 512 || self.link.max_packet_len() < 20 {
             return Err(Error::Protocol(
@@ -175,5 +203,35 @@ impl<P: PacketLink> Atom2Link for BleLink<P> {
     }
     async fn purge(&mut self) -> Result<()> {
         self.link.purge().await
+    }
+}
+
+/// VTX raw GATT carriage. Commands and replies have the serial byte layout.
+/// Notifications may split or coalesce response bytes; writes are at most 20 bytes.
+/// Unlike the wrapped carriage, VTX uses B1 16-byte memory reads over Bluetooth.
+pub struct VtxLink<P> {
+    stream: SerialLink<PacketStream<P>>,
+}
+impl<P: PacketLink> VtxLink<P> {
+    /// Wraps a connected and subscribed VTX service.
+    pub const fn new(link: P) -> Self {
+        Self {
+            stream: SerialLink::new(PacketStream::new(link)),
+        }
+    }
+    /// Returns the packet link for disconnection.
+    pub fn into_inner(self) -> P {
+        self.stream.into_inner().into_inner()
+    }
+}
+impl<P: PacketLink> Atom2Link for VtxLink<P> {
+    fn carriage(&self) -> Carriage {
+        Carriage::VtxBle
+    }
+    async fn exchange(&mut self, command: &[u8], expected_len: usize) -> Result<Vec<u8>> {
+        self.stream.exchange(command, expected_len).await
+    }
+    async fn purge(&mut self) -> Result<()> {
+        self.stream.purge().await
     }
 }

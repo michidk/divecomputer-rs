@@ -31,11 +31,19 @@ establish complete family or libdivecomputer/DiveMate parity. In particular:
 
 - React Pro White records use a different parser and are explicitly unsupported.
 - The alternate i450T freedive logbook is not downloaded.
-- VTX's alternative unwrapped BLE carriage is not implemented by `BleLink`.
 - Unrecognized version strings are rejected; speculative size-tag fallback is
   not used.
 - Serial DTR/RTS setup belongs to the caller because core has no serial-control
   trait. `SerialLink` documents the required setup.
+
+`VtxLink` implements the distinct VTX GATT service as a transparent byte stream.
+It skips E5 access control, preserves fragmented notification bytes, and uses
+16-byte B1 memory reads. The specification distinguishes this Bluetooth path
+from VTX USB B8 reads. `Atom2::connect` rejects an EW advertised name on the
+wrapped link and a non-VTX name on the raw link, then checks version and config
+identity normally. The browser selects the documented service using the EW
+prefix and retains model, serial and reference year in backups. UUID evidence
+remains single-source. Native and real-Wasm GATT tests are synthetic.
 
 Cargo tests, Clippy and target builds must run after the shared resource limits
 permit them. Formatting checks alone do not establish compilation or runtime
