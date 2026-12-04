@@ -1,6 +1,7 @@
-//! Real private D-Bus traffic against a synthetic BlueZ GATT service.
+//! Real private D-Bus traffic against a synthetic `BlueZ` GATT service.
 //! No Bluetooth adapter or dive-device hardware is exercised.
-#![allow(clippy::unwrap_used)]
+// D-Bus instance methods must retain self even for constant mock properties.
+#![allow(clippy::unwrap_used, clippy::unused_self)]
 use super::*;
 use std::{
     io::{BufRead, BufReader},
@@ -43,7 +44,7 @@ impl ServiceMock {
     fn device(&self) -> ObjectPath<'static> {
         ObjectPath::try_from(DEVICE_PATH).unwrap()
     }
-    #[zbus(property)]
+    #[zbus(property, name = "UUID")]
     fn uuid(&self) -> &str {
         SERVICE_UUID
     }
@@ -135,7 +136,7 @@ fn actual_bus_discovery_subscription_packets_and_disconnect()
         let mut link = NativeBle::connect_on(
             client.clone(),
             DEVICE_PATH.into(),
-            None,
+            Some(Uuid::parse_str(SERVICE_UUID)?),
             BleWriteMode::PreferResponse,
             20,
             Duration::from_secs(2),

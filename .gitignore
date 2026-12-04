@@ -16,3 +16,9 @@
 
 # Browser test dependencies.
 node_modules/
+
+# Local fuzz corpora, crash artifacts and build output.
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/

@@ -1,0 +1,22 @@
+# Protocol parser fuzzing
+
+Every one of the 39 specification groups has a named cargo-fuzz target. The shared
+harness constructs the same typed `registry::Parser` used by library callers.
+Eight input bytes select synthetic model and interpretation context; the remaining
+bytes are passed unchanged to the parser, capped at 64 KiB. Invalid records are
+expected errors. Panics, sanitizer findings and excessive resource use are failures.
+
+Run `cargo +nightly fuzz run suunto-d9` from the repository root, or
+`cargo +nightly fuzz run all-parsers` to choose a family with an extra selector byte.
+Use `-max_len=65544` for full-sized family inputs. CI compiles every named target,
+checks that all families have reachable typed contexts and runs 10,000 bounded
+mutations through the combined target. The smoke run is not an exhaustive audit.
+
+The fuzz workspace is separate from published crates and has its own lockfile.
+Its libFuzzer dependency is MIT/Apache-2.0. CI checks the same licence policy.
+Corpora, crashes and target output are ignored. Save a reproducible crash as a
+small regression fixture with its provenance before fixing a parser bug.
+
+Contexts and initial inputs are synthetic. Firmware coverage is incomplete, and
+no capture-derived corpus or hardware compatibility is claimed. Framing decoders
+still need dedicated targets; parser entry points do not substitute for them.
