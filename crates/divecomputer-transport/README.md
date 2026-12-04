@@ -13,6 +13,7 @@ transport trait from `divecomputer-core`.
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
 | `usb` | browser | `web::WebUsbBulk`, vendor control writes and bulk input |
 | `hid` | browser | `web::WebHidLink`, Suunto EON and Uwatec Smart report conventions |
+| `mass-storage` | native with duplex bulk backend | `mass_storage::ScsiDisk`, read-only SCSI sectors |
 | `mtp` | native / browser with duplex bulk backend | `mtp::Mtp`, read-only standard PTP/MTP `FileStore` |
 | `files` | native / WASI | `files::MountedFiles`, read-only selected directory |
 | `files` | browser | `web::WebFileStore`, validated directory-upload Files |
@@ -215,3 +216,18 @@ and inbound data operations. Extended object sizes, outbound data, event handlin
 and automatic device selection remain open. Tests use synthetic USB transactions;
 no Garmin MTP hardware compatibility is claimed. Browser use additionally requires
 permission to claim the interface; operating-system MTP drivers may already own it.
+
+## Direct USB mass storage
+
+Enable `mass-storage` for `ScsiDisk::open(link, clock, lun, packet_size)`.
+Pass a borrowed, exclusively claimed SCSI-transparent Bulk-Only Transport backend.
+The adapter implements the core `BlockDevice` trait, checks READ CAPACITY(10),
+and reads one logical sector per READ(10). It validates CSW signatures, tags,
+residue and status. Logical sectors are limited to 512, 1024, 2048 or 4096 bytes.
+Failures and cancellation require reconnecting; this subset does not perform
+REQUEST SENSE retries, BOT reset recovery or READ CAPACITY(16).
+
+This is sector access, not yet FAT file traversal. Normal USB mass-storage class
+interfaces are protected in WebUSB, so this is primarily a native route. Release
+the USB backend explicitly on every exit path. Synthetic tests establish framing
+behavior only; hardware compatibility remains unverified.

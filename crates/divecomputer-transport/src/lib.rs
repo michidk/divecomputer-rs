@@ -36,3 +36,9 @@ pub mod irda;
 
 #[cfg(feature = "mtp")]
 pub mod mtp;
+
+#[cfg(any(feature = "mtp", feature = "mass-storage"))]
+mod bulk_input;
+
+#[cfg(feature = "mass-storage")]
+pub mod mass_storage;

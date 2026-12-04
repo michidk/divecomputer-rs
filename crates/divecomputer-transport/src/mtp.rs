@@ -35,9 +35,7 @@ pub use divecomputer_core::transport::storage::mtp::ObjectInfo;
 pub struct Mtp<L, C> {
     link: L,
     clock: C,
-    packet_size: usize,
-    pending: Vec<u8>,
-    offset: usize,
+    input: crate::bulk_input::BulkInput,
     transaction: u32,
     storage: u32,
     max_entries: usize,
@@ -80,9 +78,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         let mut this = Self {
             link,
             clock,
-            packet_size,
-            pending: Vec::new(),
-            offset: 0,
+            input: crate::bulk_input::BulkInput::new(packet_size)?,
             transaction: 0,
             storage: 0,
             max_entries,
@@ -112,43 +108,15 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         self.ready = false;
         Ok(())
     }
-    async fn exact(&mut self, count: usize, deadline: Duration) -> Result<Vec<u8>> {
-        let mut data = Vec::with_capacity(count);
-        let mut empty = 0u8;
-        while data.len() < count {
-            let wait = deadline.saturating_sub(self.clock.now()?);
-            if wait.is_zero() {
-                return Err(Error::Timeout);
-            }
-            let tail = self.pending.get(self.offset..).ok_or_else(invalid)?;
-            if tail.is_empty() {
-                self.pending = vec![0; self.packet_size];
-                let size = self.link.read_bulk(&mut self.pending, wait).await?;
-                if size > self.pending.len() {
-                    return Err(invalid());
-                }
-                self.pending.truncate(size);
-                self.offset = 0;
-                if size == 0 {
-                    empty = empty.checked_add(1).ok_or_else(invalid)?;
-                    if empty > 32 {
-                        return Err(invalid());
-                    }
-                }
-                continue;
-            }
-            let size = tail.len().min(count.saturating_sub(data.len()));
-            data.extend_from_slice(tail.get(..size).ok_or_else(invalid)?);
-            self.offset = self.offset.checked_add(size).ok_or_else(invalid)?;
-        }
-        Ok(data)
-    }
     async fn container(
         &mut self,
         maximum: usize,
         deadline: Duration,
     ) -> Result<(u16, u16, Vec<u8>)> {
-        let header = self.exact(12, deadline).await?;
+        let header = self
+            .input
+            .exact(&mut self.link, &self.clock, 12, deadline)
+            .await?;
         let r = Reader::new(&header);
         let total = usize::try_from(r.u32_le(0)?).map_err(|_| invalid())?;
         let size = total.checked_sub(12).ok_or_else(invalid)?;
@@ -158,7 +126,9 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         Ok((
             r.u16_le(4)?,
             r.u16_le(6)?,
-            self.exact(size, deadline).await?,
+            self.input
+                .exact(&mut self.link, &self.clock, size, deadline)
+                .await?,
         ))
     }
     async fn command(
@@ -208,7 +178,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
                 "MTP operation {code:04x}: response {response:04x}"
             )));
         }
-        if self.offset != self.pending.len() {
+        if !self.input.is_empty() {
             return Err(invalid());
         }
         self.transaction = self.transaction.checked_add(1).ok_or_else(invalid)?;

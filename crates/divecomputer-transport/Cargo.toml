@@ -14,6 +14,8 @@ keywords.workspace = true
 categories.workspace = true
 
 [features]
+## Read-only SCSI sectors over USB Bulk-Only Transport.
+mass-storage = []
 ## Read-only standard PTP/MTP over caller-selected duplex bulk endpoints.
 mtp = []
 ## USB IrDA class bridge packets; native reusable bulk timeouts are required.

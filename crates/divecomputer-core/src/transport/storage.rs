@@ -3,6 +3,20 @@ pub mod mtp;
 
 use crate::Result;
 use alloc::{string::String, vec::Vec};
+/// Read-only fixed-sector device. Implementations validate ranges before I/O.
+#[allow(async_fn_in_trait)]
+pub trait BlockDevice {
+    /// Number of bytes per logical sector, fixed for the opened device.
+    fn sector_size(&self) -> usize;
+    /// Number of addressable logical sectors.
+    fn sector_count(&self) -> u64;
+    /// Reads one complete logical sector, with no writes to the device.
+    ///
+    /// # Errors
+    /// Rejects out-of-range addresses, truncated data and backend failures.
+    async fn read_sector(&mut self, lba: u64) -> Result<alloc::vec::Vec<u8>>;
+}
+
 /// Type of one directory entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
