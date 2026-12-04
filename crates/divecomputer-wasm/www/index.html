@@ -55,6 +55,15 @@
         <button id="hid-download" type="button" disabled aria-describedby="hid-help">Choose USB device and download</button>
         <p id="hid-help" class="muted">Checking WebHID support…</p>
       </details>
+      <details class="raw-import" id="storage-controls">
+        <summary>Import files from a dive computer folder</summary>
+        <p>Mount the computer or copy its files first. Select the folder containing Garmin/Activity, DIVELOG or LBDATA. For an MTP device, copy its files to a local folder before selecting it.</p>
+        <label for="storage-model">Dive computer and record interpretation</label>
+        <select id="storage-model" disabled><option value="">Choose a model</option></select>
+        <label for="storage-files">Device folder</label>
+        <input id="storage-files" type="file" webkitdirectory multiple disabled aria-describedby="storage-help">
+        <p id="storage-help" class="muted">Files stay on this device. Up to 4096 files and folders, 16 MiB per file, and 64 MiB of imported dive data.</p>
+      </details>
       <details class="raw-import">
         <summary>Reopen a raw JSON backup</summary>
         <p>Open a file previously saved with “Save raw dives (JSON)” in this downloader to export it as DiveJSON or UDDF without reconnecting your dive computer.</p>

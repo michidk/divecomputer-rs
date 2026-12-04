@@ -184,7 +184,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | Serial (OS driver) | **open** — see dependency policy | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | **open** | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
 | BLE | `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
-| Files | `std::fs` | browser `File`/`FileSystemHandle` | Garmin, Divesoft, XDeep |
+| Files | `std::fs` mounted directory | browser directory-upload `File` selection | Garmin, Divesoft, XDeep; direct MTP and directory-handle access remain open |
 
 WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
 `--cfg=web_sys_unstable_apis`. Configuration in a dependency is not inherited, so the
@@ -284,3 +284,13 @@ settings, timing). Session files contain only data a user explicitly shared.
   native and browser, user-gesture device requests driven from JavaScript.
 - `shearwater-rs`: a clean-room protocol crate that does no I/O itself, with a separate
   BLE transport crate.
+
+### Browser mounted-file backups
+
+Garmin FIT and Divesoft DLF imports preserve each complete file as a raw record.
+Their file-route fingerprints contain the four-byte start timestamp. XDeep/Genz
+Black uses two files per dive; its browser backup record is a four-byte little-endian
+summary length followed by unchanged SUMMARY.BIN and LOGBOOK.BIN bytes. Explicit
+Black timing and Divesoft point-tail policies are saved in parser context. Folder
+imports allow 4096 files and implied directories, 16 MiB per file, and 64 MiB total
+emitted raw data. No MTP transport is implied by importing copied files.

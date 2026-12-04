@@ -3,6 +3,10 @@
 #[cfg(feature = "ble")]
 mod ble;
 mod clock;
+#[cfg(feature = "files")]
+mod files;
+#[cfg(feature = "files")]
+pub use files::WebFileStore;
 #[cfg(feature = "hid")]
 mod hid;
 #[cfg(feature = "hid")]

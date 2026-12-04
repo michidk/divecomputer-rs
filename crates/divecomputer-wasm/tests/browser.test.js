@@ -437,3 +437,17 @@ test("HID chooser runs in the click gesture and keeps interrupted USB downloads"
     expect(document.getElementById("status").textContent).toContain("USB disconnected");expect(document.getElementById("status").textContent).toContain("1 dives received");expect(document.getElementById("save").hidden).toBe(false);expect(button.disabled).toBe(false);
   } finally {download.mockRestore();}
 });
+
+test("folder import chooses the explicit parser context and exports received files",async()=> {
+  let selected;
+  const download=spyOn(bindings,"downloadFileDevice").mockImplementation(async(files,metadata,_fp,callback)=>{
+    selected=metadata;expect(files).toHaveLength(1);const raw={metadata,data:new Uint8Array([1,2]),fingerprint:new Uint8Array(4),parseError:"fixture"};callback(raw);return {...metadata,model:"Black",serial:null,firmware:"",dives:[raw]};
+  });
+  try {
+    window.document.body.innerHTML=await Bun.file(new URL("../www/index.html",import.meta.url)).text();globalThis.document=window.document;
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{}});await import("../www/downloader.js?scenario=storage-import");
+    const model=document.getElementById("storage-model"),input=document.getElementById("storage-files");expect(input.disabled).toBe(true);model.value="3";model.dispatchEvent(new window.Event("change"));expect(input.disabled).toBe(false);
+    Object.defineProperty(input,"files",{configurable:true,value:[{name:"SUMMARY.BIN"}]});input.dispatchEvent(new window.Event("change"));await new Promise(resolve=>setTimeout(resolve,0));
+    expect(selected).toEqual({family:"xdeep-black",parserContext:{family:"xdeep-black",timing:"tick-seconds"}});expect(document.getElementById("save").hidden).toBe(false);expect(document.querySelectorAll("tbody tr")).toHaveLength(1);expect(input.disabled).toBe(false);
+  }finally{download.mockRestore();}
+});

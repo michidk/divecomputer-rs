@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) mod aladin;
 pub(crate) mod cochran;
+pub(crate) mod files;
 pub(crate) mod liquivision;
 pub(crate) mod mares;
 pub(crate) mod ostc;
@@ -22,6 +23,10 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "xdeep-black")]
+    Black { timing: files::Timing },
+    #[serde(rename = "divesoft-freedom")]
+    Divesoft { tail: files::PointTail },
     #[serde(rename = "liquivision-lynx")]
     Liquivision {
         key: Option<u32>,
@@ -81,6 +86,8 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::Black { .. } => "xdeep-black",
+            Self::Divesoft { .. } => "divesoft-freedom",
             Self::Liquivision { .. } => "liquivision-lynx",
             Self::Aladin { .. } => "uwatec-aladin-memomouse",
             Self::Cochran { .. } => "cochran-commander",
@@ -97,6 +104,10 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Black { timing } => files::parse_black(data, timing)?,
+            Self::Divesoft { tail } => {
+                divecomputer_protocol::divesoft_freedom::parse(data, tail.protocol())?
+            }
             Self::Liquivision {
                 key,
                 extended,
@@ -156,17 +167,7 @@ impl ParserContext {
                 data,
             )?,
             Self::Goa { identity } => super::contexts::parse_goa(&identity, data)?,
-            Self::SuuntoLegacy { model } => divecomputer_protocol::suunto_solution_eon::parse(
-                match model {
-                    LegacySuuntoModel::Solution => {
-                        divecomputer_protocol::suunto_solution_eon::Model::Solution
-                    }
-                    LegacySuuntoModel::Eon => {
-                        divecomputer_protocol::suunto_solution_eon::Model::Eon
-                    }
-                },
-                data,
-            )?,
+            Self::SuuntoLegacy { model } => parse_legacy_suunto(model, data)?,
             Self::Idive { firmware } => parse_idive(metadata, firmware, data)?,
             Self::Uwatec {
                 device_ticks,
@@ -250,4 +251,15 @@ fn parse_idive(
             .ok_or(Error::Unsupported("Ratio backups require a decimal serial"))?,
     )?;
     divecomputer_protocol::divesystem_idive::parse(data, &identity)
+}
+
+fn parse_legacy_suunto(model: LegacySuuntoModel, data: &[u8]) -> divecomputer_core::Result<Dive> {
+    use divecomputer_protocol::suunto_solution_eon::{Model, parse};
+    parse(
+        match model {
+            LegacySuuntoModel::Solution => Model::Solution,
+            LegacySuuntoModel::Eon => Model::Eon,
+        },
+        data,
+    )
 }

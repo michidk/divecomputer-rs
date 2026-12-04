@@ -16,7 +16,7 @@ categories.workspace = true
 [features]
 default = ["ble"]
 ## Read-only access to a mounted device on native and WASI hosts.
-files = []
+files = ["web-sys/File", "web-sys/Blob"]
 ## Browser serial byte streams, framing, modem lines and BREAK.
 serial = ["web-sys/SerialPort", "web-sys/SerialOptions", "web-sys/SerialOutputSignals", "web-sys/ReadableStream", "web-sys/ReadableStreamDefaultReader", "web-sys/WritableStream", "web-sys/WritableStreamDefaultWriter", "web-sys/ParityType", "web-sys/FlowControlType"]
 ## Browser HID reports with explicit Suunto and Uwatec report-ID conventions.

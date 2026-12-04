@@ -65,7 +65,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 
 ## Remaining shared work
 
-- [ ] Web Serial framing, line control, timeouts, cleanup and application UI.
+- [x] Web Serial framing, line control, timeouts, cleanup and application UI.
 - [ ] WebUSB control/bulk and WebHID reports with concrete family dispatch.
 - [ ] Native serial, BLE, HID, raw USB, SPP and IrDA backends.
 - [ ] Remaining BLE routes and any GATT discovery needed for uncertain roles.
@@ -76,3 +76,8 @@ transports, USB/HID and IrDA still need implementation and integration.
 
 Captured hardware sessions and unresolved factual questions are tracked explicitly;
 they must not be hidden by weakening the completeness gate.
+
+USB HID browser routes for known Suunto EON-family and Uwatec Smart identities
+passed synthetic report, filesystem, backup and chooser tests in commit 6917910.
+Native HID and devices without established USB identities remain open. Browser
+folder imports for Garmin, Divesoft and Black are implemented and awaiting CI.

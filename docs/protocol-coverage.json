@@ -11134,7 +11134,7 @@
         },
         {
           "path": "crates/divecomputer-transport/src/web/mod.rs",
-          "sha256": "79f9df59c786b9e6f5a7c136a95ecc5df997efb719b2d491e6a3ccb0f9c00eeb",
+          "sha256": "74517d70c2c915cc6a1aae7a2d9b797a7ef9c3dfbd9b10f455e47defff16a6c2",
           "anchors": [
             "pub use ble::WebBluetoothLink;",
             "#[cfg(feature = \"ble\")]"
@@ -11142,7 +11142,7 @@
         },
         {
           "path": "crates/divecomputer-transport/Cargo.toml",
-          "sha256": "c628e1143089886310b90ba6388f46f56eb63648f654b1a15710e701243d1afd",
+          "sha256": "c2d90e252a43fe049e9644bd4e0e0d3785621cfa829cba58c19abfb5f5b4dcc3",
           "anchors": [
             "ble = [\"web-sys/Bluetooth\""
           ]

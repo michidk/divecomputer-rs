@@ -11,6 +11,7 @@ use web_sys::BluetoothDevice;
 
 mod contexts;
 mod extra;
+pub mod files;
 pub mod hid;
 mod mares;
 mod metadata;

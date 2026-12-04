@@ -1,5 +1,6 @@
 import { checkFile, readSavedDives, save } from "./files.js";
 import { diveComputerFilters } from "./bluetooth-discovery.js";
+import { storageChoices } from "./storage-profiles.js";
 import { hidChoices } from "./hid-profiles.js";
 import { connectGatt } from "./bluetooth-connection.js";
 const status = document.getElementById("status");
@@ -9,6 +10,8 @@ const serialButton = document.getElementById("serial-download");
 const serialModel = document.getElementById("serial-model");
 const hidButton = document.getElementById("hid-download");
 const hidModel = document.getElementById("hid-model");
+const storageModel = document.getElementById("storage-model");
+const storageFiles = document.getElementById("storage-files");
 try {
   const bindings = await import("./pkg/divecomputer_wasm.js");
   await bindings.default();
@@ -50,9 +53,18 @@ try {
   document.getElementById("hid-help").textContent = hidAvailable
     ? "Uses WebHID in Chrome or Edge on desktop. Close other apps using the USB computer."
     : "USB HID downloads need a desktop browser with WebHID and a current downloader build.";
+  const storageAvailable = Boolean(bindings.downloadFileDevice);
+  storageChoices.forEach((choice, index) => {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = choice.label;
+    storageModel.append(option);
+  });
   let busy = false;
   let selectedDevice = null;
   const updateConnectButton = () => {
+    storageModel.disabled = busy || !storageAvailable;
+    storageFiles.disabled = busy || !storageAvailable || storageModel.value === "";
     hidModel.disabled = busy || !hidAvailable;
     hidButton.disabled = busy || !hidAvailable || hidModel.value === "";
     document.querySelectorAll("#ostc-options input, #ostc-options select").forEach((input) => { input.disabled = busy; });
@@ -61,6 +73,7 @@ try {
     selectButton.disabled = busy || !bluetoothAvailable;
     downloadButton.disabled = busy || !bluetoothAvailable || !selectedDevice;
   };
+  storageModel.addEventListener("change", updateConnectButton);
   hidModel.addEventListener("change", updateConnectButton);
   serialModel.addEventListener("change", () => {
     const choice = serialChoices[Number(serialModel.value)];
@@ -344,6 +357,30 @@ try {
     }
   });
 
+  storageFiles.addEventListener("change", async () => {
+    if (busy || !storageAvailable || storageModel.value === "" || !storageFiles.files?.length) return;
+    const choice = storageChoices[Number(storageModel.value)];
+    if (!choice) return;
+    busy = true;
+    updateConnectButton();
+    importFile.disabled = true;
+    const previousResult = result;
+    try {
+      beginDownload();
+      setStatus(`Reading files from ${choice.label}…`);
+      result = await bindings.downloadFileDevice(Array.from(storageFiles.files), choice.metadata, null, receiveDive(choice.label, choice.metadata.family));
+      completeDownload(choice.label);
+    } catch (error) {
+      restorePrevious(previousResult);
+      setStatus(`Folder import failed: ${error.message}${preservedMessage(previousResult)}`, true);
+    } finally {
+      busy = false;
+      updateConnectButton();
+      importFile.disabled = false;
+      storageFiles.value = "";
+    }
+  });
+
   saveButton.addEventListener("click", () => {
     const json = JSON.stringify({
       incomplete: result.incomplete ?? false,
@@ -376,7 +413,7 @@ try {
   saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDeviceDiveJson, "application/vnd.dive+json", "divejson"));
   saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportDeviceUddf, "application/xml", "uddf"));
 } catch (error) {
-  selectButton.disabled = serialButton.disabled = serialModel.disabled = hidButton.disabled = hidModel.disabled = true;
+  selectButton.disabled = serialButton.disabled = serialModel.disabled = hidButton.disabled = hidModel.disabled = storageModel.disabled = storageFiles.disabled = true;
   downloadButton.disabled = true;
   document.getElementById("import").disabled = true;
   status.classList.add("error");

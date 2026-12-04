@@ -9,6 +9,7 @@ transport trait from `divecomputer-core`.
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
 | `hid` | browser | `web::WebHidLink`, Suunto EON and Uwatec Smart report conventions |
 | `files` | native / WASI | `files::MountedFiles`, read-only selected directory |
+| `files` | browser | `web::WebFileStore`, validated directory-upload Files |
 | — | browser | `web::WebClock` (`setTimeout`) |
 
 Browser builds need `--cfg=web_sys_unstable_apis` in `RUSTFLAGS`;
@@ -43,3 +44,12 @@ report convention. The backend strips and restores Suunto report ID `3F` and
 uses API report ID zero for unnumbered Uwatec reports. Its input queue is bounded;
 overflow and malformed report lengths fail the session. Await `close()` even
 when the protocol fails. Dropping detaches events but cannot await device release.
+
+## Browser folders
+
+`WebFileStore::new(files, max_entries)` indexes a directory-upload selection
+without reading its file contents. All `webkitRelativePath` values must share
+one root. Unsafe components, mixed roots, duplicate paths and ambiguous casing
+are rejected. Reads check file size before requesting its ArrayBuffer. Pass this
+store to the Garmin, Divesoft or Black mounted-file protocols. MTP devices need
+their files copied to a local folder first.
