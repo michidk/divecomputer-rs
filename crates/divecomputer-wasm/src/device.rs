@@ -70,88 +70,16 @@ pub async fn download_device(
         .map_err(|_| JsError::new("browser reference year outside supported range"))?;
     let dives = Array::new();
     let mut callback_error = None;
-    let identity = match family {
-        "pelagic-atom2" => {
-            pelagic::download(
-                &device,
-                fingerprint.as_deref(),
-                reference_year,
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        "suunto-eonsteel" => {
-            download_eon(
-                &device,
-                fingerprint.as_deref(),
-                reference_year,
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        "mares-genius" => {
-            mares::download(
-                &device,
-                fingerprint.as_deref(),
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        "divesoft-freedom" => {
-            divesoft::download(
-                &device,
-                fingerprint.as_deref(),
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        "seac-screen" => {
-            discovered::download(
-                &device,
-                family,
-                fingerprint.as_deref(),
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        "divesystem-idive" | "uwatec-smart" => {
-            extra::download(
-                &device,
-                family,
-                fingerprint.as_deref(),
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        "garmin-descent" | "halcyon-symbios" => {
-            download_registered(
-                &device,
-                family,
-                fingerprint.as_deref(),
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-            .await?
-        }
-        _ => {
-            return Err(JsError::new(
-                "Selected device's download protocol is not implemented",
-            ));
-        }
-    };
+    let identity = download_family(
+        &device,
+        family,
+        fingerprint.as_deref(),
+        reference_year,
+        &dives,
+        on_dive.as_ref(),
+        &mut callback_error,
+    )
+    .await?;
     if let Some(error) = callback_error {
         return Err(JsError::new(&format!("onDive threw: {error:?}")));
     }
@@ -416,5 +344,62 @@ async fn connect_profile(
         _ => Err(divecomputer_core::Error::Unsupported(
             "unknown GATT role policy",
         )),
+    }
+}
+
+async fn download_family(
+    device: &BluetoothDevice,
+    family: &str,
+    fingerprint: Option<&[u8]>,
+    reference_year: i16,
+    dives: &Array,
+    callback: Option<&Function>,
+    callback_error: &mut Option<JsValue>,
+) -> Result<DownloadedIdentity, JsError> {
+    match family {
+        "pelagic-atom2" => {
+            pelagic::download(
+                device,
+                fingerprint,
+                reference_year,
+                dives,
+                callback,
+                callback_error,
+            )
+            .await?
+        }
+        "suunto-eonsteel" => {
+            download_eon(
+                device,
+                fingerprint,
+                reference_year,
+                dives,
+                callback,
+                callback_error,
+            )
+            .await?
+        }
+        "mares-genius" => {
+            mares::download(device, fingerprint, dives, callback, callback_error).await?
+        }
+        "divesoft-freedom" => {
+            divesoft::download(device, fingerprint, dives, callback, callback_error).await?
+        }
+        "seac-screen" => {
+            discovered::download(device, family, fingerprint, dives, callback, callback_error)
+                .await?
+        }
+        "divesystem-idive" | "uwatec-smart" => {
+            extra::download(device, family, fingerprint, dives, callback, callback_error).await?
+        }
+        "garmin-descent" | "halcyon-symbios" => {
+            download_registered(device, family, fingerprint, dives, callback, callback_error)
+                .await?
+        }
+        _ => {
+            return Err(JsError::new(
+                "Selected device's download protocol is not implemented",
+            ));
+        }
     }
 }
