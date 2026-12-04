@@ -366,7 +366,7 @@ async fn download_family(
                 callback,
                 callback_error,
             )
-            .await?
+            .await
         }
         "suunto-eonsteel" => {
             download_eon(
@@ -377,29 +377,25 @@ async fn download_family(
                 callback,
                 callback_error,
             )
-            .await?
+            .await
         }
         "mares-genius" => {
-            mares::download(device, fingerprint, dives, callback, callback_error).await?
+            mares::download(device, fingerprint, dives, callback, callback_error).await
         }
         "divesoft-freedom" => {
-            divesoft::download(device, fingerprint, dives, callback, callback_error).await?
+            divesoft::download(device, fingerprint, dives, callback, callback_error).await
         }
         "seac-screen" => {
-            discovered::download(device, family, fingerprint, dives, callback, callback_error)
-                .await?
+            discovered::download(device, family, fingerprint, dives, callback, callback_error).await
         }
         "divesystem-idive" | "uwatec-smart" => {
-            extra::download(device, family, fingerprint, dives, callback, callback_error).await?
+            extra::download(device, family, fingerprint, dives, callback, callback_error).await
         }
         "garmin-descent" | "halcyon-symbios" => {
-            download_registered(device, family, fingerprint, dives, callback, callback_error)
-                .await?
+            download_registered(device, family, fingerprint, dives, callback, callback_error).await
         }
-        _ => {
-            return Err(JsError::new(
-                "Selected device's download protocol is not implemented",
-            ));
-        }
+        _ => Err(JsError::new(
+            "Selected device's download protocol is not implemented",
+        )),
     }
 }
