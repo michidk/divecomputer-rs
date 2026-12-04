@@ -4,8 +4,8 @@ use core::{num::NonZeroU8, time::Duration};
 use divecomputer_core::{
     Error, Result,
     transport::{
-        BulkTransfer, BulkWrite, ByteStream, Clock, ControlRequest, ControlTransfer, DataBits,
-        FlowControl, Parity, SerialControl, SerialSettings, StopBits,
+        BulkTransfer, BulkWrite, ByteStream, ControlRequest, ControlTransfer, DataBits,
+        FlowControl, MonotonicClock, Parity, SerialControl, SerialSettings, StopBits,
     },
 };
 
@@ -104,7 +104,7 @@ impl<L, C> UsbSerial<L, C> {
         }
     }
 }
-impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: Clock> UsbSerial<L, C> {
+impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: MonotonicClock> UsbSerial<L, C> {
     async fn request(
         &mut self,
         kind: u8,
@@ -215,16 +215,27 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: Clock> UsbSerial<L, C> {
         }
     }
 }
-impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: Clock> ByteStream for UsbSerial<L, C> {
+impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: MonotonicClock> ByteStream
+    for UsbSerial<L, C>
+{
     async fn read(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
         self.ready()?;
         if buffer.is_empty() {
             return Ok(0);
         }
-        if self.offset >= self.pending.len() {
+        let deadline = self
+            .clock
+            .now()?
+            .checked_add(timeout)
+            .ok_or(Error::Unsupported("USB UART read deadline overflow"))?;
+        while self.offset >= self.pending.len() {
+            let remaining = deadline.saturating_sub(self.clock.now()?);
+            if remaining.is_zero() {
+                return Err(Error::Timeout);
+            }
             let mut raw = vec![0; self.packet_size];
             self.poisoned = true;
-            let count = match self.link.read_bulk(&mut raw, timeout).await {
+            let count = match self.link.read_bulk(&mut raw, remaining).await {
                 Ok(count) => count,
                 Err(Error::Timeout) => {
                     self.poisoned = false;
@@ -238,9 +249,6 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: Clock> ByteStream for Usb
             self.pending = decode_input(self.bridge, raw, self.packet_size)?;
             self.offset = 0;
             self.poisoned = false;
-            if self.pending.is_empty() {
-                return Err(Error::Timeout);
-            }
         }
         let pending = self
             .pending
@@ -311,7 +319,9 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: Clock> ByteStream for Usb
         Ok(())
     }
 }
-impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: Clock> SerialControl for UsbSerial<L, C> {
+impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: MonotonicClock> SerialControl
+    for UsbSerial<L, C>
+{
     async fn configure(&mut self, settings: SerialSettings) -> Result<()> {
         if self.poisoned {
             return Err(Error::Transport(

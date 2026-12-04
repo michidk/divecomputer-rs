@@ -12,7 +12,10 @@ mod serial;
 #[cfg(feature = "usb-native")]
 mod usb;
 use core::time::Duration;
-use divecomputer_core::transport::Clock;
+use divecomputer_core::{
+    Result,
+    transport::{Clock, MonotonicClock},
+};
 #[cfg(feature = "hid-native")]
 pub use hid::{HidDeviceInfo, NativeHid};
 #[cfg(feature = "serial-native")]
@@ -26,5 +29,12 @@ pub struct NativeClock;
 impl Clock for NativeClock {
     async fn sleep(&self, duration: Duration) {
         blocking::unblock(move || std::thread::sleep(duration)).await;
+    }
+}
+
+impl MonotonicClock for NativeClock {
+    fn now(&self) -> Result<Duration> {
+        static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        Ok(EPOCH.get_or_init(std::time::Instant::now).elapsed())
     }
 }

@@ -5,7 +5,12 @@ use core::{
     pin::pin,
     task::{Context, Poll, Waker},
 };
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use divecomputer_core::transport::Clock;
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    rc::Rc,
+};
 #[derive(Default)]
 struct Link {
     controls: Vec<(ControlRequest, Vec<u8>)>,
@@ -13,6 +18,8 @@ struct Link {
     output: Vec<Vec<u8>>,
     fail: bool,
     wait: bool,
+    elapsed: Rc<Cell<Duration>>,
+    read_timeouts: Vec<Duration>,
 }
 impl ControlTransfer for Link {
     async fn control_out(
@@ -32,10 +39,16 @@ impl ControlTransfer for Link {
     }
 }
 impl BulkTransfer for Link {
-    async fn read_bulk(&mut self, data: &mut [u8], _: Duration) -> Result<usize> {
+    async fn read_bulk(&mut self, data: &mut [u8], timeout: Duration) -> Result<usize> {
         if self.wait {
             std::future::pending::<()>().await;
         }
+        self.read_timeouts.push(timeout);
+        self.elapsed.set(
+            self.elapsed
+                .get()
+                .saturating_add(Duration::from_millis(2).min(timeout)),
+        );
         let bytes = self.input.pop_front().unwrap_or(Err(Error::Timeout))?;
         let out = data
             .get_mut(..bytes.len())
@@ -57,10 +70,16 @@ impl BulkWrite for Link {
     }
 }
 #[derive(Default, Clone)]
-struct Timer(Rc<RefCell<Vec<Duration>>>);
+struct Timer(Rc<RefCell<Vec<Duration>>>, Rc<Cell<Duration>>);
 impl Clock for Timer {
     async fn sleep(&self, duration: Duration) {
         self.0.borrow_mut().push(duration);
+        self.1.set(self.1.get().saturating_add(duration));
+    }
+}
+impl MonotonicClock for Timer {
+    fn now(&self) -> Result<Duration> {
+        Ok(self.1.get())
     }
 }
 fn run<T>(future: impl Future<Output = T>) -> T {
@@ -74,13 +93,12 @@ fn run<T>(future: impl Future<Output = T>) -> T {
     }
 }
 fn adapter(bridge: Bridge) -> Result<UsbSerial<Link, Timer>> {
-    UsbSerial::new(
-        Link::default(),
-        Timer::default(),
-        bridge,
-        64,
-        Duration::from_secs(2),
-    )
+    let timer = Timer::default();
+    let link = Link {
+        elapsed: Rc::clone(&timer.1),
+        ..Link::default()
+    };
+    UsbSerial::new(link, timer, bridge, 64, Duration::from_secs(2))
 }
 #[test]
 fn published_baud_and_character_format_vectors() -> Result<()> {
@@ -279,10 +297,6 @@ fn reads_keep_tails_and_allow_completed_timeouts() -> Result<()> {
             serial.read(&mut buffer, Duration::from_secs(1)).await,
             Err(Error::Timeout)
         ));
-        assert!(matches!(
-            serial.read(&mut buffer, Duration::from_secs(1)).await,
-            Err(Error::Timeout)
-        ));
         assert_eq!(serial.read(&mut buffer, Duration::from_secs(1)).await?, 1);
         assert_eq!(buffer.first(), Some(&4));
         serial.write(&vec![1; 65537]).await?;
@@ -328,4 +342,45 @@ fn failed_and_interrupted_operations_require_reconnect() -> Result<()> {
     serial.link.fail = false;
     assert!(run(serial.write(&[1])).is_err());
     Ok(())
+}
+
+#[test]
+fn status_heartbeats_do_not_end_a_read_before_its_deadline() -> Result<()> {
+    run(async {
+        let mut serial = adapter(Bridge::Ftdi(FtdiPort::Single))?;
+        serial.configure(SerialSettings::new(9600)?).await?;
+        serial
+            .link
+            .input
+            .extend([Ok(vec![1, 0x60]), Ok(vec![1, 0x60]), Ok(vec![1, 0x60, 42])]);
+        let mut buffer = [0; 1];
+        assert_eq!(
+            serial.read(&mut buffer, Duration::from_millis(10)).await?,
+            1
+        );
+        assert_eq!(buffer, [42]);
+        assert_eq!(
+            serial.link.read_timeouts,
+            [
+                Duration::from_millis(10),
+                Duration::from_millis(8),
+                Duration::from_millis(6)
+            ]
+        );
+        serial.link.input.extend((0..10).map(|_| Ok(vec![1, 0x60])));
+        serial.link.read_timeouts.clear();
+        assert!(matches!(
+            serial.read(&mut buffer, Duration::from_millis(5)).await,
+            Err(Error::Timeout)
+        ));
+        assert_eq!(
+            serial.link.read_timeouts,
+            [
+                Duration::from_millis(5),
+                Duration::from_millis(3),
+                Duration::from_millis(1)
+            ]
+        );
+        Ok(())
+    })
 }

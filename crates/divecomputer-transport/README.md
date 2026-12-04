@@ -165,5 +165,7 @@ bounds its host input drain. Automatic flow control is unsupported. Canceled
 adapter reads or writes require reconnecting; a completed native input timeout can
 be retried, and bytes delivered with that completed timeout are retained. The
 adapter allocates one actual endpoint packet per read and keeps unread tails.
+Its clock must implement `MonotonicClock`; native and browser clocks provide it.
+FTDI idle status packets do not end a read before its original total deadline.
 Synthetic request replays cover configuration, framing, modem lines, BREAK, purge,
 timeouts and cancellation. Hardware traffic remains unverified.

@@ -170,4 +170,14 @@ pub trait Clock {
     async fn sleep(&self, duration: Duration);
 }
 
+/// A clock that can measure elapsed time for one total I/O deadline.
+/// Its epoch is unspecified; readings must not decrease within the process.
+pub trait MonotonicClock: Clock {
+    /// Returns elapsed monotonic time from an unspecified epoch.
+    ///
+    /// # Errors
+    /// The platform supplied an invalid or unavailable clock reading.
+    fn now(&self) -> Result<Duration>;
+}
+
 pub mod storage;
