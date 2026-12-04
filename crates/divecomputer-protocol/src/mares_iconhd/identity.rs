@@ -104,7 +104,7 @@ impl Product {
     pub const fn code(self) -> u16 {
         self.code
     }
-    /// Whether a BlueLink Pro BLE route is documented for this product.
+    /// Whether a `BlueLink` Pro BLE route is documented for this product.
     #[must_use]
     pub const fn supports_ble(self) -> bool {
         self.ble
