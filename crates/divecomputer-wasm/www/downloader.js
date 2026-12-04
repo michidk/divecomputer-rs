@@ -1,11 +1,14 @@
 import { checkFile, readSavedDives, save } from "./files.js";
 import { diveComputerFilters } from "./bluetooth-discovery.js";
+import { hidChoices } from "./hid-profiles.js";
 import { connectGatt } from "./bluetooth-connection.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
 const selectButton = document.getElementById("select-device");
 const serialButton = document.getElementById("serial-download");
 const serialModel = document.getElementById("serial-model");
+const hidButton = document.getElementById("hid-download");
+const hidModel = document.getElementById("hid-model");
 try {
   const bindings = await import("./pkg/divecomputer_wasm.js");
   await bindings.default();
@@ -37,15 +40,28 @@ try {
   document.getElementById("serial-help").textContent = serialAvailable
     ? "Uses Web Serial in Chrome or Edge on desktop. Downloads stay on this device."
     : "Serial downloads need a desktop browser with Web Serial and a current downloader build.";
+  const hidAvailable = Boolean(navigator.hid?.requestDevice && bindings.downloadHidDevice);
+  hidChoices.forEach((choice, index) => {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = choice.label;
+    hidModel.append(option);
+  });
+  document.getElementById("hid-help").textContent = hidAvailable
+    ? "Uses WebHID in Chrome or Edge on desktop. Close other apps using the USB computer."
+    : "USB HID downloads need a desktop browser with WebHID and a current downloader build.";
   let busy = false;
   let selectedDevice = null;
   const updateConnectButton = () => {
+    hidModel.disabled = busy || !hidAvailable;
+    hidButton.disabled = busy || !hidAvailable || hidModel.value === "";
     document.querySelectorAll("#ostc-options input, #ostc-options select").forEach((input) => { input.disabled = busy; });
     serialModel.disabled = busy || !serialAvailable;
     serialButton.disabled = busy || !serialAvailable || serialModel.value === "";
     selectButton.disabled = busy || !bluetoothAvailable;
     downloadButton.disabled = busy || !bluetoothAvailable || !selectedDevice;
   };
+  hidModel.addEventListener("change", updateConnectButton);
   serialModel.addEventListener("change", () => {
     const choice = serialChoices[Number(serialModel.value)];
     document.getElementById("ostc-options").hidden = serialModel.value === "" || !["hw-ostc-legacy", "hw-ostc3"].includes(choice?.metadata.family);
@@ -297,6 +313,37 @@ try {
     }
   });
 
+  hidButton.addEventListener("click", async () => {
+    if (busy || !hidAvailable || hidModel.value === "") return;
+    const choice = hidChoices[Number(hidModel.value)];
+    if (!choice) return;
+    busy = true;
+    updateConnectButton();
+    importFile.disabled = true;
+    const previousResult = result;
+    let phase = "USB device selection";
+    try {
+      const devices = await navigator.hid.requestDevice({filters:choice.filters});
+      if (!devices.length) {
+        setStatus("No USB device was selected. Choose USB device and download to try again.");
+        return;
+      }
+      phase = "USB HID download";
+      beginDownload();
+      setStatus(`Starting download from ${choice.label}…`);
+      result = await bindings.downloadHidDevice(devices[0], choice.handshake, null, receiveDive(choice.label, choice.family));
+      completeDownload(choice.label);
+    } catch (error) {
+      restorePrevious(previousResult);
+      const cancelled = phase === "USB device selection" && error.name === "NotFoundError";
+      setStatus(cancelled ? "No USB device was selected. Choose USB device and download to try again." : `${phase} failed: ${error.message}${preservedMessage(previousResult)}`, !cancelled);
+    } finally {
+      busy = false;
+      updateConnectButton();
+      importFile.disabled = false;
+    }
+  });
+
   saveButton.addEventListener("click", () => {
     const json = JSON.stringify({
       incomplete: result.incomplete ?? false,
@@ -329,7 +376,7 @@ try {
   saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDeviceDiveJson, "application/vnd.dive+json", "divejson"));
   saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportDeviceUddf, "application/xml", "uddf"));
 } catch (error) {
-  selectButton.disabled = serialButton.disabled = serialModel.disabled = true;
+  selectButton.disabled = serialButton.disabled = serialModel.disabled = hidButton.disabled = hidModel.disabled = true;
   downloadButton.disabled = true;
   document.getElementById("import").disabled = true;
   status.classList.add("error");

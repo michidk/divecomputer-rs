@@ -3,6 +3,10 @@
 #[cfg(feature = "ble")]
 mod ble;
 mod clock;
+#[cfg(feature = "hid")]
+mod hid;
+#[cfg(feature = "hid")]
+pub use hid::{HidReports, WebHidLink};
 #[cfg(feature = "serial")]
 mod serial;
 #[cfg(feature = "serial")]

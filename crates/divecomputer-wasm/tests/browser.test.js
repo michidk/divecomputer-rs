@@ -418,3 +418,22 @@ test("OSTC serial options are explicit and saved in the downloader request",asyn
     expect(document.getElementById("status").textContent).toContain("0 dives downloaded");
   } finally {download.mockRestore();}
 });
+
+test("HID chooser runs in the click gesture and keeps interrupted USB downloads", async () => {
+  const metadata={family:"uwatec-smart",modelCode:0x32,serial:"12345"};
+  const raw={metadata,data:new Uint8Array([1,2]),fingerprint:new Uint8Array(4),parseError:"fixture"};
+  let selections=0,release;
+  const hid={requestDevice:({filters})=>{selections++;expect(filters).toContainEqual({vendorId:0x2e6c,productId:0x3201});return Promise.resolve([{}]);}};
+  const download=spyOn(bindings,"downloadHidDevice").mockImplementation(async(_device,handshake,_fp,callback)=>{
+    expect(handshake).toBe("required");callback(raw);await new Promise(resolve=>{release=resolve;});throw new Error("USB disconnected");
+  });
+  try {
+    window.document.body.innerHTML=await Bun.file(new URL("../www/index.html",import.meta.url)).text();globalThis.document=window.document;
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{hid}});
+    await import("../www/downloader.js?scenario=hid-download");
+    const model=document.getElementById("hid-model"),button=document.getElementById("hid-download");
+    expect(model.disabled).toBe(false);expect(button.disabled).toBe(true);model.value="1";model.dispatchEvent(new window.Event("change"));button.click();expect(selections).toBe(1);expect(model.disabled).toBe(true);
+    await new Promise(resolve=>setTimeout(resolve,0));release();await new Promise(resolve=>setTimeout(resolve,0));
+    expect(document.getElementById("status").textContent).toContain("USB disconnected");expect(document.getElementById("status").textContent).toContain("1 dives received");expect(document.getElementById("save").hidden).toBe(false);expect(button.disabled).toBe(false);
+  } finally {download.mockRestore();}
+});

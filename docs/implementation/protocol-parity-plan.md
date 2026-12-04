@@ -38,7 +38,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [halcyon-symbios](../spec/families/halcyon-symbios.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [hw-ostc-legacy](../spec/families/hw-ostc-legacy.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
-| [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [mares-nemo-puck-darwin](../spec/families/mares-nemo-puck-darwin.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |

@@ -7,6 +7,7 @@ transport trait from `divecomputer-core`.
 | Feature | Target | Backend |
 | --- | --- | --- |
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
+| `hid` | browser | `web::WebHidLink`, Suunto EON and Uwatec Smart report conventions |
 | `files` | native / WASI | `files::MountedFiles`, read-only selected directory |
 | — | browser | `web::WebClock` (`setTimeout`) |
 
@@ -33,3 +34,12 @@ outstanding read so late data cannot disappear into an abandoned reader.
 Reconfiguration closes and reopens the port after releasing both stream locks.
 Browser APIs have no driver-level flush; purge drains up to 1 MiB until idle.
 This backend does not claim to implement native OS serial access.
+
+## WebHID
+
+The `hid` feature exports `web::WebHidLink` and `HidReports`. Choose the device
+with `navigator.hid.requestDevice()` in a user gesture, then select the family’s
+report convention. The backend strips and restores Suunto report ID `3F` and
+uses API report ID zero for unnumbered Uwatec reports. Its input queue is bounded;
+overflow and malformed report lengths fail the session. Await `close()` even
+when the protocol fails. Dropping detaches events but cannot await device release.

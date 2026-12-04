@@ -47,6 +47,14 @@
         <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
         <p id="serial-help" class="muted">Checking Web Serial support…</p>
       </details>
+      <details class="raw-import" id="hid-controls">
+        <summary>Connect with a USB HID cable</summary>
+        <p>Connect a Suunto EON-family or supported Scubapro USB computer. For Scubapro, choose whether to send the startup handshake. The protocol sources document both variants.</p>
+        <label for="hid-model">Dive computer</label>
+        <select id="hid-model" disabled><option value="">Choose a model</option></select>
+        <button id="hid-download" type="button" disabled aria-describedby="hid-help">Choose USB device and download</button>
+        <p id="hid-help" class="muted">Checking WebHID support…</p>
+      </details>
       <details class="raw-import">
         <summary>Reopen a raw JSON backup</summary>
         <p>Open a file previously saved with “Save raw dives (JSON)” in this downloader to export it as DiveJSON or UDDF without reconnecting your dive computer.</p>

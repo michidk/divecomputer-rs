@@ -182,7 +182,7 @@ One implementation per transport kind wherever a crate covers native and web:
 |------|----------------|-----------------|-------|
 | Raw USB, USB-serial chips | `nusb` | `nusb` (WebUSB backend since 0.2.6) | FTDI, CP210x, PL2303 and CDC-ACM drivers written once on top of `nusb`; on desktop browsers Web Serial is preferred because OS drivers claim these chips |
 | Serial (OS driver) | **open** — see dependency policy | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
-| USB HID | **open**: `hidra` (native + WebHID, young) or `async-hid` + `web-sys` | as left | Wrapped behind `PacketLink` so the choice is replaceable |
+| USB HID | **open** | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
 | BLE | `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
 | Files | `std::fs` | browser `File`/`FileSystemHandle` | Garmin, Divesoft, XDeep |
 
