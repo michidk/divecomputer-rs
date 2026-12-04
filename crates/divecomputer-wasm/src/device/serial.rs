@@ -13,6 +13,8 @@ use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::SerialPort;
 
+mod legacy;
+
 /// Downloads via a user-selected Web Serial port and always awaits port cleanup.
 /// `metadata` names the family, optional modelCode, serial and parsing context.
 /// Pelagic requires a modelCode for cable baud setup; identity is read from hardware.
@@ -82,6 +84,13 @@ impl Download<'_> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
             "pelagic-atom2" => self.pelagic(stream).await?,
+            "cressi-edy" => self.edy(stream).await?,
+            "cressi-leonardo" => self.leonardo(stream).await?,
+            "suunto-solution-eon" => self.solution(stream).await?,
+            "suunto-vyper" => {
+                firmware = self.vyper(stream).await?;
+            }
+            "sporasub-sp2" => self.sporasub(stream).await?,
             "citizen-aqualand" => self.citizen(stream).await?,
             "diverite-nitekq" => self.nitekq(stream).await?,
             "zeagle-n2ition3" => self.zeagle(stream).await?,

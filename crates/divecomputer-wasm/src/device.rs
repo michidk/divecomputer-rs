@@ -12,6 +12,7 @@ use web_sys::BluetoothDevice;
 mod extra;
 mod mares;
 mod metadata;
+mod models;
 mod pelagic;
 pub mod serial;
 pub(crate) use metadata::{ParserContext, RawMetadata};

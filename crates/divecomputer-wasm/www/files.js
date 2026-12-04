@@ -33,15 +33,18 @@ export function readSavedDives(text, parse) {
   if (!saved || !Array.isArray(saved.dives) || !saved.dives.length) {
     throw new Error("Choose a raw JSON backup saved by the downloader. Use the converter for DiveJSON or UDDF.");
   }
-  const bytes = (hex, label, exactLength) => {
+  const bytes = (hex, label, exactLength, allowEmpty = false) => {
+    if (allowEmpty && hex === "") return new Uint8Array();
     if (typeof hex !== "string" || !/^(?:[0-9a-f]{2})+$/i.test(hex) || (exactLength && hex.length !== exactLength * 2)) {
       throw new Error(`Invalid ${label}: expected ${exactLength ? `${exactLength} bytes of ` : ""}hexadecimal data.`);
     }
     return Uint8Array.from(hex.match(/../g), (byte) => Number.parseInt(byte, 16));
   };
   const family = saved.family === undefined ? "shearwater" : saved.family;
-  const lengths = new Map([["shearwater", 4], ["pelagic-atom2", 0], ["suunto-eonsteel", 4], ["deepblu-cosmiq", 6], ["garmin-descent", 4], ["halcyon-symbios", 4], ["divesystem-idive", 4], ["uwatec-smart", 4], ["citizen-aqualand", 0], ["diverite-nitekq", 0], ["mclean-extreme", 0], ["tecdiving-divecomputereu", 0], ["zeagle-n2ition3", 0], ["mares-genius", 4], ["deepsix-excursion", 0]]);
-  const fingerprintLength = lengths.get(family);
+  const lengths = new Map([["cressi-edy", 0], ["cressi-leonardo", 5], ["suunto-solution-eon", 0], ["suunto-vyper", 5], ["sporasub-sp2", 6], ["shearwater", 4], ["pelagic-atom2", 0], ["suunto-eonsteel", 4], ["deepblu-cosmiq", 6], ["garmin-descent", 4], ["halcyon-symbios", 4], ["divesystem-idive", 4], ["uwatec-smart", 4], ["citizen-aqualand", 8], ["diverite-nitekq", 6], ["mclean-extreme", 4], ["tecdiving-divecomputereu", 7], ["zeagle-n2ition3", 16], ["mares-genius", 4], ["deepsix-excursion", 0]]);
+  let fingerprintLength = lengths.get(family);
+  const solution = family === "suunto-solution-eon" && saved.parserContext?.family === family && saved.parserContext.model === "solution";
+  if (family === "suunto-solution-eon" && !solution) fingerprintLength = 5;
   if (fingerprintLength === undefined) throw new Error("Unknown backup protocol family.");
   if (family === "pelagic-atom2" && (!Number.isInteger(saved.modelCode) || saved.modelCode < 0 || saved.modelCode > 65535)) {
     throw new Error("Pelagic backups require a numeric modelCode.");
@@ -53,7 +56,8 @@ export function readSavedDives(text, parse) {
   const dives = saved.dives.map((entry, index) => {
     if (!entry || typeof entry !== "object") throw new Error(`Invalid dive ${index + 1}.`);
     const data = bytes(entry.data, `data for dive ${index + 1}`);
-    const fingerprint = bytes(entry.fingerprint, `fingerprint for dive ${index + 1}`, fingerprintLength);
+    const fingerprint = bytes(entry.fingerprint, `fingerprint for dive ${index + 1}`, fingerprintLength, solution);
+    if (solution && fingerprint.length !== 0) throw new Error("Solution backups have no fingerprint.");
     if (family === "pelagic-atom2" && ![8, 16, 32].includes(fingerprint.length)) {
       throw new Error("Invalid Pelagic fingerprint: expected a complete 8, 16 or 32 byte logbook entry.");
     }

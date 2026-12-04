@@ -3,10 +3,20 @@ use divecomputer_core::{Error, dive::Dive};
 use divecomputer_protocol::pelagic_atom2;
 use serde::{Deserialize, Serialize};
 
+/// Explicit format selection for Suunto devices with no wire model identification.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum LegacySuuntoModel {
+    Solution,
+    Eon,
+}
+
 /// Context required to interpret records that do not describe their own layout.
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "suunto-solution-eon")]
+    SuuntoLegacy { model: LegacySuuntoModel },
     #[serde(rename = "divesystem-idive")]
     Idive { firmware: u32 },
     #[serde(rename = "uwatec-smart")]
@@ -18,12 +28,24 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::SuuntoLegacy { .. } => "suunto-solution-eon",
             Self::Idive { .. } => "divesystem-idive",
             Self::Uwatec { .. } => "uwatec-smart",
         }
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::SuuntoLegacy { model } => divecomputer_protocol::suunto_solution_eon::parse(
+                match model {
+                    LegacySuuntoModel::Solution => {
+                        divecomputer_protocol::suunto_solution_eon::Model::Solution
+                    }
+                    LegacySuuntoModel::Eon => {
+                        divecomputer_protocol::suunto_solution_eon::Model::Eon
+                    }
+                },
+                data,
+            )?,
             Self::Idive { firmware } => {
                 let identity = divecomputer_protocol::divesystem_idive::Identity::new(
                     metadata
@@ -102,7 +124,7 @@ impl RawMetadata {
                 .ok_or(Error::Unsupported("Pelagic records require referenceYear"))?;
             pelagic_atom2::parse_with_year(data, pelagic_atom2::Model::from_code(model)?, year)?
         } else {
-            family.parse(data, self.model_code)?
+            super::models::parse(self, family, data)?
         };
         if let Some(serial) = &self.serial {
             if serial.is_empty()

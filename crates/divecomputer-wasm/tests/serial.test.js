@@ -78,3 +78,128 @@ test("serial routes reject unsupported families before opening a port", async ()
   await expect(downloadSerialDevice(port,{family:"made-up"},null,null)).rejects.toThrow("not implemented");
   expect(port.events).toEqual([]);
 });
+
+function eonMemory() {
+  const raw = new Uint8Array(17);
+  raw.set([20,0x80,32,0x26,0x11,0x29,0x12,0x34,10,0x7e,0xf6,0x80,50,0],3);
+  const memory = new Uint8Array(2304);
+  memory[0x11d] = 0x80;
+  memory.set(raw,0x120);
+  memory[0x120+raw.length] = 0x82;
+  return memory;
+}
+function backup(result) {
+  return JSON.stringify({...result, dives:result.dives.map((r)=>({data:hex(r.data),fingerprint:hex(r.fingerprint)}))});
+}
+
+test("EON serial downloads retain explicit format context for backup parsing", async () => {
+  const memory = eonMemory();
+  const port = new Port();
+  port.exchange = (request) => {
+    expect(Array.from(request)).toEqual([0x50]);
+    port.push([...memory,memory.reduce((a,b)=>a+b,0)&255]);
+  };
+  const metadata = {family:"suunto-solution-eon",parserContext:{family:"suunto-solution-eon",model:"eon"}};
+  const received = [];
+  const result = await downloadSerialDevice(port,metadata,null,(dive)=>received.push(dive));
+  expect(result.parserContext).toEqual(metadata.parserContext);
+  expect(received).toHaveLength(1);
+  expect(received[0].parseError).toBeUndefined();
+  expect(received[0].dive.start).toBe("2026-11-29T12:34:00");
+  expect(received[0].dive.samples).toHaveLength(2);
+  expect(readSavedDives(backup(result),parseDeviceDive).dives[0].dive).toEqual(received[0].dive);
+  expect(port.events[0][1]).toMatchObject({baudRate:1200,stopBits:2});
+  expect(port.events.filter(([kind,signals])=>kind==="signals" && signals.dataTerminalReady !== undefined)).toEqual([["signals",{dataTerminalReady:false}]]);
+  expect(port.events.at(-1)).toEqual(["close"]);
+  const again = new Port();
+  // Reuse the same image while stopping at the saved fingerprint.
+  again.exchange = () => again.push([...memory,memory.reduce((a,b)=>a+b,0)&255]);
+  expect((await downloadSerialDevice(again,metadata,result.dives[0].fingerprint,null)).dives).toHaveLength(0);
+});
+
+test("EON serial checksum errors still clear DTR and close the port", async () => {
+  const port = new Port();
+  port.exchange = () => port.push([...new Uint8Array(2304),1]);
+  await expect(downloadSerialDevice(port,{family:"suunto-solution-eon",parserContext:{family:"suunto-solution-eon",model:"eon"}},null,null)).rejects.toThrow();
+  expect(port.events).toContainEqual(["signals",{dataTerminalReady:false}]);
+  expect(port.events.at(-1)).toEqual(["close"]);
+  const unopened = new Port();
+  await expect(downloadSerialDevice(unopened,{family:"suunto-solution-eon"},null,null)).rejects.toThrow("explicit");
+  expect(unopened.events).toEqual([]);
+});
+
+// Independent CRC implementation for the synthetic device, not the production codec.
+function crc3740(bytes) {
+  let value = 0xffff;
+  for (const byte of bytes) {
+    value ^= byte << 8;
+    for (let bit=0;bit<8;bit++) value = ((value<<1) ^ ((value&0x8000) ? 0x1021 : 0)) & 0xffff;
+  }
+  return value;
+}
+
+test("Leonardo serial dump preserves model and serial for parsing and export", async () => {
+  const memory = new Uint8Array(32000).fill(255);
+  const word = (at,value) => { memory[at]=value&255; memory[at+1]=value>>>8; };
+  memory.set([1,0x12,0x34,0x56]);
+  word(0x64,0x100); word(0x66,0x143e);
+  memory.fill(0,0x100,0x152);
+  word(0x102,0x1438); word(0x104,0x143c); word(0x106,1);
+  memory.set([24,3,15,10,20],0x108); memory[0x119]=21;
+  word(0x1438,0x143c); word(0x143a,123); word(0x143c,0x1438);
+  const port = new Port();
+  port.exchange = (request) => {
+    expect(new TextDecoder().decode(request)).toBe("{123DBA}");
+    port.push(new TextEncoder().encode("{!D5B3}"));
+    port.push(memory);
+    port.push(new TextEncoder().encode(crc3740(memory).toString(16).toUpperCase().padStart(4,"0")));
+  };
+  const result = await downloadSerialDevice(port,{family:"cressi-leonardo"},null,null);
+  expect(result.modelCode).toBe(1);
+  expect(result.serial).toBe(String(0x563412));
+  expect(result.dives).toHaveLength(1);
+  expect(result.dives[0].parseError).toBeUndefined();
+  expect(result.dives[0].dive.samples[0].depth).toBe(12.3);
+  expect(readSavedDives(backup(result),parseDeviceDive).dives[0].dive).toEqual(result.dives[0].dive);
+  expect(JSON.parse(exportDeviceDiveJson([result.dives[0].data],result)).dives).toHaveLength(1);
+  expect(port.events.at(-1)).toEqual(["close"]);
+  expect(()=>parseDeviceDive(result.dives[0].data,{family:"cressi-leonardo",modelCode:1,serial:"16777216"})).toThrow("24-bit");
+  expect(()=>parseDeviceDive(result.dives[0].data,{family:"cressi-leonardo",modelCode:256,serial:"1"})).toThrow("8-bit");
+  expect(()=>parseDeviceDive(result.dives[0].data,{family:"cressi-leonardo",parserContext:{family:"suunto-solution-eon",model:"eon"}})).toThrow("conflicts");
+});
+
+test("legacy parser dispatch respects Vyper/Spyder model and Edy/SP2 layouts", () => {
+  for (const [modelCode,spyder] of [[1,true],[10,false]]) {
+    const raw = new Uint8Array(spyder ? 17 : 22);
+    raw[3]=20; raw[5]=100;
+    if (!spyder) raw[6]=32;
+    raw.set([26,11,29,12,34],spyder ? 6 : 9);
+    raw.set(spyder ? [20,0x7e,0xec,0x80,10,50] : [20,0x7e,0xec,0x80,10,0,50,0],spyder ? 11 : 14);
+    const parsed = parseDeviceDive(raw,{family:"suunto-vyper",modelCode});
+    expect(parsed.start).toBe("2026-11-29T12:34:00");
+    expect(parsed.samples.length).toBeGreaterThan(0);
+    expect(()=>parseDeviceDive(raw,{family:"suunto-vyper",modelCode:999})).toThrow("known modelCode");
+  }
+  const edy = new Uint8Array(34);
+  for (const [at,digits] of [[8,[2,4]],[10,[12]],[11,[1,5]],[25,[1,2,3]],[28,[1,0]],[30,[2,0]],[46,[2,1]],[44,[15]]]) {
+    digits.forEach((value,i)=> { const n=at+i; edy[n>>1]=(n%2) ? (edy[n>>1]&240)|value : (edy[n>>1]&15)|(value<<4); });
+  }
+  edy.set([1,0x23],32);
+  expect(parseDeviceDive(edy,{family:"cressi-edy",modelCode:8}).samples[0].depth).toBe(12.3);
+  expect(()=>parseDeviceDive(edy,{family:"cressi-edy"})).toThrow("modelCode");
+  const sp2 = new Uint8Array(36);
+  sp2[0]=1; sp2.set([29,11,26,30,20,10,15,1],2);
+  sp2.set([0xd2,4],20); sp2[26]=9;
+  new DataView(sp2.buffer).setUint32(32,0x04d2 | (0x01c2<<14) | (0x4b<<24),true);
+  expect(parseDeviceDive(sp2,{family:"sporasub-sp2"}).samples[0].depth).toBe(12.34);
+});
+
+test("Solution backups preserve empty fingerprints and explicit model selection", () => {
+  const raw = new Uint8Array([0,0,0,0x7d,5,0x81,0x80,2]);
+  const saved = {family:"suunto-solution-eon",parserContext:{family:"suunto-solution-eon",model:"solution"},dives:[{data:hex(raw),fingerprint:""}]};
+  const restored = readSavedDives(JSON.stringify(saved),parseDeviceDive);
+  expect(restored.dives[0].parseError).toBeUndefined();
+  expect(restored.dives[0].dive.duration).toBe(300000);
+  expect(restored.dives[0].fingerprint).toHaveLength(0);
+  expect(()=>readSavedDives(JSON.stringify({...saved,parserContext:{family:saved.family,model:"eon"}}),parseDeviceDive)).toThrow("fingerprint");
+});
