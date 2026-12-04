@@ -3,8 +3,6 @@ use super::Download;
 use crate::device::ParserContext;
 use divecomputer_core::{
     Error,
-    bytes::Reader,
-    dive::RawDive,
     transport::{SerialControl, SerialSettings},
 };
 use divecomputer_protocol::{cressi_goa, divesystem_idive as idive, seac_screen};
@@ -15,32 +13,19 @@ impl Download<'_> {
     pub(super) async fn goa(&mut self, stream: &mut WebSerialStream) -> Result<String, JsError> {
         let mut session = cressi_goa::Session::open(stream, WebClock).await?;
         let identity = session.identity();
-        let canonical: Vec<u8> = Reader::new(&identity.raw)
-            .slice(0, 9)?
-            .iter()
-            .copied()
-            .chain(identity.format.to_le_bytes())
-            .collect();
         self.metadata.parser_context = Some(ParserContext::Goa {
-            identity: canonical
-                .try_into()
-                .map_err(|_| JsError::new("Goa identity context length"))?,
+            identity: crate::device::contexts::goa_identity(identity)?,
         });
         self.metadata.model_code = Some(u16::from(identity.model));
         self.metadata.serial = Some(identity.serial.to_string());
         let firmware = identity.firmware.to_string();
-        let result = session.download(self.fingerprint).await;
+        let result = session
+            .download_with_callback(self.fingerprint, |record| {
+                self.emit(&crate::device::contexts::goa_backup(record))
+            })
+            .await;
         let closed = session.close().await;
-        let records = result?;
-        // Each record retains the complete index entry before its unchanged log bytes.
-        for record in records {
-            let mut data = record.entry.raw;
-            data.extend_from_slice(record.dive.data());
-            let raw = RawDive::new(record.dive.fingerprint().to_vec(), data);
-            if self.emit(&raw).is_break() {
-                break;
-            }
-        }
+        result?;
         closed?;
         Ok(firmware)
     }

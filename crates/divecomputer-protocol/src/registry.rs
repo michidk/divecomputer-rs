@@ -262,4 +262,10 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         service: "0000fcef-0000-1000-8000-00805f9b34fb",
         roles: BleRoles::Discover,
     },
+    #[cfg(feature = "cressi-goa")]
+    BleProfile {
+        family: Family::CressiGoa,
+        service: "6e400001-b5a3-f393-e0a9-e50e24dc10b8",
+        roles: BleRoles::Discover,
+    },
 ];

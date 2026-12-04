@@ -3,20 +3,14 @@ import init,{downloadSerialDevice,parseDeviceDive,exportDeviceDiveJson} from "..
 import {readSavedDives} from "../www/files.js";
 import {Port,backup,crc3740} from "./support/serial.js";
 await init({module_or_path:await Bun.file(new URL("../www/pkg/divecomputer_wasm_bg.wasm",import.meta.url)).arrayBuffer()});
+import {goaRecord} from "./support/cressi.js";
 import {seacRecord} from "./support/seac.js";
 const le32=(n)=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
 function goaFrame(command,payload=[]) {
   const body=[payload.length,command,...payload],crc=crc3740(body,0);
   return [0xaa,0xaa,0xaa,...body,crc&255,crc>>>8,0x55];
 }
-function goaRecord() {
-  const raw=new Uint8Array(84);
-  raw[0]=7;raw[2]=4;raw.set([0xe8,7,3,15,10,20],4);raw[10]=1;raw[18]=21;
-  raw.set([0xf5,3],23);
-  new DataView(raw.buffer).setUint16(80,crc3740(raw.slice(0,80)),true);
-  new DataView(raw.buffer).setUint16(82,123<<2,true);
-  return raw;
-}
+
 test("Goa cable preserves index entry and firmware context through raw backup and export",async()=> {
   const raw=goaRecord(); const entry=new Uint8Array(15);entry[0]=7;entry.set(raw.slice(4,10),3);
   const port=new Port();let bulkState=0;let quit=false;

@@ -331,3 +331,43 @@ fn temperature_depth_and_surface_words_use_elapsed_time() {
     assert_eq!(dive.samples[1].depth.unwrap().metres(), 0.0);
     assert_eq!(dive.samples[2].time.as_millis(), 3000);
 }
+
+#[test]
+fn ble_callback_delivery_survives_later_failure_and_can_stop_before_it() {
+    run(async {
+        for stop in [false, true] {
+            let mut newest_entry = entry();
+            newest_entry[..2].copy_from_slice(&8u16.to_le_bytes());
+            let mut entries = entry();
+            entries.extend(newest_entry);
+            let mut newest_log = log();
+            newest_log[..2].copy_from_slice(&8u16.to_le_bytes());
+            let crc = CRC_16_IBM_3740.checksum(&newest_log[..80]);
+            newest_log[80..82].copy_from_slice(&crc.to_le_bytes());
+            let link = BleReplay {
+                exchanges: vec![
+                    (vec![2, 0], notifications(&entries)),
+                    (vec![3, 0, 8], notifications(&newest_log)),
+                ]
+                .into(),
+                incoming: VecDeque::new(),
+            };
+            let mut session = BleSession::new(link, Timer, Identity::parse(&identity()).unwrap());
+            let mut delivered = Vec::new();
+            let result = session
+                .download_with_callback(None, |record| {
+                    delivered.push(record);
+                    if stop {
+                        core::ops::ControlFlow::Break(())
+                    } else {
+                        core::ops::ControlFlow::Continue(())
+                    }
+                })
+                .await;
+            assert_eq!(delivered.len(), 1);
+            assert_eq!(delivered[0].entry.number, 8);
+            assert_eq!(result.is_ok(), stop);
+            assert!(parse(&delivered[0]).is_ok());
+        }
+    });
+}

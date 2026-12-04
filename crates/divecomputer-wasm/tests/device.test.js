@@ -36,7 +36,7 @@ test("new WebAssembly bindings expose executable family routes", () => {
   expect(typeof bindings.parseDeviceDive).toBe("function");
   expect(typeof bindings.downloadDevice).toBe("function");
   expect(bindings.bluetoothProfiles().map((profile) => profile.family)).toEqual([
-    "shearwater", "pelagic-atom2", "pelagic-atom2", "suunto-eonsteel", "halcyon-symbios", "divesystem-idive", "uwatec-smart", "mares-genius", "garmin-descent", "garmin-descent", "pelagic-i330r", "seac-screen", "divesoft-freedom",
+    "shearwater", "pelagic-atom2", "pelagic-atom2", "suunto-eonsteel", "halcyon-symbios", "divesystem-idive", "uwatec-smart", "mares-genius", "garmin-descent", "garmin-descent", "pelagic-i330r", "seac-screen", "divesoft-freedom", "cressi-goa",
   ]);
 });
 

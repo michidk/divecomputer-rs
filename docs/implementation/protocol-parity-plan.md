@@ -27,7 +27,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [citizen-aqualand](../spec/families/citizen-aqualand.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [cochran-commander](../spec/families/cochran-commander.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [cressi-edy](../spec/families/cressi-edy.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
-| [cressi-goa](../spec/families/cressi-goa.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
+| [cressi-goa](../spec/families/cressi-goa.md) | Implemented with GATT role discovery; CI pending | Implemented; synthetic cable replay passed | Open |
 | [cressi-leonardo](../spec/families/cressi-leonardo.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [deepblu-cosmiq](../spec/families/deepblu-cosmiq.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [deepsix-excursion](../spec/families/deepsix-excursion.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
@@ -85,4 +85,4 @@ and portability checks in commit 0028dd3.
 
 Atomic Cobalt now has a WebUSB application route with explicit density,
 short-transfer and logbook policies, plus synthetic USB lifecycle and backup tests.
-CI validation is pending for this addition. Native USB remains open.
+Synthetic WebUSB and browser chooser tests passed in commit 3ebb9e8. Native USB remains open.

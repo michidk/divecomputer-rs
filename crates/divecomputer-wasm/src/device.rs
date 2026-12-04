@@ -10,16 +10,17 @@ use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
 mod contexts;
+mod cressi;
 mod discovered;
 mod divesoft;
 mod extra;
-pub mod files;
-pub mod hid;
-pub mod i330r;
 mod mares;
 mod metadata;
 mod models;
 mod pelagic;
+pub mod files;
+pub mod hid;
+pub mod i330r;
 pub mod serial;
 pub mod usb;
 pub(crate) use metadata::{ParserContext, RawMetadata};
@@ -358,6 +359,9 @@ async fn download_family(
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
     match family {
+        "cressi-goa" => {
+            cressi::download(device, fingerprint, dives, callback, callback_error).await
+        }
         "pelagic-atom2" => {
             pelagic::download(
                 device,

@@ -9,6 +9,7 @@ const namePrefixes = [
   "EON", "Suunto D5", "Descent",
   "IQ1204", "SPROXX", "Z1", "DS", "IX5M", "RATIO-",
   "EXCURSION", "Crest-CR4", "CENTAURI", "ALPHA", "COSMIQ",
+  "1_", "2_", "3_", "4_", "5_", "6_", "9_", "a_",
   "S1", "Freedom", "Liberty", "H01", "H07", "Tablet", "McLean Extreme",
 ];
 

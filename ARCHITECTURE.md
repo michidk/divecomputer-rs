@@ -319,3 +319,10 @@ and closes the device to cancel timed-out I/O. Hosts await interface release and
 device close after success or failure. Cobalt raw backups retain the selected
 short-transfer policy, physical/simulator log choice and water density in kg/m³.
 Density is an explicit host assumption used for pressure-to-depth conversion.
+
+Cressi Goa-family BLE uses property-based role discovery, then reads the three
+identity characteristics as 5, 2 and 2 bytes. Unknown or ambiguous GATT roles fail
+before protocol commands. The saved canonical identity includes the resolved format,
+and each raw record keeps its complete index entry followed by the unchanged log.
+Serial and BLE sessions expose streaming callbacks so each record reaches the host
+before another is requested; the collecting API remains available for library users.

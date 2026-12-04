@@ -166,6 +166,38 @@ impl WebBluetoothLink {
         result
     }
 
+    /// Reads a bounded characteristic value using the connected GATT server.
+    /// Services must already be permitted by the browser's device-selection request.
+    /// This does not consume queued notifications.
+    ///
+    /// # Errors
+    /// Service/characteristic lookup, read failure or a value exceeding `max_len`.
+    pub async fn read_characteristic(
+        &self,
+        service: &str,
+        characteristic: &str,
+        max_len: usize,
+    ) -> Result<Vec<u8>> {
+        let service = self
+            .server
+            .get_primary_service_with_str(service)
+            .await
+            .map_err(js_error)?;
+        let characteristic = service
+            .get_characteristic_with_str(characteristic)
+            .await
+            .map_err(js_error)?;
+        let value = characteristic.read_value().await.map_err(js_error)?;
+        if value.byte_length() > max_len {
+            return Err(Error::Protocol("GATT read exceeds value limit".into()));
+        }
+        let offset = u32::try_from(value.byte_offset())
+            .map_err(|_| Error::Unsupported("GATT value offset"))?;
+        let length = u32::try_from(value.byte_length())
+            .map_err(|_| Error::Unsupported("GATT value length"))?;
+        Ok(Uint8Array::new_with_byte_offset_and_length(&value.buffer(), offset, length).to_vec())
+    }
+
     async fn subscribe(
         server: BluetoothRemoteGattServer,
         write: BluetoothRemoteGattCharacteristic,

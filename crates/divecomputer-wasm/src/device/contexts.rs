@@ -1,5 +1,9 @@
 //! Lossless reconstruction of download context carried alongside raw browser records.
-use divecomputer_core::{Error, Result, bytes::Reader, dive::Dive};
+use divecomputer_core::{
+    Error, Result,
+    bytes::Reader,
+    dive::{Dive, RawDive},
+};
 use divecomputer_protocol::cressi_goa;
 
 pub(super) fn parse_goa(identity: &[u8; 11], data: &[u8]) -> Result<Dive> {
@@ -62,4 +66,20 @@ pub(super) fn parse_sensus(
     let mut dive = parse(data, &ParseOptions::new(identity, host))?;
     dive.utc_offset = Some(0);
     Ok(dive)
+}
+
+pub(super) fn goa_identity(identity: &cressi_goa::Identity) -> Result<[u8; 11]> {
+    Reader::new(&identity.raw)
+        .slice(0, 9)?
+        .iter()
+        .copied()
+        .chain(identity.format.to_le_bytes())
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(|_| Error::Unsupported("Goa identity context length"))
+}
+pub(super) fn goa_backup(record: cressi_goa::Record) -> RawDive {
+    let mut bytes = record.entry.raw;
+    bytes.extend_from_slice(record.dive.data());
+    RawDive::new(record.dive.fingerprint().to_vec(), bytes)
 }

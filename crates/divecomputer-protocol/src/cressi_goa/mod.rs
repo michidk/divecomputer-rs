@@ -7,7 +7,7 @@
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
 use alloc::vec::Vec;
-use core::time::Duration;
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer_core::{
     Error, Result,
     checksum::CRC_16_XMODEM,
@@ -306,6 +306,25 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     ///
     /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
     pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Vec<Record>> {
+        let mut records = Vec::new();
+        self.download_with_callback(fingerprint, |record| {
+            records.push(record);
+            ControlFlow::Continue(())
+        })
+        .await?;
+        Ok(records)
+    }
+    /// Delivers each record before requesting another, newest first.
+    /// A callback break stops before any further dive request. Previously delivered
+    /// records remain available to the caller if a later request fails.
+    ///
+    /// # Errors
+    /// Invalid fingerprints, malformed responses, checksum or transport failures.
+    pub async fn download_with_callback(
+        &mut self,
+        fingerprint: Option<&[u8]>,
+        mut callback: impl FnMut(Record) -> ControlFlow<()>,
+    ) -> Result<()> {
         if fingerprint.is_some_and(|f| f.len() != 6) {
             return Err(invalid("Goa fingerprint length"));
         }
@@ -316,7 +335,6 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         };
         let payload = self.request_bulk(cmd, &[]).await?;
         let entries = index(&self.identity, &payload)?;
-        let mut out = Vec::new();
         for entry in entries.into_iter().rev() {
             if entry.number == 0 || fingerprint == Some(entry.fingerprint.as_slice()) {
                 break;
@@ -324,9 +342,11 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             let data = self
                 .request_bulk(CMD_DIVE, &entry.number.to_le_bytes())
                 .await?;
-            out.push(record(&self.identity, entry, data)?);
+            if callback(record(&self.identity, entry, data)?).is_break() {
+                break;
+            }
         }
-        Ok(out)
+        Ok(())
     }
     /// Sets the device's local civil clock, checking the date and time first.
     ///
@@ -434,21 +454,41 @@ impl<L: PacketLink, C: Clock> BleSession<L, C> {
     ///
     /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
     pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Vec<Record>> {
+        let mut records = Vec::new();
+        self.download_with_callback(fingerprint, |record| {
+            records.push(record);
+            ControlFlow::Continue(())
+        })
+        .await?;
+        Ok(records)
+    }
+    /// Delivers each record before requesting another, newest first.
+    /// A callback break stops before any further dive request. Previously delivered
+    /// records remain available to the caller if a later request fails.
+    ///
+    /// # Errors
+    /// Invalid fingerprints, malformed responses, checksum or transport failures.
+    pub async fn download_with_callback(
+        &mut self,
+        fingerprint: Option<&[u8]>,
+        mut callback: impl FnMut(Record) -> ControlFlow<()>,
+    ) -> Result<()> {
         if fingerprint.is_some_and(|f| f.len() != 6) {
             return Err(invalid("Goa fingerprint length"));
         }
         let payload = self.request(&[2, 0]).await?;
         let entries = index(&self.identity, &payload)?;
-        let mut out = Vec::new();
         for entry in entries.into_iter().rev() {
             if entry.number == 0 || fingerprint == Some(entry.fingerprint.as_slice()) {
                 break;
             }
             let [hi, lo] = entry.number.to_be_bytes();
             let data = self.request(&[3, hi, lo]).await?;
-            out.push(record(&self.identity, entry, data)?);
+            if callback(record(&self.identity, entry, data)?).is_break() {
+                break;
+            }
         }
-        Ok(out)
+        Ok(())
     }
     /// Returns the BLE link; no BLE shutdown command exists.
     pub fn into_inner(self) -> L {
