@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) mod mares;
 pub(crate) mod ostc;
+pub(crate) mod uwatec;
 
 /// Explicit format selection for Suunto devices with no wire model identification.
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -48,6 +49,8 @@ pub(crate) enum ParserContext {
     Idive { firmware: u32 },
     #[serde(rename = "uwatec-smart")]
     Uwatec {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        serial_handshake: Option<uwatec::SerialHandshake>,
         device_ticks: u32,
         host_unix_millis: i64,
     },
@@ -136,6 +139,7 @@ impl ParserContext {
             Self::Uwatec {
                 device_ticks,
                 host_unix_millis,
+                ..
             } => {
                 let code = metadata
                     .model_code

@@ -22,6 +22,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     let mut choices = Vec::new();
     let metadata = base_metadata;
     add_mares(&mut choices);
+    add_smart(&mut choices);
     for (family, label) in SIMPLE_CHOICES.iter().copied() {
         choices.push(Choice {
             label: label.into(),
@@ -111,6 +112,21 @@ const SIMPLE_CHOICES: &[(&str, &str)] = &[
 ];
 
 const MODEL_CHOICES: &[(&str, u16, &str)] = &[
+    (
+        "shearwater",
+        2,
+        "Shearwater Predator (Bluetooth classic serial port)",
+    ),
+    (
+        "shearwater",
+        3,
+        "Shearwater Petrel family V1 (Bluetooth classic serial port)",
+    ),
+    (
+        "shearwater",
+        14,
+        "Shearwater Perdix 3 V2 (Bluetooth classic serial port)",
+    ),
     ("reefnet-sensus", 1, "ReefNet Sensus"),
     ("reefnet-sensus", 2, "ReefNet Sensus Pro"),
     ("reefnet-sensus", 3, "ReefNet Sensus Ultra"),
@@ -162,6 +178,31 @@ fn add_mares(choices: &mut Vec<Choice>) {
     {
         let mut metadata = base_metadata(family);
         metadata.parser_context = Some(context);
+        choices.push(Choice {
+            label: label.into(),
+            metadata,
+        });
+    }
+}
+
+fn add_smart(choices: &mut Vec<Choice>) {
+    use super::super::metadata::uwatec::SerialHandshake;
+    for (handshake, label) in [
+        (
+            SerialHandshake::Required,
+            "Uwatec Meridian / Mantis / Chromis cradle (with handshake)",
+        ),
+        (
+            SerialHandshake::Skip,
+            "Uwatec Meridian / Mantis / Chromis cradle (without handshake)",
+        ),
+    ] {
+        let mut metadata = base_metadata("uwatec-smart");
+        metadata.parser_context = Some(ParserContext::Uwatec {
+            serial_handshake: Some(handshake),
+            device_ticks: 0,
+            host_unix_millis: 0,
+        });
         choices.push(Choice {
             label: label.into(),
             metadata,

@@ -136,6 +136,27 @@ pub enum Model {
 }
 
 impl Model {
+    /// Numeric model code, including unrecognized values retained by identification.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Predator => 2,
+            Self::Petrel => 3,
+            Self::Nerd => 4,
+            Self::Perdix => 5,
+            Self::PerdixAi => 6,
+            Self::Nerd2 => 7,
+            Self::Teric => 8,
+            Self::Peregrine => 9,
+            Self::Petrel3 => 10,
+            Self::Perdix2 => 11,
+            Self::Tern => 12,
+            Self::PeregrineTx => 13,
+            Self::Perdix3 => 14,
+            Self::Unknown(code) => code,
+        }
+    }
+
     /// The model for a model code.
     #[must_use]
     pub const fn from_code(code: u8) -> Self {

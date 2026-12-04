@@ -40,8 +40,8 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
-| [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [mares-nemo-puck-darwin](../spec/families/mares-nemo-puck-darwin.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
+| [mares-nemo-puck-darwin](../spec/families/mares-nemo-puck-darwin.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [mclean-extreme](../spec/families/mclean-extreme.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [oceans-s1](../spec/families/oceans-s1.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [pelagic-atom2](../spec/families/pelagic-atom2.md) | Implemented; simulated replay | Implemented API; synthetic CI replay for shared backend | Open |

@@ -11048,7 +11048,7 @@
   "evidence": {
     "shearwater-download": {
       "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-      "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
+      "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
       "stage": "download",
       "anchors": [
         "pub async fn connect(",
@@ -11099,7 +11099,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
+          "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
           "anchors": [
             "mod log;",
             "pub use log::parse;"
@@ -11174,7 +11174,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
+          "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
           "anchors": [
             "mod ble;",
             "pub use ble::{BleStream,"
@@ -11225,7 +11225,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "7b256ae09cbf0f5a1e0b21e3c80872ff51bf14aa1610d400c105b3e49ce53b67",
+          "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
           "anchors": [
             "mod predator;",
             "pub use predator::extract_predator;"

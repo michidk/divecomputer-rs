@@ -19,6 +19,8 @@ mod oceanic;
 mod ostc;
 mod profiles;
 mod sensus;
+mod shearwater;
+mod smart;
 mod uart;
 pub use profiles::serial_profiles;
 
@@ -90,6 +92,10 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "shearwater" => {
+                firmware = self.shearwater(stream).await?;
+            }
+            "uwatec-smart" => self.smart(stream).await?,
             "mares-iconhd" => self.mares_memory(stream).await?,
             "mares-nemo-puck-darwin" => self.mares_legacy(stream).await?,
             "hw-ostc-legacy" => {

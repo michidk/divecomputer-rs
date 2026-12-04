@@ -98,6 +98,7 @@ async fn download_uwatec(
         serial: Some(identity.serial.to_string()),
         reference_year: None,
         parser_context: Some(ParserContext::Uwatec {
+            serial_handshake: None,
             device_ticks: identity.clock_ticks,
             host_unix_millis,
         }),
