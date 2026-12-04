@@ -333,3 +333,48 @@ test("Suunto HelO2 and DX backups retain explicit format policies",()=> {
   dx[event+3]=32;
   expect(()=>parseDeviceDive(dx,{family:"suunto-d9",modelCode:0x1c,parserContext:{family:"suunto-d9",extendedGasEvent:true}})).toThrow();
 });
+
+function i450FreediveRecord() {
+  const data = new Uint8Array(80);
+  data.set([0x26,11,0x29],6);
+  data.set([0x34,0x12],12);
+  data.set([0x40,1,0x42,1],16);
+  data.set([160,0,0,0,64,1],64);
+  data.fill(255,76);
+  return data;
+}
+
+test("i450T alternate freedive logbook retains explicit backup context through serial download", async () => {
+  const data=i450FreediveRecord();
+  const memory=new Uint8Array(0x40000).fill(255);
+  memory.set([0x46,0x41,0,0x11,0x24],8);
+  memory.set([0x40,4,0x40,4],0xe4);
+  memory.set(data.slice(0,32),0x440);
+  memory.set(data.slice(32),0x1400);
+  const port=new Port();
+  const addresses=[];
+  port.exchange=(request)=>{
+    const response=(payload)=>[0x5a,...payload,payload.reduce((sum,n)=>(sum+n)&255,0)];
+    if(request[0]===0x84) port.push(response(new TextEncoder().encode("AQUAI450 \0\0 2048")));
+    else if(request[0]===0xb1) {
+      const address=((request[1]<<8)|request[2])*16;
+      addresses.push(address);
+      port.push(response(memory.slice(address,address+16)));
+    } else if(request[0]===0x6a) port.push([0xa5]);
+    else throw new Error(`unexpected command ${hex(request)}`);
+  };
+  const metadata={family:"pelagic-atom2",modelCode:0x4641,parserContext:{family:"pelagic-atom2",logbook:"i450t-freedive"}};
+  const result=await downloadSerialDevice(port,metadata,null,null);
+  expect(addresses).toContain(0xe0);
+  expect(addresses).not.toContain(0x40);
+  expect(result.parserContext).toEqual(metadata.parserContext);
+  expect(result.dives).toHaveLength(1);
+  expect(result.dives[0].parseError).toBeUndefined();
+  expect(result.dives[0].dive.start).toBe("2026-11-29T12:34:00");
+  expect(result.dives[0].dive.samples).toHaveLength(3);
+  const loaded=readSavedDives(backup(result),parseDeviceDive);
+  expect(loaded.dives[0].dive).toEqual(result.dives[0].dive);
+  expect(JSON.parse(exportDeviceDiveJson([result.dives[0].data],result)).dives).toHaveLength(1);
+  expect(()=>parseDeviceDive(data,{...metadata,modelCode:0x4651})).toThrow("requires modelCode");
+  expect(port.events.slice(-3)).toEqual([["cancel"],["writer-close"],["close"]]);
+});

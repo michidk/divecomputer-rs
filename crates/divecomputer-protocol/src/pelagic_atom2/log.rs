@@ -36,6 +36,55 @@ pub fn parse_with_year(data: &[u8], model: Model, reference_year: i16) -> Result
     decode(data, model, Some(reference_year))
 }
 
+/// Parses i450T's alternate freedive records, including the 32-byte logbook entry.
+/// The format has a 64-byte combined header and no footer. Depth samples use the
+/// documented unmasked 1/16-foot value at one-second intervals. Erased FF samples
+/// are skipped; zero-depth samples are retained. The date has a two-digit year
+/// relative to 2000, with no known timezone. This format is single-source.
+///
+/// # Errors
+/// Invalid geometry, BCD/calendar values, truncated samples or more than one million samples.
+pub fn parse_i450t_freedive(data: &[u8]) -> Result<Dive> {
+    let profile = data
+        .get(64..)
+        .filter(|bytes| bytes.len() % 4 == 0)
+        .ok_or_else(|| invalid("i450T freedive geometry"))?;
+    let start = jiff::civil::DateTime::new(
+        2000i16.saturating_add(i16::from(bcd(byte(data, 6)?)?)),
+        i8::try_from(byte(data, 7)? & 15).map_err(|_| invalid("i450T freedive month"))?,
+        i8::try_from(bcd(byte(data, 8)? & 0x3f)?).map_err(|_| invalid("i450T freedive day"))?,
+        i8::try_from(bcd(byte(data, 13)? & 0x1f)?).map_err(|_| invalid("i450T freedive hour"))?,
+        i8::try_from(bcd(byte(data, 12)? & 0x7f)?).map_err(|_| invalid("i450T freedive minute"))?,
+        0,
+        0,
+    )
+    .map_err(|_| invalid("i450T freedive calendar"))?;
+    let mut dive = Dive::default();
+    dive.start = Some(start);
+    dive.mode = Some(DiveMode::Freedive);
+    dive.device.model = Some(Model::from_code(0x4641)?.name().into());
+    dive.device.brand = Some("Aqualung".into());
+    let mut elapsed = Duration::ZERO;
+    let mut maximum = None::<u16>;
+    for raw in profile.chunks_exact(4) {
+        if raw.iter().all(|byte| *byte == 0xff) {
+            continue;
+        }
+        let depth = word(raw, 0)?;
+        maximum = Some(maximum.unwrap_or(0).max(depth));
+        elapsed = elapsed
+            .checked_add(Duration::from_secs(1))
+            .ok_or_else(|| invalid("i450T freedive sample time"))?;
+        let mut sample = Sample::default();
+        sample.time = elapsed;
+        sample.depth = Some(Depth::from_feet(f64::from(depth) / 16.0));
+        push_sample(&mut dive, sample)?;
+    }
+    dive.duration = Some(elapsed);
+    dive.max_depth = maximum.map(|value| Depth::from_feet(f64::from(value) / 16.0));
+    Ok(dive)
+}
+
 #[derive(Clone, Copy)]
 struct Geometry {
     header: usize,

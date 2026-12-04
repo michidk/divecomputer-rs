@@ -21,10 +21,28 @@ pub(crate) enum LegacySuuntoModel {
     Eon,
 }
 
+/// Independent Atom2 logbook selection saved with every alternate record.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum PelagicLogbook {
+    Primary,
+    I450tFreedive,
+}
+impl PelagicLogbook {
+    pub(crate) fn protocol(self) -> pelagic_atom2::Logbook {
+        match self {
+            Self::Primary => pelagic_atom2::Logbook::Primary,
+            Self::I450tFreedive => pelagic_atom2::Logbook::I450tFreedive,
+        }
+    }
+}
+
 /// Context required to interpret records that do not describe their own layout.
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "pelagic-atom2")]
+    Pelagic { logbook: PelagicLogbook },
     #[serde(rename = "suunto-d9")]
     D9 {
         #[serde(default)]
@@ -110,6 +128,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     pub(super) fn family(self) -> &'static str {
         match self {
+            Self::Pelagic { .. } => "pelagic-atom2",
             Self::D9 { .. } => "suunto-d9",
             Self::Solar { .. } => "tusa-dc-solar-link",
             Self::Cobalt { .. } => "atomics-cobalt",
@@ -131,6 +150,19 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Pelagic {
+                logbook: PelagicLogbook::I450tFreedive,
+            } => {
+                if metadata.model_code != Some(0x4641) {
+                    return Err(Error::Unsupported(
+                        "i450T freedive context requires modelCode 4641",
+                    ));
+                }
+                pelagic_atom2::parse_i450t_freedive(data)?
+            }
+            Self::Pelagic {
+                logbook: PelagicLogbook::Primary,
+            } => parse_pelagic(metadata, data)?,
             Self::D9 {
                 helo2_extra_block,
                 extended_gas_event,
@@ -258,13 +290,7 @@ impl RawMetadata {
         let mut dive = if let Some(context) = self.parser_context {
             context.parse(data, self)?
         } else if self.family == "pelagic-atom2" {
-            let model = self
-                .model_code
-                .ok_or(Error::Unsupported("Pelagic records require modelCode"))?;
-            let year = self
-                .reference_year
-                .ok_or(Error::Unsupported("Pelagic records require referenceYear"))?;
-            pelagic_atom2::parse_with_year(data, pelagic_atom2::Model::from_code(model)?, year)?
+            parse_pelagic(self, data)?
         } else {
             super::models::parse(self, family, data)?
         };
@@ -315,4 +341,14 @@ fn parse_legacy_suunto(model: LegacySuuntoModel, data: &[u8]) -> divecomputer_co
         },
         data,
     )
+}
+
+fn parse_pelagic(metadata: &RawMetadata, data: &[u8]) -> divecomputer_core::Result<Dive> {
+    let model = metadata
+        .model_code
+        .ok_or(Error::Unsupported("Pelagic records require modelCode"))?;
+    let year = metadata
+        .reference_year
+        .ok_or(Error::Unsupported("Pelagic records require referenceYear"))?;
+    pelagic_atom2::parse_with_year(data, pelagic_atom2::Model::from_code(model)?, year)
 }

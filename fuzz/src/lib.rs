@@ -62,6 +62,9 @@ pub fn exercise(family: &str, input: &[u8]) {
     if data.len() > 65536 {
         return;
     }
+    if family == "pelagic-atom2" {
+        let _ = protocol::pelagic_atom2::parse_i450t_freedive(data);
+    }
     if let Some(parser) = parser(family, control, data) {
         let _ = parser.parse(data);
     }

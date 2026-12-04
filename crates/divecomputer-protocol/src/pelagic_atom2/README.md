@@ -31,7 +31,11 @@ establish complete family or libdivecomputer/DiveMate parity. In particular:
 
 - React Pro White records dispatch to the shared Veo parser after Atom2 download.
   A synthetic registry test verifies the model context, shifted interval and sample fields.
-- The alternate i450T freedive logbook is not downloaded.
+- i450T's alternate freedive ring is available through explicit `Logbook::I450tFreedive`
+  download selection and `parse_i450t_freedive`. The primary logbook remains the default.
+  This single-source format uses a separate 32-byte fingerprint and saved logbook
+  context. Synthetic replays cover incremental stopping and callback cancellation;
+  hardware confirmation remains open.
 - Unrecognized version strings are rejected; speculative size-tag fallback is
   not used.
 

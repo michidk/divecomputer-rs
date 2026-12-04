@@ -96,3 +96,9 @@ replay and a 10,000-iteration combined parser fuzz smoke test. All 39 groups hav
 named parser fuzz targets; 24 exposed framing APIs now have additional targets,
 with their compilation and smoke run pending. Private session framing, recorded
 corpora, native Windows/macOS BLE and the other unchecked work remain open.
+
+React Pro White now routes Atom2 records to the existing Veo parser. i450T's
+alternate freedive logbook has an explicit library selector, a pure parser and a
+separate experimental browser serial choice. Saved backups retain the selected
+logbook, so primary and alternate formats are not inferred from record bytes.
+The alternate ring is single-source and still needs captured-device confirmation.

@@ -96,6 +96,7 @@ struct Simulated {
     nak_access: bool,
     oversized_version: bool,
     closed: bool,
+    version: Option<[u8; 16]>,
 }
 impl Simulated {
     fn new(wrapped: bool) -> Self {
@@ -134,7 +135,7 @@ impl Simulated {
         self.requests.push(command.to_vec());
         let mut response = match command {
             [0x84] => {
-                let mut version = b"AQUA770R 10 0000".to_vec();
+                let mut version = self.version.unwrap_or(*b"AQUA770R 10 0000").to_vec();
                 if self.oversized_version {
                     version.resize(256, 0xA7);
                 }
@@ -143,6 +144,10 @@ impl Simulated {
             [0xE5, tail @ ..] => {
                 assert_eq!(tail, [0, 0, 1, 1, 2, 4, 0, 0, 8]);
                 vec![if self.nak_access { 0xA5 } else { 0x5A }]
+            }
+            [0xb1, hi, lo] => {
+                let address = usize::from(u16::from_be_bytes([*hi, *lo])) * 16;
+                reply(&self.memory[address..address + 16], false)
             }
             [cmd @ (0xB8 | 0xF6), hi, lo] => {
                 let page = usize::from(u16::from_be_bytes([*hi, *lo]));
@@ -880,4 +885,144 @@ fn react_pro_white_dispatches_to_veo_format_through_atom2_context() {
     }
     record[7] = 0;
     assert!(parse_with_year(&record, model, 2026).is_err());
+}
+
+fn i450t_freedive_record(day: u8) -> Vec<u8> {
+    let mut record = vec![0; 80];
+    record[6] = 0x26;
+    record[7] = 11;
+    record[8] = day;
+    record[12] = 0x34;
+    record[13] = 0x12;
+    record[64..66].copy_from_slice(&160u16.to_le_bytes());
+    record[68..70].copy_from_slice(&320u16.to_le_bytes());
+    record[76..80].fill(0xff);
+    record
+}
+fn i450t_device() -> Simulated {
+    let mut device = Simulated {
+        memory: vec![0xff; 0x40000],
+        version: Some(*b"AQUAI450 \0\0 2048"),
+        ..Simulated::default()
+    };
+    device.memory[8..10].copy_from_slice(&0x4641u16.to_be_bytes());
+    device.memory[10..13].copy_from_slice(&[0, 0x11, 0x24]);
+    device.memory[0xe4..0xe6].copy_from_slice(&0x440u16.to_le_bytes());
+    device.memory[0xe6..0xe8].copy_from_slice(&0x460u16.to_le_bytes());
+    for (address, page, day) in [(0x440, 0x140u16, 0x28), (0x460, 0x145u16, 0x29)] {
+        let mut record = i450t_freedive_record(day);
+        record[16..18].copy_from_slice(&page.to_le_bytes());
+        record[18..20].copy_from_slice(&(page + 2).to_le_bytes());
+        device.memory[address..address + 32].copy_from_slice(&record[..32]);
+        let start = usize::from(page) * 16;
+        device.memory[start..start + 48].copy_from_slice(&record[32..]);
+    }
+    device
+}
+#[test]
+fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
+    use divecomputer_protocol::pelagic_atom2::{Logbook, parse_i450t_freedive};
+    run(async {
+        let mut session = Atom2::connect(SerialLink::new(i450t_device()), ClockFake, None)
+            .await
+            .unwrap();
+        let identity = session.identify().await.unwrap();
+        let mut records = Vec::new();
+        session
+            .download_logbook(&identity, Logbook::I450tFreedive, None, |raw| {
+                records.push(raw);
+                ControlFlow::Continue(())
+            })
+            .await
+            .unwrap();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].fingerprint().len(), 32);
+        assert_eq!(
+            parse_i450t_freedive(records[0].data())
+                .unwrap()
+                .start
+                .unwrap()
+                .day(),
+            29
+        );
+        assert_eq!(
+            parse_i450t_freedive(records[1].data())
+                .unwrap()
+                .start
+                .unwrap()
+                .day(),
+            28
+        );
+        let mut count = 0;
+        session
+            .download_logbook(
+                &identity,
+                Logbook::I450tFreedive,
+                Some(records[0].fingerprint()),
+                |_| {
+                    count += 1;
+                    ControlFlow::Continue(())
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        assert!(
+            session
+                .download_logbook(&identity, Logbook::I450tFreedive, Some(&[0; 16]), |_| {
+                    ControlFlow::Continue(())
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            session
+                .download_logbook_with_cancel(
+                    &identity,
+                    Logbook::I450tFreedive,
+                    None,
+                    || true,
+                    |_| ControlFlow::Continue(())
+                )
+                .await
+                .unwrap(),
+            DownloadOutcome::Cancelled
+        );
+        assert_eq!(
+            session
+                .download_logbook_with_cancel(
+                    &identity,
+                    Logbook::I450tFreedive,
+                    None,
+                    || false,
+                    |_| ControlFlow::Break(())
+                )
+                .await
+                .unwrap(),
+            DownloadOutcome::Stopped
+        );
+        assert!(session.close().await.unwrap().into_inner().closed);
+    });
+}
+#[test]
+fn i450t_freedive_parser_preserves_zero_depth_and_rejects_bad_geometry_dates() {
+    use divecomputer_protocol::pelagic_atom2::parse_i450t_freedive;
+    let mut record = i450t_freedive_record(0x29);
+    let dive = parse_i450t_freedive(&record).unwrap();
+    assert_eq!(dive.start.unwrap().to_string(), "2026-11-29T12:34:00");
+    assert_eq!(dive.mode, Some(divecomputer_core::dive::DiveMode::Freedive));
+    assert_eq!(dive.samples.len(), 3);
+    assert_eq!(dive.samples[2].time, Duration::from_secs(3));
+    assert!(dive.samples[2].depth.unwrap().metres().abs() < f64::EPSILON);
+    assert!((dive.max_depth.unwrap().metres() - 6.096).abs() < 1e-9);
+    assert!(dive.gas_mixes.is_empty());
+    for size in 0..64 {
+        assert!(parse_i450t_freedive(&record[..size]).is_err());
+    }
+    assert!(parse_i450t_freedive(&record[..79]).is_err());
+    record[6] = 0xfa;
+    assert!(parse_i450t_freedive(&record).is_err());
+    record[6] = 0x26;
+    record[7] = 0;
+    assert!(parse_i450t_freedive(&record).is_err());
 }

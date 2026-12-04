@@ -89,6 +89,15 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
             metadata,
         });
     }
+    let mut freedive = metadata("pelagic-atom2");
+    freedive.model_code = Some(0x4641);
+    freedive.parser_context = Some(ParserContext::Pelagic {
+        logbook: super::super::metadata::PelagicLogbook::I450tFreedive,
+    });
+    choices.push(Choice {
+        label: "Aqualung i450T (alternate freedive logbook, experimental)".into(),
+        metadata: freedive,
+    });
     choices.sort_by(|a, b| a.label.cmp(&b.label));
     Ok(choices.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?)
 }

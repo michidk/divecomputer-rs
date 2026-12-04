@@ -160,6 +160,15 @@ impl Download<'_> {
         let model = pelagic_atom2::Model::from_code(self.metadata.model_code.ok_or(
             Error::Unsupported("Pelagic serial setup requires modelCode"),
         )?)?;
+        let logbook = match self.metadata.parser_context {
+            Some(super::ParserContext::Pelagic { logbook }) => logbook.protocol(),
+            _ => pelagic_atom2::Logbook::Primary,
+        };
+        if logbook == pelagic_atom2::Logbook::I450tFreedive && model.code() != 0x4641 {
+            return Err(JsError::new(
+                "i450T freedive context requires modelCode 4641",
+            ));
+        }
         let link = pelagic_atom2::SerialLink::open(stream, &WebClock, model).await?;
         let mut session = pelagic_atom2::Atom2::connect(link, WebClock, None).await?;
         let result = async {
@@ -167,7 +176,7 @@ impl Download<'_> {
             self.metadata.model_code = Some(identity.model().code());
             self.metadata.serial = Some(identity.serial().into());
             session
-                .download(&identity, self.fingerprint, |raw| self.emit(&raw))
+                .download_logbook(&identity, logbook, self.fingerprint, |raw| self.emit(&raw))
                 .await
         }
         .await;

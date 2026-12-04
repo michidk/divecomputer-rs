@@ -24,7 +24,7 @@ pub use link::{
     Atom2Link, BleLink, Carriage, NOTIFY_UUID, SERVICE_UUID, SerialLink, VTX_NOTIFY_UUID,
     VTX_SERVICE_UUID, VTX_WRITE_UUID, VtxLink, WRITE_UUID,
 };
-pub use log::{parse, parse_with_year};
+pub use log::{parse, parse_i450t_freedive, parse_with_year};
 use model::Layout;
 pub use model::Model;
 
@@ -65,6 +65,18 @@ impl Identity {
     pub const fn version(&self) -> &[u8; 16] {
         &self.version
     }
+}
+
+/// Selects independent logbook rings. Fingerprints must come from the selected ring.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Logbook {
+    /// The standard per-model logbook.
+    #[default]
+    Primary,
+    /// i450T's alternate 32-byte freedive logbook, with a shared profile ring.
+    /// Its single-source layout still needs confirmation with hardware traffic.
+    I450tFreedive,
 }
 
 /// Reason the download stopped. The session remains open and can be closed explicitly.
@@ -202,6 +214,47 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         &mut self,
         identity: &Identity,
         fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        self.download_logbook_with_cancel(
+            identity,
+            Logbook::Primary,
+            fingerprint,
+            cancelled,
+            on_dive,
+        )
+        .await
+    }
+
+    /// Downloads a selected independent logbook, preserving its original entry as fingerprint.
+    /// i450T freedive records require [`parse_i450t_freedive`]. Normal [`parse`] handles
+    /// the primary format. Consumers retain the selected logbook with every backup.
+    ///
+    /// # Errors
+    /// Unsupported model/logbook combination or the errors described by [`Self::download`].
+    pub async fn download_logbook(
+        &mut self,
+        identity: &Identity,
+        logbook: Logbook,
+        fingerprint: Option<&[u8]>,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<()> {
+        self.download_logbook_with_cancel(identity, logbook, fingerprint, || false, on_dive)
+            .await
+            .map(|_| ())
+    }
+
+    /// Downloads a selected logbook with cancellation between reads and callbacks.
+    /// Fingerprints from other logbooks are rejected by their distinct entry lengths.
+    ///
+    /// # Errors
+    /// Unsupported model/logbook combination, invalid identity/pointers or transport errors.
+    pub async fn download_logbook_with_cancel(
+        &mut self,
+        identity: &Identity,
+        logbook: Logbook,
+        fingerprint: Option<&[u8]>,
         mut cancelled: impl FnMut() -> bool,
         mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
     ) -> Result<DownloadOutcome> {
@@ -214,7 +267,24 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         {
             return Err(invalid("identity belongs to another session"));
         }
-        let layout = identity.layout;
+        let (layout, pointer_page) = match logbook {
+            Logbook::Primary => (identity.layout, 0x40),
+            Logbook::I450tFreedive if identity.model.code() == 0x4641 => (
+                Layout {
+                    log_begin: 0x0440,
+                    log_end: 0x10c0,
+                    entry_size: 32,
+                    pointers: 2,
+                    ..identity.layout
+                },
+                0xe0,
+            ),
+            Logbook::I450tFreedive => {
+                return Err(Error::Unsupported(
+                    "alternate freedive logbook requires i450T",
+                ));
+            }
+        };
         if fingerprint.is_some_and(|value| value.len() != layout.entry_size) {
             return Err(invalid("fingerprint entry size"));
         }
@@ -226,7 +296,7 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
             return Ok(DownloadOutcome::Complete);
         }
         let Some(entries) = self
-            .read_logbook(layout, fingerprint, &mut cancelled)
+            .read_logbook(layout, pointer_page, fingerprint, &mut cancelled)
             .await?
         else {
             return Ok(DownloadOutcome::Cancelled);
@@ -301,10 +371,11 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
     async fn read_logbook(
         &mut self,
         layout: Layout,
+        pointer_page: u32,
         fingerprint: Option<&[u8]>,
         cancelled: &mut impl FnMut() -> bool,
     ) -> Result<Option<Vec<Vec<u8>>>> {
-        let pointers = self.read_range(layout, 0x40, 16).await?;
+        let pointers = self.read_range(layout, pointer_page, 16).await?;
         let oldest = u32::from(word(&pointers, 4)?);
         let newest = u32::from(word(&pointers, 6)?);
         let entry_size = u32::try_from(layout.entry_size).map_err(|_| invalid("entry size"))?;
