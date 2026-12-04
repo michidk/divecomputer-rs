@@ -41,8 +41,15 @@ impl ControlRead for Link {
         if self.wait {
             core::future::pending::<()>().await;
         }
-        assert_eq!(request, ControlRequest::new(0xc0, 1, 0, 5));
-        let bytes = self.statuses.pop_front().unwrap_or(vec![0; 3]);
+        if request.request == 1 {
+            assert_eq!(request, ControlRequest::new(0xc0, 1, 0, 5));
+        } else {
+            assert_eq!(request, ControlRequest::new(0xc0, 0x0f, 0, 7));
+        }
+        let bytes = self
+            .statuses
+            .pop_front()
+            .unwrap_or_else(|| vec![0; buffer.len()]);
         buffer
             .get_mut(..bytes.len())
             .ok_or_else(invalid)?
@@ -204,5 +211,83 @@ fn canceled_operations_and_nonidle_purge_are_bounded() -> Result<()> {
     link.link.input.extend((0..32).map(|_| Ok(vec![0; 64])));
     assert!(run(link.purge()).is_err());
     assert!(run(link.send(&[1, 2])).is_err());
+    Ok(())
+}
+
+#[test]
+fn mcs_registers_transmit_length_and_transfer_receive_are_explicit() -> Result<()> {
+    let mut link =
+        RawSir::mcs7780_transfer_experimental(Link::default(), Timer::default(), 256, 64)?;
+    run(link.configure(9600, 0))?;
+    assert_eq!(
+        link.link.registers.first(),
+        Some(&ControlRequest::new(0x40, 0x0e, 0xd722, 0))
+    );
+    assert_eq!(
+        link.link.registers.last(),
+        Some(&ControlRequest::new(0x40, 0x0e, 0x5620, 0))
+    );
+    assert_eq!(link.link.registers.len(), 10);
+    link.link.statuses.extend([vec![1, 0], vec![0, 0]]);
+    run(link.send(&[0x55, 0x11]))?;
+    assert_eq!(
+        link.link.output,
+        [vec![9, 0, 0xc0, 0xc0, 0x55, 0x11, 0, 0xa3, 0xc1]]
+    );
+    assert_eq!(link.clock.now()?, Duration::from_millis(1));
+    let wire = encode(&[0x54, 0xc1, 0x7d], 0)?;
+    link.link.input.push_back(Ok(wire
+        .get(1..wire.len().saturating_sub(1))
+        .ok_or_else(invalid)?
+        .to_vec()));
+    assert_eq!(
+        run(link.receive(Duration::from_secs(1)))?,
+        [0x54, 0xc1, 0x7d]
+    );
+    run(link.configure(115_200, 11))?;
+    assert_eq!(
+        link.link.registers.last(),
+        Some(&ControlRequest::new(0x40, 0x0e, 0x56a0, 0))
+    );
+    Ok(())
+}
+#[test]
+fn mcs_partial_corrupt_or_unbounded_bodies_fail_without_prefix_acceptance() -> Result<()> {
+    for input in [
+        vec![0x54, 0x11, 0, 0],
+        vec![0xc0, 0x54, 0x11],
+        vec![0x54],
+        vec![0; 576],
+    ] {
+        let mut link =
+            RawSir::mcs7780_transfer_experimental(Link::default(), Timer::default(), 256, 64)?;
+        run(link.configure(9600, 0))?;
+        link.link.input.push_back(Ok(input));
+        assert!(run(link.receive(Duration::from_secs(1))).is_err());
+        assert!(run(link.send(&[1, 2])).is_err());
+    }
+    Ok(())
+}
+#[test]
+fn mcs_timeout_is_reusable_but_canceled_input_requires_reconnect() -> Result<()> {
+    let mut link =
+        RawSir::mcs7780_transfer_experimental(Link::default(), Timer::default(), 256, 64)?;
+    run(link.configure(9600, 0))?;
+    assert!(matches!(
+        run(link.receive(Duration::from_secs(1))),
+        Err(Error::Timeout)
+    ));
+    run(link.send(&[0x55, 0x11]))?;
+    link.link.wait = true;
+    let mut future = Box::pin(link.receive(Duration::from_secs(1)));
+    assert!(
+        future
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending()
+    );
+    drop(future);
+    link.link.wait = false;
+    assert!(run(link.receive(Duration::from_secs(1))).is_err());
     Ok(())
 }

@@ -268,6 +268,20 @@ Raw SIR dongle with a different register interface.
   frame + FCS, `C1`.
 - Bulk IN: un-escape `7D`; a frame is complete when the FCS residue matches.
 
+A Linux driver describes a different receive boundary convention: one USB input
+transfer contains one escaped SIR frame body plus FCS, without BOF or EOF. A host
+using this convention must request more than the maximum encoded frame size,
+require a short transfer, and insert delimiters only around that complete body
+before CRC validation. It must not infer the end of a frame from the first CRC
+residue match in an arbitrary byte stream. This convention and the preceding
+residue-based description are not hardware-confirmed here. Select the receive
+convention explicitly; do not combine partial transfers speculatively.
+
+For SIR transmission the standard extra FF BOFs may precede the documented pair
+of C0 bytes. The two-byte length includes all transmitted bytes and itself.
+This software subset is restricted to 9600..115200 baud. MIR/FIR modes require
+different framing and are not implied by SIR support.
+
 **Confidence:** uncertain (one source).
 
 ## 7. Web notes
@@ -289,3 +303,5 @@ IrLMP connect to LSAP 1, TinyTP credits.
 - Infrared Data Association: Serial Infrared Physical Layer (SIR), IrLAP 1.1, IrLMP 1.1, Tiny TP 1.1 specifications, https://www.irda.org/ (archived)
 - USB IrDA Bridge Device Definition 1.0, https://www.usb.org/sites/default/files/usbir10.pdf
 - Linux kernel USB IrDA definitions (public), https://github.com/torvalds/linux/blob/master/include/linux/usb/irda.h
+
+- Linux MCS7780 IrDA driver, used only for USB transfer-boundary facts; no code copied. https://github.com/torvalds/linux/blob/v3.3/drivers/net/irda/mcs7780.c

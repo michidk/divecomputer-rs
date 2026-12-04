@@ -196,7 +196,15 @@ reads required by discovery and purge. Raw dongles use the separate `RawSir` ada
 or `Stir4200::Compatible1685` explicitly from the verified USB identity. These
 register sequences remain single-source. The adapter wraps SIR frames, validates
 FCS, waits for TX FIFO completion and preserves receive fragments across completed
-timeouts. MCS7780 support remains open. Synthetic tests cover USB headers, settings, idle reads,
+timeouts.
+
+`RawSir::mcs7780_transfer_experimental` selects the documented MosChip register
+sequence and a separate receive convention explicitly: one complete short USB
+transfer contains an escaped frame body and FCS without BOF/EOF. The adapter
+rejects truncated/full buffers and validates the whole body through core SIR.
+It supports 9600..115200 baud and frame limits 66..1024 bytes. This boundary
+convention and the register sequence remain hardware-unverified; MIR/FIR support
+is not implemented. Synthetic tests cover USB headers, settings, idle reads,
 cancellation, purge bounds and an entire core link exchange through this adapter.
 They do not establish device compatibility.
 

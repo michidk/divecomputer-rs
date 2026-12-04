@@ -431,7 +431,10 @@ input timeouts permit discovery; current WebUSB idle timeouts close the device.
 STIr4200 raw SIR framing and explicit compatible-device register initialization
 are implemented over control reads/writes and duplex bulk USB. TX FIFO polling
 is bounded; receive framing preserves partial frames and coalesced tails. The
-register facts remain single-source. MCS7780, other QoS modes and browser discovery
+register facts remain single-source. MCS7780 now has an explicit experimental
+SIR route using complete short USB transfers without wire delimiters and the
+shared core FCS decoder. Its receive convention remains hardware-unverified.
+Other QoS modes and browser discovery
 remain open.
 
 USB control input is a separate `ControlRead` capability. Native and browser bulk
