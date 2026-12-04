@@ -290,6 +290,41 @@ older type). One reference implementation that worked with dive computer cables 
 vendor initialisation and **no** line coding at all, relying on the chip's power-on default;
 that only works for 9600 8N1 devices.
 
+Pre-HXN vendor initialization is an ordered exchange. Every request uses
+`bRequest = 01`. Reads use `bmRequestType = C0`, `wIndex = 0`, and exactly
+one returned byte. Writes use `bmRequestType = 40` and no data stage.
+
+| Step | Direction | wValue | wIndex |
+| --- | --- | --- | --- |
+| 1 | read | `8484` | `0000` |
+| 2 | write | `0404` | `0000` |
+| 3 | read | `8484` | `0000` |
+| 4 | read | `8383` | `0000` |
+| 5 | read | `8484` | `0000` |
+| 6 | write | `0404` | `0001` |
+| 7 | read | `8484` | `0000` |
+| 8 | read | `8383` | `0000` |
+| 9 | write | `0000` | `0001` |
+| 10 | write | `0001` | `0000` |
+| 11 | write | `0002` | `0024` on legacy types, `0044` on HX-family types |
+
+For pre-HXN HX-family chips, writes with `wValue = 0008`, then `0009`, both
+with `wIndex = 0000`, reset the upstream and downstream data pipes. Legacy
+types use standard USB `CLEAR_FEATURE(ENDPOINT_HALT)` on each bulk endpoint.
+To disable automatic flow control, read vendor value `0080`, clear bits `F0`
+in its returned byte, then write vendor value `0000` with the resulting byte
+in `wIndex`. Preserve the lower nibble. These operations do not change the
+CDC line-coding or modem-line format above. HXN and multi-port parts use other
+vendor request conventions and are separate variants.
+
+The documented direct line-coding rates include 1200, 2400, 4800, 9600, 19200,
+38400, 57600, 115200, 230400, 460800 and 921600 bit/s. These are a subset of
+the standard direct-rate table. Other rates may require generation-specific
+encoded divisors; sending an unsupported plain rate can silently select 9600.
+
+These register and sequence facts are likely, derived from public USB driver
+behavior. They are not confirmed by captured dive-computer cable traffic.
+
 **Confidence:** likely for the class requests; uncertain for the necessity of the vendor
 initialisation sequence.
 

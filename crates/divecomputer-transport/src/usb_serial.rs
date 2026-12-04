@@ -449,3 +449,6 @@ fn decode_input(bridge: Bridge, data: &[u8], packet_size: usize) -> Result<Vec<u
 
 #[cfg(test)]
 mod tests;
+
+mod pl2303;
+pub use pl2303::{Pl2303, Pl2303Generation};
