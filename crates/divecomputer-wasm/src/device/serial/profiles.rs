@@ -23,6 +23,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     let metadata = base_metadata;
     add_mares(&mut choices);
     add_smart(&mut choices);
+    add_cochran(&mut choices);
     for (family, label) in SIMPLE_CHOICES.iter().copied() {
         choices.push(Choice {
             label: label.into(),
@@ -208,5 +209,50 @@ fn add_smart(choices: &mut Vec<Choice>) {
             label: label.into(),
             metadata,
         });
+    }
+}
+
+fn add_cochran(choices: &mut Vec<Choice>) {
+    use super::super::metadata::cochran::{Cycle, Epoch, WriteHead};
+    for (code, name) in [
+        (0, "Commander TM"),
+        (1, "Commander I"),
+        (2, "Commander II"),
+        (3, "EMC-14"),
+        (4, "EMC-16"),
+        (5, "EMC-20H"),
+    ] {
+        let epochs = if code < 2 {
+            &[
+                (Epoch::Unknown, "date unresolved"),
+                (Epoch::LocalMidnight, "local 1992 epoch"),
+                (Epoch::FiveHourShift, "1992 epoch +5 hours"),
+            ][..]
+        } else {
+            &[(Epoch::Unknown, "recorded date")][..]
+        };
+        let heads = if code == 0 {
+            &[
+                (WriteHead::BigEndian16, "16-bit head"),
+                (WriteHead::WordBigEndian32, "word-swapped head"),
+            ][..]
+        } else {
+            &[(WriteHead::BigEndian16, "standard head")][..]
+        };
+        for &(epoch, date) in epochs {
+            for &(write_head, head) in heads {
+                let mut metadata = base_metadata("cochran-commander");
+                metadata.model_code = Some(code);
+                metadata.parser_context = Some(ParserContext::Cochran {
+                    epoch,
+                    write_head,
+                    emc_cycle: Cycle::Raw,
+                });
+                choices.push(Choice {
+                    label: format!("Cochran {name} ({date}, {head})"),
+                    metadata,
+                });
+            }
+        }
     }
 }

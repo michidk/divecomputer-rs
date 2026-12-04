@@ -3,6 +3,7 @@ use divecomputer_core::{Error, dive::Dive};
 use divecomputer_protocol::pelagic_atom2;
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod cochran;
 pub(crate) mod mares;
 pub(crate) mod ostc;
 pub(crate) mod uwatec;
@@ -19,6 +20,13 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "cochran-commander")]
+    Cochran {
+        epoch: cochran::Epoch,
+        write_head: cochran::WriteHead,
+        #[serde(default)]
+        emc_cycle: cochran::Cycle,
+    },
     #[serde(rename = "mares-iconhd")]
     MaresMemory { model: mares::MemoryModel },
     #[serde(rename = "mares-nemo-puck-darwin")]
@@ -58,6 +66,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::Cochran { .. } => "cochran-commander",
             Self::MaresMemory { .. } => "mares-iconhd",
             Self::MaresLegacy { .. } => "mares-nemo-puck-darwin",
             Self::OstcLegacy { .. } => "hw-ostc-legacy",
@@ -71,6 +80,14 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Cochran {
+                epoch,
+                write_head,
+                emc_cycle,
+            } => divecomputer_protocol::cochran_commander::parse(
+                data,
+                &cochran::context(metadata.model_code, epoch, write_head, emc_cycle)?,
+            )?,
             Self::MaresMemory { model } => divecomputer_protocol::mares_iconhd::parse(
                 data,
                 &divecomputer_protocol::mares_iconhd::Context::new(model.protocol()),
