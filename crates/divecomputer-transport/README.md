@@ -6,6 +6,7 @@ transport trait from `divecomputer-core`.
 
 | Feature | Target | Backend |
 | --- | --- | --- |
+| `usb-native` | Linux / macOS / Windows | `native::NativeUsbBulk`, control OUT and bulk IN |
 | `hid-native` | Linux / macOS / Windows | `native::NativeHid`, shared `hid::HidReports` |
 | `serial-native` | Linux / macOS / Windows | `native::NativeSerial` and `NativeClock` |
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
@@ -93,3 +94,19 @@ portable write timeout, so close can wait for an outstanding OS write. Linux use
 hidraw with permissive basic-udev, without linking libudev or libusb. OS device
 permissions still apply. Synthetic tests validate report conventions and lifecycle;
 they do not establish device or firmware compatibility.
+
+
+## Native USB
+
+Enable `usb-native`, enumerate `NativeUsbBulk::devices()` and open the exact selected
+`UsbDeviceInfo` with configuration, interface and full bulk IN endpoint address.
+Atomic Cobalt uses USB identity `0471:0888`, configuration 1, interface 0 and endpoint
+`0x82`. Pass the link directly to the Cobalt protocol session. Windows needs WinUSB
+on that interface. The backend never detaches a kernel driver automatically.
+Reads preserve short-transfer boundaries, including empty transfers, and require
+an exact endpoint-packet multiple up to 64 KiB. Canceled reads retain their whole
+transfer. A smaller replacement buffer is rejected without discarding the transfer.
+Control setup fields and data length are checked before I/O. Failed transfers and
+canceled control writes require reconnecting. Await `close()` to finish retained
+reads, drop endpoints and release the interface. nusb uses OS USB APIs without
+linking libusb. Native hardware traffic has not been validated.

@@ -1,0 +1,314 @@
+//! Native control writes and bulk input, including Atomic Cobalt's USB carriage.
+use core::{future::Future, pin::Pin, time::Duration};
+use divecomputer_core::{
+    Error, Result,
+    transport::{BulkTransfer, ControlRequest, ControlTransfer},
+};
+use nusb::{
+    Device, Endpoint, Interface, MaybeFuture,
+    transfer::{Bulk, ControlOut, ControlType, In, Recipient, TransferError},
+};
+use std::sync::{Arc, Mutex};
+
+/// OS-enumerated USB identity; pass an exact selected instance to `NativeUsbBulk::open`.
+pub use nusb::DeviceInfo as UsbDeviceInfo;
+type ReadTask = Pin<Box<dyn Future<Output = Result<Vec<u8>>> + Send>>;
+const MAX_TRANSFER: usize = 65536;
+struct State {
+    endpoint: Option<Endpoint<Bulk, In>>,
+    interface: Option<Interface>,
+    _device: Device,
+}
+/// Native USB control writes and short-transfer-preserving bulk input.
+/// All blocking calls run on workers. Canceled reads retain their whole transfer.
+/// Transfer errors and canceled control writes require closing and reopening.
+/// Windows requires the device interface to use WinUSB. Kernel drivers are never
+/// detached automatically. Atomic Cobalt uses configuration 1, interface 0, IN 82.
+pub struct NativeUsbBulk {
+    state: Arc<Mutex<State>>,
+    packet_size: usize,
+    read: Option<ReadTask>,
+    pending: Option<Vec<u8>>,
+    poisoned: bool,
+}
+impl NativeUsbBulk {
+    /// Enumerates USB devices without opening or claiming interfaces.
+    ///
+    /// # Errors
+    /// OS enumeration failure.
+    pub async fn devices() -> Result<Vec<UsbDeviceInfo>> {
+        blocking::unblock(|| {
+            nusb::list_devices()
+                .wait()
+                .map(|devices| devices.collect())
+                .map_err(|error| Error::Transport(error.to_string()))
+        })
+        .await
+    }
+    /// Opens an exact device and claims its interface without detaching a driver.
+    /// Endpoint is the full USB IN address, including bit 7, for example 0x82.
+    /// A matching active configuration is reused, which supports Windows.
+    ///
+    /// # Errors
+    /// Invalid endpoint/configuration, permissions, busy interface or missing endpoint.
+    pub async fn open(
+        info: UsbDeviceInfo,
+        configuration: u8,
+        interface: u8,
+        endpoint: u8,
+    ) -> Result<Self> {
+        if configuration == 0
+            || endpoint & 0x80 == 0
+            || endpoint & 0x70 != 0
+            || endpoint & 0x0f == 0
+        {
+            return Err(Error::Unsupported("USB configuration or bulk IN address"));
+        }
+        let (state, packet_size) = blocking::unblock(move || {
+            let device = info
+                .open()
+                .wait()
+                .map_err(|error| Error::Transport(error.to_string()))?;
+            if !device
+                .active_configuration()
+                .is_ok_and(|active| active.configuration_value() == configuration)
+            {
+                device
+                    .set_configuration(configuration)
+                    .wait()
+                    .map_err(|error| Error::Transport(error.to_string()))?;
+            }
+            let interface = device
+                .claim_interface(interface)
+                .wait()
+                .map_err(|error| Error::Transport(error.to_string()))?;
+            let endpoint = interface
+                .endpoint::<Bulk, In>(endpoint)
+                .map_err(|error| Error::Transport(error.to_string()))?;
+            let packet_size = endpoint.max_packet_size();
+            if packet_size == 0 || packet_size > MAX_TRANSFER {
+                return Err(Error::Unsupported("USB endpoint packet size"));
+            }
+            Ok::<_, Error>((
+                State {
+                    endpoint: Some(endpoint),
+                    interface: Some(interface),
+                    _device: device,
+                },
+                packet_size,
+            ))
+        })
+        .await?;
+        Ok(Self {
+            state: Arc::new(Mutex::new(state)),
+            packet_size,
+            read: None,
+            pending: None,
+            poisoned: false,
+        })
+    }
+    fn ready(&self) -> Result<()> {
+        if self.poisoned {
+            Err(Error::Transport(
+                "USB transfer failed or was interrupted; reconnect".into(),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+    /// Waits for retained reads, drops the endpoint and releases the claimed interface.
+    ///
+    /// # Errors
+    /// OS release or worker synchronization failure. Prior transfer errors do not prevent cleanup.
+    pub async fn close(mut self) -> Result<()> {
+        if let Some(read) = self.read.take() {
+            let _ = read.await;
+        }
+        let state = Arc::clone(&self.state);
+        blocking::unblock(move || {
+            let mut state = state
+                .lock()
+                .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+            drop(state.endpoint.take());
+            if let Some(interface) = state.interface.take() {
+                interface
+                    .release()
+                    .wait()
+                    .map_err(|error| Error::Transport(error.to_string()))?;
+            }
+            Ok(())
+        })
+        .await
+    }
+}
+impl BulkTransfer for NativeUsbBulk {
+    async fn read_bulk(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
+        self.ready()?;
+        valid_read_size(buffer.len(), self.packet_size)?;
+        if self.pending.is_none() {
+            if self.read.is_none() {
+                let size = buffer.len();
+                let state = Arc::clone(&self.state);
+                self.read = Some(Box::pin(blocking::unblock(move || {
+                    let mut state = state
+                        .lock()
+                        .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+                    let endpoint = state.endpoint.as_mut().ok_or(Error::Disconnected)?;
+                    let bytes = endpoint.allocate(size);
+                    let completion = endpoint.transfer_blocking(bytes, timeout);
+                    completion.status.map_err(transfer_error)?;
+                    let data = completion.buffer.into_vec();
+                    if data.len() != completion.actual_len || data.len() > size {
+                        return Err(Error::Protocol("USB completion length mismatch".into()));
+                    }
+                    Ok(data)
+                })));
+            }
+            let result = self.read.as_mut().ok_or(Error::Disconnected)?.await;
+            self.read = None;
+            match result {
+                Ok(bytes) => self.pending = Some(bytes),
+                Err(error) => {
+                    self.poisoned = true;
+                    return Err(error);
+                }
+            }
+        }
+        let bytes = self.pending.as_ref().ok_or(Error::Disconnected)?;
+        // A canceled receive may be resumed with a smaller buffer. Keep its transfer
+        // intact and allow another receive with enough capacity rather than split it.
+        let count = bytes.len();
+        let output = buffer
+            .get_mut(..count)
+            .ok_or_else(|| Error::Protocol("USB buffer cannot hold retained transfer".into()))?;
+        output.copy_from_slice(bytes);
+        self.pending = None;
+        Ok(count)
+    }
+}
+impl ControlTransfer for NativeUsbBulk {
+    async fn control_out(
+        &mut self,
+        request: ControlRequest,
+        data: &[u8],
+        timeout: Duration,
+    ) -> Result<()> {
+        self.ready()?;
+        let (control_type, recipient) = control_fields(request.request_type)?;
+        if data.len() > usize::from(u16::MAX) {
+            return Err(Error::Unsupported("USB control data exceeds u16"));
+        }
+        let data = data.to_vec();
+        let state = Arc::clone(&self.state);
+        self.poisoned = true;
+        blocking::unblock(move || {
+            let state = state
+                .lock()
+                .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+            state
+                .interface
+                .as_ref()
+                .ok_or(Error::Disconnected)?
+                .control_out(
+                    ControlOut {
+                        control_type,
+                        recipient,
+                        request: request.request,
+                        value: request.value,
+                        index: request.index,
+                        data: &data,
+                    },
+                    timeout,
+                )
+                .wait()
+                .map_err(transfer_error)
+        })
+        .await?;
+        self.poisoned = false;
+        Ok(())
+    }
+}
+fn valid_read_size(size: usize, packet_size: usize) -> Result<()> {
+    if packet_size == 0 || size == 0 || size > MAX_TRANSFER || size.checked_rem(packet_size) != Some(0) {
+        Err(Error::Unsupported(
+            "USB read size must be a positive packet multiple up to 65536",
+        ))
+    } else {
+        Ok(())
+    }
+}
+fn control_fields(value: u8) -> Result<(ControlType, Recipient)> {
+    if value & 0x80 != 0 {
+        return Err(Error::Unsupported("USB control input is not a write"));
+    }
+    let kind = match value & 0x60 {
+        0 => ControlType::Standard,
+        0x20 => ControlType::Class,
+        0x40 => ControlType::Vendor,
+        _ => return Err(Error::Unsupported("USB reserved request type")),
+    };
+    let recipient = match value & 0x1f {
+        0 => Recipient::Device,
+        1 => Recipient::Interface,
+        2 => Recipient::Endpoint,
+        3 => Recipient::Other,
+        _ => return Err(Error::Unsupported("USB reserved recipient")),
+    };
+    Ok((kind, recipient))
+}
+fn transfer_error(error: TransferError) -> Error {
+    match error {
+        TransferError::Cancelled => Error::Timeout,
+        TransferError::Disconnected => Error::Disconnected,
+        _ => Error::Transport(error.to_string()),
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn setup_fields_preserve_direction_type_and_recipient() {
+        for (kind, bits) in [
+            (ControlType::Standard, 0),
+            (ControlType::Class, 0x20),
+            (ControlType::Vendor, 0x40),
+        ] {
+            for (recipient, id) in [
+                (Recipient::Device, 0),
+                (Recipient::Interface, 1),
+                (Recipient::Endpoint, 2),
+                (Recipient::Other, 3),
+            ] {
+                assert_eq!(control_fields(bits | id).ok(), Some((kind, recipient)));
+            }
+        }
+        for value in [0x80, 0xc0, 0x60, 0x04, 0x5f, 0xff] {
+            assert!(control_fields(value).is_err());
+        }
+    }
+    #[test]
+    fn bulk_allocations_are_bounded_and_never_round_up() {
+        for size in [64, 512, 4096, 65536] {
+            assert!(valid_read_size(size, 64).is_ok());
+        }
+        for size in [0, 1, 63, 65, 65537, usize::MAX] {
+            assert!(valid_read_size(size, 64).is_err());
+        }
+        assert!(valid_read_size(64, 0).is_err());
+    }
+    #[test]
+    fn transfer_errors_remain_distinguishable() {
+        assert!(matches!(
+            transfer_error(TransferError::Cancelled),
+            Error::Timeout
+        ));
+        assert!(matches!(
+            transfer_error(TransferError::Disconnected),
+            Error::Disconnected
+        ));
+        assert!(matches!(
+            transfer_error(TransferError::Stall),
+            Error::Transport(_)
+        ));
+    }
+}

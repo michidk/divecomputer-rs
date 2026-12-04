@@ -181,7 +181,7 @@ One implementation per transport kind wherever a crate covers native and web:
 
 | Kind | Native backend | Browser backend | Notes |
 |------|----------------|-----------------|-------|
-| Raw USB | `nusb` planned | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
+| Raw USB | `nusb` workers | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
 | USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
@@ -380,3 +380,13 @@ hosts select the appropriate USB identity before opening. Worker reads preserve
 canceled receives, and output errors poison the link. HIDAPI exposes no portable
 write timeout, so cleanup waits for outstanding OS writes. Synthetic lifecycle
 tests and OS builds do not imply hardware replay evidence.
+
+
+Native raw USB uses optional MIT/Apache-2.0 `nusb`. `NativeUsbBulk` opens an exact
+OS-enumerated device, reuses the active configuration when possible and claims a
+bulk IN interface without automatic kernel-driver detachment. Worker transfers
+preserve short reads and retain canceled receive results. Invalid setup fields and
+read capacities fail before I/O. Transfer failures poison the connection; awaited
+close drops the endpoint before releasing the interface. Windows requires WinUSB.
+Unit checks validate setup conversion, allocation bounds and error categories;
+hardware USB transactions remain unverified.

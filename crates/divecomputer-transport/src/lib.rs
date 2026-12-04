@@ -18,7 +18,11 @@ pub mod hid;
 
 /// Native device backends and a runtime-independent clock.
 #[cfg(all(
-    any(feature = "serial-native", feature = "hid-native"),
+    any(
+        feature = "serial-native",
+        feature = "hid-native",
+        feature = "usb-native"
+    ),
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 ))]
 pub mod native;

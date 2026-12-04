@@ -5,12 +5,16 @@
 mod hid;
 #[cfg(feature = "serial-native")]
 mod serial;
+#[cfg(feature = "usb-native")]
+mod usb;
 use core::time::Duration;
 use divecomputer_core::transport::Clock;
 #[cfg(feature = "hid-native")]
 pub use hid::{HidDeviceInfo, NativeHid};
 #[cfg(feature = "serial-native")]
 pub use serial::NativeSerial;
+#[cfg(feature = "usb-native")]
+pub use usb::{NativeUsbBulk, UsbDeviceInfo};
 
 /// Runtime-independent timer backed by a sleeping worker thread.
 #[derive(Clone, Copy, Debug, Default)]

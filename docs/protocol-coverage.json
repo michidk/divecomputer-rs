@@ -8101,7 +8101,7 @@
         {
           "line": 36,
           "vendor": "Garmin",
-          "model": "Descent™ G1 / G1 Solar",
+          "model": "Descent\u2122 G1 / G1 Solar",
           "model_code": "4005",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8114,7 +8114,7 @@
         {
           "line": 37,
           "vendor": "Garmin",
-          "model": "Descent™ G2",
+          "model": "Descent\u2122 G2",
           "model_code": "4588",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8127,7 +8127,7 @@
         {
           "line": 38,
           "vendor": "Garmin",
-          "model": "Descent™ Mk1",
+          "model": "Descent\u2122 Mk1",
           "model_code": "2859",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8139,7 +8139,7 @@
         {
           "line": 39,
           "vendor": "Garmin",
-          "model": "Descent™ Mk1 APAC",
+          "model": "Descent\u2122 Mk1 APAC",
           "model_code": "2991",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8151,7 +8151,7 @@
         {
           "line": 40,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2(i)",
+          "model": "Descent\u2122 Mk2(i)",
           "model_code": "3258",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8164,7 +8164,7 @@
         {
           "line": 41,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2(i) APAC",
+          "model": "Descent\u2122 Mk2(i) APAC",
           "model_code": "3702",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8177,7 +8177,7 @@
         {
           "line": 42,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2 S",
+          "model": "Descent\u2122 Mk2 S",
           "model_code": "3542",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8190,7 +8190,7 @@
         {
           "line": 43,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2 S APAC",
+          "model": "Descent\u2122 Mk2 S APAC",
           "model_code": "3930",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8203,7 +8203,7 @@
         {
           "line": 44,
           "vendor": "Garmin",
-          "model": "Descent™ Mk3(i) 43mm",
+          "model": "Descent\u2122 Mk3(i) 43mm",
           "model_code": "4222",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8216,7 +8216,7 @@
         {
           "line": 45,
           "vendor": "Garmin",
-          "model": "Descent™ Mk3(i) 51mm",
+          "model": "Descent\u2122 Mk3(i) 51mm",
           "model_code": "4223",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8229,7 +8229,7 @@
         {
           "line": 46,
           "vendor": "Garmin",
-          "model": "Descent™ X50i",
+          "model": "Descent\u2122 X50i",
           "model_code": "4518",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8242,7 +8242,7 @@
         {
           "line": 47,
           "vendor": "Garmin",
-          "model": "fēnix® 8 43mm",
+          "model": "f\u0113nix\u00ae 8 43mm",
           "model_code": "4534",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8255,7 +8255,7 @@
         {
           "line": 48,
           "vendor": "Garmin",
-          "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm APAC",
+          "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm APAC",
           "model_code": "4536",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8268,7 +8268,7 @@
         {
           "line": 49,
           "vendor": "Garmin",
-          "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm",
+          "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm",
           "model_code": "4775",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8281,7 +8281,7 @@
         {
           "line": 50,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Pro 47mm / 51mm / MicroLED / quatix® 8 Pro 47mm / 51mm",
+          "model": "f\u0113nix\u00ae 8 Pro 47mm / 51mm / MicroLED / quatix\u00ae 8 Pro 47mm / 51mm",
           "model_code": "4631",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8294,7 +8294,7 @@
         {
           "line": 51,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Solar 47mm",
+          "model": "f\u0113nix\u00ae 8 Solar 47mm",
           "model_code": "4532",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8307,7 +8307,7 @@
         {
           "line": 52,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm APAC",
+          "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm APAC",
           "model_code": "4533",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8320,7 +8320,7 @@
         {
           "line": 53,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm",
+          "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm",
           "model_code": "4776",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -11126,7 +11126,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-transport/src/lib.rs",
-          "sha256": "5b76795054ee80dc4f54db38b9b4d12b844a6f16f2ee01e09954dd72c7ac2f7c",
+          "sha256": "158b80ed31d64df112410bb165b4bede306166b1df9327d01ee573665c75e7d1",
           "anchors": [
             "pub mod web;",
             "#[cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))]"
@@ -11142,7 +11142,7 @@
         },
         {
           "path": "crates/divecomputer-transport/Cargo.toml",
-          "sha256": "cbb45b055922572392286bbe420dc14805d562b79aa9766b47dcec3af8822061",
+          "sha256": "59e9d5c1c05ea3eae5e6beddb8eae696c94eb455ba766a42dbcc3bc3d82be71b",
           "anchors": [
             "ble = [\"web-sys/Bluetooth\""
           ]
@@ -13438,126 +13438,126 @@
       "source": "garmin-models",
       "line": 36,
       "family": "garmin-descent",
-      "model": "Descent™ G1 / G1 Solar",
+      "model": "Descent\u2122 G1 / G1 Solar",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 37,
       "family": "garmin-descent",
-      "model": "Descent™ G2",
+      "model": "Descent\u2122 G2",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 38,
       "family": "garmin-descent",
-      "model": "Descent™ Mk1",
+      "model": "Descent\u2122 Mk1",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 39,
       "family": "garmin-descent",
-      "model": "Descent™ Mk1 APAC",
+      "model": "Descent\u2122 Mk1 APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 40,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2(i)",
+      "model": "Descent\u2122 Mk2(i)",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 41,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2(i) APAC",
+      "model": "Descent\u2122 Mk2(i) APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 42,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2 S",
+      "model": "Descent\u2122 Mk2 S",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 43,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2 S APAC",
+      "model": "Descent\u2122 Mk2 S APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 44,
       "family": "garmin-descent",
-      "model": "Descent™ Mk3(i) 43mm",
+      "model": "Descent\u2122 Mk3(i) 43mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 45,
       "family": "garmin-descent",
-      "model": "Descent™ Mk3(i) 51mm",
+      "model": "Descent\u2122 Mk3(i) 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 46,
       "family": "garmin-descent",
-      "model": "Descent™ X50i",
+      "model": "Descent\u2122 X50i",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 47,
       "family": "garmin-descent",
-      "model": "fēnix® 8 43mm",
+      "model": "f\u0113nix\u00ae 8 43mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 48,
       "family": "garmin-descent",
-      "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm APAC",
+      "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 49,
       "family": "garmin-descent",
-      "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm",
+      "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 50,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Pro 47mm / 51mm / MicroLED / quatix® 8 Pro 47mm / 51mm",
+      "model": "f\u0113nix\u00ae 8 Pro 47mm / 51mm / MicroLED / quatix\u00ae 8 Pro 47mm / 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 51,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Solar 47mm",
+      "model": "f\u0113nix\u00ae 8 Solar 47mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 52,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm APAC",
+      "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 53,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm",
+      "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
