@@ -408,3 +408,6 @@ FTDI status headers are stripped once per USB packet. CP2102N purge restores ser
 configuration and modem state. CDC drains are bounded and require reusable input
 timeouts. Native duplex USB claims additional CDC communications interfaces when
 requested and releases them on close. Synthetic bridge replay validation is pending.
+
+Core supplies a bounded incremental IrDA SIR codec with FCS validation and escaping.
+It does not establish IrLAP, IrLMP, TinyTP or USB dongle support.

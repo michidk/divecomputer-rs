@@ -166,20 +166,7 @@ impl ParserContext {
             Self::D9 {
                 helo2_extra_block,
                 extended_gas_event,
-            } => {
-                let code = metadata
-                    .model_code
-                    .and_then(|code| u8::try_from(code).ok())
-                    .ok_or(Error::Unsupported("D9 backup requires an 8-bit modelCode"))?;
-                divecomputer_protocol::suunto_d9::parse_with_options(
-                    divecomputer_protocol::suunto_d9::Model::new(code)?,
-                    data,
-                    divecomputer_protocol::suunto_d9::ParseOptions {
-                        helo2_extra_block,
-                        extended_gas_event,
-                    },
-                )?
-            }
+            } => parse_d9(metadata, data, helo2_extra_block, extended_gas_event)?,
             Self::Solar { model, markers, .. } => divecomputer_protocol::tusa_dc_solar_link::parse(
                 data,
                 model.protocol(),
@@ -311,6 +298,26 @@ impl RawMetadata {
         }
         Ok(dive)
     }
+}
+
+fn parse_d9(
+    metadata: &RawMetadata,
+    data: &[u8],
+    helo2_extra_block: bool,
+    extended_gas_event: Option<bool>,
+) -> divecomputer_core::Result<Dive> {
+    let code = metadata
+        .model_code
+        .and_then(|code| u8::try_from(code).ok())
+        .ok_or(Error::Unsupported("D9 backup requires an 8-bit modelCode"))?;
+    divecomputer_protocol::suunto_d9::parse_with_options(
+        divecomputer_protocol::suunto_d9::Model::new(code)?,
+        data,
+        divecomputer_protocol::suunto_d9::ParseOptions {
+            helo2_extra_block,
+            extended_gas_event,
+        },
+    )
 }
 
 fn parse_idive(

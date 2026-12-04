@@ -17,6 +17,7 @@ pub mod bytes;
 pub mod checksum;
 pub mod dive;
 mod error;
+pub mod irda;
 pub mod ring;
 pub mod slip;
 pub mod transport;

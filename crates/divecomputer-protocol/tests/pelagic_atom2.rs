@@ -1015,7 +1015,7 @@ fn i450t_freedive_parser_preserves_zero_depth_and_rejects_bad_geometry_dates() {
     assert_eq!(dive.samples[2].time, Duration::from_secs(3));
     assert!(dive.samples[2].depth.unwrap().metres().abs() < f64::EPSILON);
     assert!((dive.max_depth.unwrap().metres() - 6.096).abs() < 1e-9);
-    assert!(dive.gas_mixes.is_empty());
+    assert_eq!(dive.gas_mixes, []);
     for size in 0..64 {
         assert!(parse_i450t_freedive(&record[..size]).is_err());
     }

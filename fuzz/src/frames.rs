@@ -3,6 +3,7 @@ use divecomputer_core as core;
 use divecomputer_protocol as protocol;
 /// Independently named framing codecs exposed by the core and protocol crates.
 pub const FRAMES: &[&str] = &[
+    "core-irda-sir",
     "core-cobs",
     "core-slip",
     "core-xmodem32",
@@ -51,6 +52,21 @@ pub fn exercise_frame(name: &str, input: &[u8]) {
     }
     let maximum = usize::from(u16::from_le_bytes([b, c]));
     match name {
+        "core-irda-sir" => {
+            let mut decoder = core::irda::SirDecoder::new(maximum.clamp(2, 65535)).unwrap();
+            for byte in data {
+                let _ = decoder.push(*byte);
+            }
+            if data.len() >= 2 && data.len() <= 65535 {
+                let encoded = core::irda::encode(data, a).unwrap();
+                let mut decoder = core::irda::SirDecoder::new(data.len()).unwrap();
+                let frames: Vec<_> = encoded
+                    .into_iter()
+                    .filter_map(|byte| decoder.push(byte).transpose())
+                    .collect();
+                assert_eq!(frames, vec![Ok(data.to_vec())]);
+            }
+        }
         "core-cobs" => {
             let _ = core::cobs::decode(data, maximum);
             let encoded = core::cobs::encode(data);

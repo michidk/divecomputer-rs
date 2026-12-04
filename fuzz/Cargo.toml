@@ -469,3 +469,10 @@ path = "fuzz_targets/all-frames.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "frame-core-irda-sir"
+path = "fuzz_targets/frame-core-irda-sir.rs"
+test = false
+doc = false
+bench = false
