@@ -1,13 +1,14 @@
 //! Synthetic byte-stream fragmentation and failure cases, not captured traffic.
+#![allow(clippy::panic)]
 use super::*;
 use crate::deepsix_excursion::encode_frame;
+use alloc::{boxed::Box, collections::VecDeque, vec};
 use core::{
     future::Future,
     pin::pin,
     task::{Context, Poll, Waker},
 };
 use divecomputer_core::transport::Clock;
-use std::collections::VecDeque;
 #[derive(Default)]
 struct Stream {
     input: VecDeque<Vec<u8>>,
