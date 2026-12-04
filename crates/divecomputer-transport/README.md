@@ -6,6 +6,7 @@ transport trait from `divecomputer-core`.
 
 | Feature | Target | Backend |
 | --- | --- | --- |
+| `hid-native` | Linux / macOS / Windows | `native::NativeHid`, shared `hid::HidReports` |
 | `serial-native` | Linux / macOS / Windows | `native::NativeSerial` and `NativeClock` |
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
 | `usb` | browser | `web::WebUsbBulk`, vendor control writes and bulk input |
@@ -76,3 +77,19 @@ reads retain their bytes. Interrupted writes or configuration changes require a
 reconnect. Always await `close()` after download failures. A pending read can delay
 close until the original read timeout expires. Use `NativeClock` for protocol timing.
 USB-serial chip drivers must already be installed in the operating system.
+
+
+## Native HID
+
+Enable `hid-native` for `NativeHid::devices()` and `NativeHid::open(path, reports)`.
+Select an exact enumerated interface by USB identity and path, then pass the link
+to the Suunto EON or Uwatec HID session. The shared `hid::HidReports` convention
+includes the Suunto report ID in protocol packets and adds HIDAPI's zero byte only
+at the OS boundary for Uwatec output. Input reports must be exactly 64 bytes.
+Canceled receives retain the complete report; short writes and malformed input
+require reconnecting. Purge stops after 256 reports to bound noisy-device work.
+Await `close()` even after errors. Reads have explicit timeouts; HIDAPI has no
+portable write timeout, so close can wait for an outstanding OS write. Linux uses
+hidraw with permissive basic-udev, without linking libudev or libusb. OS device
+permissions still apply. Synthetic tests validate report conventions and lifecycle;
+they do not establish device or firmware compatibility.

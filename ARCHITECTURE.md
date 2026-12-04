@@ -184,7 +184,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | Raw USB | `nusb` planned | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
 | USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
-| USB HID | **open** | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
+| USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
 | BLE | `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
 | Files | `std::fs` mounted directory | browser directory-upload `File` selection | Garmin, Divesoft, XDeep; direct MTP and directory-handle access remain open |
 
@@ -371,3 +371,12 @@ policies. The serial choice selects the handshake; identification supplies the a
 model code used by the parser. Undecided layouts remain errors rather than guessing
 how many event bytes to consume. Older backups without tagged context retain the
 default interpretation.
+
+
+Native HID uses optional MIT-licensed `hidapi`, with Rust hidraw/basic-udev on Linux
+and the native Windows backend. macOS uses the bundled HIDAPI backend. HID report
+conventions are shared with WebHID. Enumeration returns exact OS interface paths;
+hosts select the appropriate USB identity before opening. Worker reads preserve
+canceled receives, and output errors poison the link. HIDAPI exposes no portable
+write timeout, so cleanup waits for outstanding OS writes. Synthetic lifecycle
+tests and OS builds do not imply hardware replay evidence.

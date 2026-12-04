@@ -17,6 +17,8 @@ categories.workspace = true
 default = ["ble"]
 ## Native Linux, macOS and Windows serial ports, including OS-exposed SPP ports.
 serial-native = ["dep:serial2", "dep:blocking"]
+## Native HID reports on Linux, macOS and Windows.
+hid-native = ["dep:hidapi", "dep:blocking"]
 ## Read-only access to a mounted device on native and WASI hosts.
 files = ["web-sys/File", "web-sys/Blob"]
 ## Browser serial byte streams, framing, modem lines and BREAK.
@@ -40,6 +42,7 @@ web-sys.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 serial2 = { workspace = true, optional = true }
+hidapi = { workspace = true, optional = true }
 blocking = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]

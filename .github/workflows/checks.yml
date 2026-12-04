@@ -53,7 +53,7 @@ jobs:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
 
   native-serial:
-    name: Native serial (${{ matrix.os }})
+    name: Native device backends (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -65,10 +65,10 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      - name: Check native serial APIs
-        run: cargo clippy -p divecomputer-transport --features serial-native --all-targets -- -D warnings
-      - name: Test native OS serial I/O
-        run: cargo test -p divecomputer-transport --features serial-native
+      - name: Check native device APIs
+        run: cargo clippy -p divecomputer-transport --features serial-native,hid-native --all-targets -- -D warnings
+      - name: Test native serial I/O and HID lifecycle
+        run: cargo test -p divecomputer-transport --features serial-native,hid-native
       - name: Retain the resolved workspace lockfile
         if: always() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

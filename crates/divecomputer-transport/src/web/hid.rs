@@ -10,35 +10,7 @@ use super::{clock::sleep, js_error};
 
 const MAX_QUEUED_REPORTS: usize = 256;
 
-/// Report-ID conventions from the USB HID transport specification.
-#[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
-pub enum HidReports {
-    /// Numbered report 3F, 64 wire bytes including its ID in both directions.
-    Suunto,
-    /// Unnumbered reports, 32 output bytes and 64 input bytes, excluding API ID zero.
-    Uwatec,
-}
-impl HidReports {
-    fn report_id(self) -> u8 {
-        match self {
-            Self::Suunto => 0x3f,
-            Self::Uwatec => 0,
-        }
-    }
-    fn output_size(self) -> usize {
-        match self {
-            Self::Suunto => 64,
-            Self::Uwatec => 32,
-        }
-    }
-    fn input_size(self) -> usize {
-        match self {
-            Self::Suunto => 63,
-            Self::Uwatec => 64,
-        }
-    }
-}
+pub use crate::hid::HidReports;
 #[derive(Default)]
 struct Inbox {
     reports: VecDeque<Vec<u8>>,

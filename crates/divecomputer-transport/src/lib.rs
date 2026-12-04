@@ -13,9 +13,12 @@ pub mod web;
 ))]
 pub mod files;
 
-/// Native serial ports and a runtime-independent clock.
+#[cfg(any(feature = "hid", feature = "hid-native"))]
+pub mod hid;
+
+/// Native device backends and a runtime-independent clock.
 #[cfg(all(
-    feature = "serial-native",
+    any(feature = "serial-native", feature = "hid-native"),
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 ))]
 pub mod native;
