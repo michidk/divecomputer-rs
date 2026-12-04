@@ -25,7 +25,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | --- | --- | --- | --- |
 | [atomics-cobalt](../spec/families/atomics-cobalt.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [citizen-aqualand](../spec/families/citizen-aqualand.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
-| [cochran-commander](../spec/families/cochran-commander.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [cochran-commander](../spec/families/cochran-commander.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [cressi-edy](../spec/families/cressi-edy.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [cressi-goa](../spec/families/cressi-goa.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [cressi-leonardo](../spec/families/cressi-leonardo.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |

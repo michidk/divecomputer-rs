@@ -24,6 +24,7 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     add_mares(&mut choices);
     add_smart(&mut choices);
     add_cochran(&mut choices);
+    add_aladin(&mut choices);
     for (family, label) in SIMPLE_CHOICES.iter().copied() {
         choices.push(Choice {
             label: label.into(),
@@ -254,5 +255,24 @@ fn add_cochran(choices: &mut Vec<Choice>) {
                 });
             }
         }
+    }
+}
+
+fn add_aladin(choices: &mut Vec<Choice>) {
+    use super::super::metadata::aladin::Route;
+    for (route, name) in [
+        (Route::Direct, "Uwatec Aladin (activate device transfer)"),
+        (Route::Memomouse, "Uwatec Memomouse"),
+    ] {
+        let mut metadata = base_metadata("uwatec-aladin-memomouse");
+        metadata.parser_context = Some(ParserContext::Aladin {
+            route,
+            device_ticks: None,
+            host_unix_millis: None,
+        });
+        choices.push(Choice {
+            label: name.into(),
+            metadata,
+        });
     }
 }

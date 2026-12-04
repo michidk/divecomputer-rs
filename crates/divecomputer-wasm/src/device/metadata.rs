@@ -3,6 +3,7 @@ use divecomputer_core::{Error, dive::Dive};
 use divecomputer_protocol::pelagic_atom2;
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod aladin;
 pub(crate) mod cochran;
 pub(crate) mod mares;
 pub(crate) mod ostc;
@@ -20,6 +21,12 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "uwatec-aladin-memomouse")]
+    Aladin {
+        route: aladin::Route,
+        device_ticks: Option<u32>,
+        host_unix_millis: Option<i64>,
+    },
     #[serde(rename = "cochran-commander")]
     Cochran {
         epoch: cochran::Epoch,
@@ -66,6 +73,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::Aladin { .. } => "uwatec-aladin-memomouse",
             Self::Cochran { .. } => "cochran-commander",
             Self::MaresMemory { .. } => "mares-iconhd",
             Self::MaresLegacy { .. } => "mares-nemo-puck-darwin",
@@ -80,6 +88,11 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Aladin {
+                device_ticks,
+                host_unix_millis,
+                ..
+            } => aladin::parse_saved(data, device_ticks, host_unix_millis)?,
             Self::Cochran {
                 epoch,
                 write_head,

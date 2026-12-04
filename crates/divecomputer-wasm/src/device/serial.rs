@@ -13,6 +13,7 @@ use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::SerialPort;
 
+mod aladin;
 mod cochran;
 mod legacy;
 mod mares;
@@ -93,6 +94,7 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "uwatec-aladin-memomouse" => self.aladin(stream).await?,
             "cochran-commander" => self.cochran(stream).await?,
             "shearwater" => {
                 firmware = self.shearwater(stream).await?;
