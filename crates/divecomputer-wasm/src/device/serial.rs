@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::SerialPort;
 
 mod legacy;
+mod mares;
 mod oceanic;
 mod ostc;
 mod profiles;
@@ -89,6 +90,8 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "mares-iconhd" => self.mares_memory(stream).await?,
+            "mares-nemo-puck-darwin" => self.mares_legacy(stream).await?,
             "hw-ostc-legacy" => {
                 firmware = self.ostc_legacy(stream).await?;
             }

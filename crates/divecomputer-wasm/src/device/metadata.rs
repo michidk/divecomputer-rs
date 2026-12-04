@@ -3,6 +3,7 @@ use divecomputer_core::{Error, dive::Dive};
 use divecomputer_protocol::pelagic_atom2;
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod mares;
 pub(crate) mod ostc;
 
 /// Explicit format selection for Suunto devices with no wire model identification.
@@ -17,6 +18,10 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "mares-iconhd")]
+    MaresMemory { model: mares::MemoryModel },
+    #[serde(rename = "mares-nemo-puck-darwin")]
+    MaresLegacy { variant: mares::LegacyVariant },
     #[serde(rename = "hw-ostc-legacy")]
     OstcLegacy {
         #[serde(default)]
@@ -50,6 +55,8 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::MaresMemory { .. } => "mares-iconhd",
+            Self::MaresLegacy { .. } => "mares-nemo-puck-darwin",
             Self::OstcLegacy { .. } => "hw-ostc-legacy",
             Self::Ostc { .. } => "hw-ostc3",
             Self::Sensus { .. } => "reefnet-sensus",
@@ -61,6 +68,22 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::MaresMemory { model } => divecomputer_protocol::mares_iconhd::parse(
+                data,
+                &divecomputer_protocol::mares_iconhd::Context::new(model.protocol()),
+            )?,
+            Self::MaresLegacy { variant } => divecomputer_protocol::mares_nemo_puck_darwin::parse(
+                data,
+                divecomputer_protocol::mares_nemo_puck_darwin::Context::new(
+                    variant.protocol(),
+                    metadata
+                        .model_code
+                        .and_then(|code| u8::try_from(code).ok())
+                        .ok_or(Error::Unsupported(
+                            "Legacy Mares backup requires an 8-bit modelCode",
+                        ))?,
+                ),
+            )?,
             Self::OstcLegacy { options } => {
                 divecomputer_protocol::hw_ostc_legacy::parse(data, options.protocol())?
             }

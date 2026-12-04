@@ -1,4 +1,5 @@
 //! Serial picker choices derived from the compiled application routes.
+use super::super::metadata::mares::{LEGACY_CHOICES, MEMORY_CHOICES};
 use super::super::metadata::ostc::{Generation, Options};
 use super::super::{ParserContext, RawMetadata, metadata::LegacySuuntoModel};
 use divecomputer_protocol::pelagic_atom2::Model;
@@ -19,13 +20,8 @@ struct Choice {
 #[wasm_bindgen(js_name = serialProfiles)]
 pub fn serial_profiles() -> Result<JsValue, JsError> {
     let mut choices = Vec::new();
-    let metadata = |family: &str| RawMetadata {
-        family: family.into(),
-        model_code: None,
-        serial: None,
-        reference_year: None,
-        parser_context: None,
-    };
+    let metadata = base_metadata;
+    add_mares(&mut choices);
     for (family, label) in SIMPLE_CHOICES.iter().copied() {
         choices.push(Choice {
             label: label.into(),
@@ -142,3 +138,33 @@ const MODEL_CHOICES: &[(&str, u16, &str)] = &[
         "Suunto D4i / D6i / D9tx / DX / Novo / D4f",
     ),
 ];
+
+fn base_metadata(family: &str) -> RawMetadata {
+    RawMetadata {
+        family: family.into(),
+        model_code: None,
+        serial: None,
+        reference_year: None,
+        parser_context: None,
+    }
+}
+fn add_mares(choices: &mut Vec<Choice>) {
+    for (family, context, label) in MEMORY_CHOICES
+        .iter()
+        .map(|&(model, label)| ("mares-iconhd", ParserContext::MaresMemory { model }, label))
+        .chain(LEGACY_CHOICES.iter().map(|&(variant, label)| {
+            (
+                "mares-nemo-puck-darwin",
+                ParserContext::MaresLegacy { variant },
+                label,
+            )
+        }))
+    {
+        let mut metadata = base_metadata(family);
+        metadata.parser_context = Some(context);
+        choices.push(Choice {
+            label: label.into(),
+            metadata,
+        });
+    }
+}

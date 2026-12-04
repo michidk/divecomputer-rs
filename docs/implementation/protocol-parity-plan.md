@@ -36,8 +36,8 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [divesystem-idive](../spec/families/divesystem-idive.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [garmin-descent](../spec/families/garmin-descent.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [halcyon-symbios](../spec/families/halcyon-symbios.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
-| [hw-ostc-legacy](../spec/families/hw-ostc-legacy.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [hw-ostc-legacy](../spec/families/hw-ostc-legacy.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
+| [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
@@ -48,7 +48,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [pelagic-i330r](../spec/families/pelagic-i330r.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
-| [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [seac-screen](../spec/families/seac-screen.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
