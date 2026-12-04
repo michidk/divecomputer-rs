@@ -14,6 +14,8 @@ keywords = ["dive-computer", "diving", "scuba", "dive-log"]
 categories = ["hardware-support", "parser-implementations", "no-std", "wasm"]
 
 [workspace.dependencies]
+blocking = "1.7"
+serial2 = "0.2.39"
 crc = { version = "3.4", default-features = false }
 divecomputer-core = { version = "0.1.0", path = "crates/divecomputer-core" }
 divecomputer-export = { version = "0.1.0", path = "crates/divecomputer-export" }

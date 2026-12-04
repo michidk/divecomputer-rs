@@ -183,7 +183,7 @@ One implementation per transport kind wherever a crate covers native and web:
 |------|----------------|-----------------|-------|
 | Raw USB | `nusb` planned | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
 | USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
-| Serial (OS driver) | **open** — see dependency policy | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
+| Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | **open** | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
 | BLE | `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
 | Files | `std::fs` mounted directory | browser directory-upload `File` selection | Garmin, Divesoft, XDeep; direct MTP and directory-handle access remain open |
@@ -268,10 +268,10 @@ settings, timing). Session files contain only data a user explicitly shared.
 - Allowed licences: MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, Unicode-3.0, Unlicense.
 - Not allowed: GPL, LGPL, AGPL, and any dependency derived from such code (for example
   bindings to libdivecomputer).
-- **Open:** `serialport` (the standard native serial crate) is MPL-2.0. MPL is file-level
-  copyleft and does not affect our licence, but it is outside the list above. Decide
-  between accepting it as a documented exception, or a native serial backend on `nusb`
-  plus the OS serial APIs.
+- Native serial uses `serial2` under BSD-2-Clause OR Apache-2.0, with `blocking`
+  under MIT OR Apache-2.0 for worker-pool operations. This avoids an MPL exception.
+  Both are optional and only enabled for Linux, macOS and Windows. Configuration,
+  modem lines and BREAK use the OS port rather than pretending BLE has those capabilities.
 - Enforced in CI with `cargo-deny` (licences, advisories, duplicate versions, sources).
 - Prefer well-maintained crates that support `no_std` or `wasm32` where relevant: `crc`
   for CRC tables, `cobs` for COBS, `jiff` for time, `thiserror` for errors.
@@ -355,3 +355,13 @@ to the same framed session as serial. Writes stay within 20 bytes, incoming fram
 may span or share notifications, and the session close command runs after download
 or callback failures. The opaque serial bytes are not presented as a decoded serial.
 The mapping remains uncertain until confirmed with device traffic.
+
+Native `NativeSerial` implements `ByteStream` and `SerialControl` without requiring
+an application runtime. All OS I/O runs on the `blocking` pool. Each read is bounded
+by its supplied timeout; a canceled read future remains owned by the stream, and
+its late bytes and unread tails are delivered on the next read. Interrupted writes
+or line changes poison the connection to prevent unsafe retries. Awaited close
+waits for pending reads and releases the OS handle. Linux/macOS pseudoterminal
+tests exercise actual OS data, timeout, purge and reconfiguration paths. Windows
+compilation is checked separately; no hardware device or modem-line validation is
+claimed. `NativeClock` sleeps on the worker pool.

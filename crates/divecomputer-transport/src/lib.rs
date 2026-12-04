@@ -12,3 +12,10 @@ pub mod web;
     not(all(target_arch = "wasm32", target_os = "unknown"))
 ))]
 pub mod files;
+
+/// Native serial ports and a runtime-independent clock.
+#[cfg(all(
+    feature = "serial-native",
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
+pub mod native;

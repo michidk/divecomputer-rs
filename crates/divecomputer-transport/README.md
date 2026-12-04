@@ -6,6 +6,7 @@ transport trait from `divecomputer-core`.
 
 | Feature | Target | Backend |
 | --- | --- | --- |
+| `serial-native` | Linux / macOS / Windows | `native::NativeSerial` and `NativeClock` |
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
 | `usb` | browser | `web::WebUsbBulk`, vendor control writes and bulk input |
 | `hid` | browser | `web::WebHidLink`, Suunto EON and Uwatec Smart report conventions |
@@ -63,3 +64,15 @@ validate direction, request type, recipient and written length. Bulk input prese
 short transfers and checks status and capacity. Transfer timeouts close the device
 to cancel pending I/O; the link then rejects reuse. Await `close()` to release the
 interface and close the device. Native USB and USB-serial chip drivers remain open.
+
+## Native serial
+
+Enable `serial-native` on Linux, macOS or Windows. Open `NativeSerial` with an OS
+path, core `SerialSettings` and a positive write timeout, then pass it to the same
+protocol sessions used by browser serial. It also handles Bluetooth classic ports
+that the operating system exposes as serial ports; direct RFCOMM discovery is separate.
+OS operations run on workers so they do not block the caller's executor. Canceled
+reads retain their bytes. Interrupted writes or configuration changes require a
+reconnect. Always await `close()` after download failures. A pending read can delay
+close until the original read timeout expires. Use `NativeClock` for protocol timing.
+USB-serial chip drivers must already be installed in the operating system.
