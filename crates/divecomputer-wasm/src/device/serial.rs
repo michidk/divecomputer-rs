@@ -14,7 +14,9 @@ use wasm_bindgen::prelude::*;
 use web_sys::SerialPort;
 
 mod legacy;
+mod oceanic;
 mod profiles;
+pub use profiles::serial_profiles;
 
 /// Downloads via a user-selected Web Serial port and always awaits port cleanup.
 /// `metadata` names the family, optional modelCode, serial and parsing context.
@@ -84,6 +86,11 @@ impl Download<'_> {
     async fn run(&mut self, stream: &mut WebSerialStream) -> Result<DownloadedIdentity, JsError> {
         let mut firmware = String::new();
         match self.metadata.family.as_str() {
+            "pelagic-veo250" => self.veo(stream).await?,
+            "pelagic-vtpro" => self.vtpro(stream).await?,
+            "suunto-d9" => {
+                firmware = self.d9(stream).await?;
+            }
             "pelagic-atom2" => self.pelagic(stream).await?,
             "cressi-edy" => self.edy(stream).await?,
             "cressi-leonardo" => self.leonardo(stream).await?,

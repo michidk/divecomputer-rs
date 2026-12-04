@@ -203,3 +203,132 @@ test("Solution backups preserve empty fingerprints and explicit model selection"
   expect(restored.dives[0].fingerprint).toHaveLength(0);
   expect(()=>readSavedDives(JSON.stringify({...saved,parserContext:{family:saved.family,model:"eon"}}),parseDeviceDive)).toThrow("fingerprint");
 });
+
+function sumBlock(bytes, width, nibbles, trailer) {
+  const out=[0x5a];
+  for(let at=0;at<bytes.length;at+=width) {
+    const page=bytes.slice(at,at+width);
+    out.push(...page,page.reduce((sum,b)=>sum+(nibbles ? (b>>>4)+(b&15) : b),0)&255);
+  }
+  if(trailer!==undefined) out.push(trailer);
+  return out;
+}
+
+test("Veo serial cable downloads raw records, closes and retains model identity", async () => {
+  const memory=new Uint8Array(0x8000).fill(255);
+  memory.fill(0,0,16); memory.set([0x42,0x4c],8); memory.set([1,23,45],11);
+  memory.fill(0,0x40,0x50); memory.set([0,4,0x10,4],0x44);
+  for(const [at,first,last] of [[0x400,0x60,0x62],[0x408,0x63,0x65]]) {
+    memory.fill(0,at,at+8); memory.set([first,0,last,0],at+4);
+  }
+  memory.fill(0x11,0x600,0x630); memory.fill(0x22,0x630,0x660);
+  const port=new Port(); let quit=false;
+  port.exchange=(request)=> {
+    switch(request[0]) {
+      case 0x55: port.push(new TextEncoder().encode("PPS--OK_V2.00")); break;
+      case 0x90: port.push(sumBlock(new TextEncoder().encode("VEO 250 R10 256K"),16,false,0xa5)); break;
+      case 0x20: {
+        const first=request[1]|request[2]<<8,last=request[3]|request[4]<<8;
+        expect(last-first).toBeLessThan(4);
+        port.push(sumBlock(memory.slice(first*16,(last+1)*16),16,false,0xa5)); break;
+      }
+      case 0x98: quit=true; break;
+      default: throw new Error("unexpected Veo command");
+    }
+  };
+  const result=await downloadSerialDevice(port,{family:"pelagic-veo250"},null,null);
+  expect(result).toMatchObject({modelCode:0x424c,serial:"12345"});
+  expect(result.dives).toHaveLength(2);
+  expect(result.dives[0].data.slice(8)).toEqual(new Uint8Array(48).fill(0x22));
+  expect(result.dives[0].parseError).toBeString();
+  expect(quit).toBe(true);
+  expect(port.events.at(-1)).toEqual(["close"]);
+  expect(readSavedDives(backup(result),parseDeviceDive).dives[0].data).toEqual(result.dives[0].data);
+});
+
+for (const ai of [false,true]) test(`VT serial ${ai ? "500 AI INTR" : "MOD"} startup and close`, async () => {
+  const memory=new Uint8Array(ai ? 0x20000 : 0x8000).fill(255);
+  memory.fill(0,0,16); memory.set(ai ? [0x41,0x51] : [0x42,0x45],8);
+  const entry=new Uint8Array(8);
+  if(ai) {
+    memory.set([0x21,0x43,0x65],11); memory.fill(0,0x110,0x120); memory.set([1,1],0x112);
+    entry.set([0x20,0,0x22,0],4); memory.fill(0x31,0x200,0x230);
+  } else {
+    memory.set([0x12,0x34,0x56],10); memory.fill(0,0x40,0x50); memory.set([0x40,2,0x40,2],0x44);
+    entry.set([0x44,0x60,4],5); memory.set(entry,0x240); memory.fill(0x31,0x440,0x470);
+  }
+  const port=new Port(); let quit=false;
+  port.exchange=(request)=> {
+    switch(request[0]) {
+      case 0xaa: expect(ai).toBe(false); port.push(new TextEncoder().encode("MOD--OK_V2.00")); break;
+      case 0x20: expect(ai).toBe(true); port.push(new TextEncoder().encode("INTR-OK_V1.11")); break;
+      case 0x88: port.push(sumBlock(new Uint8Array(8),8,true)); break;
+      case 0x72: { const at=request[2]===0 ? 0 : 8; port.push(sumBlock(new TextEncoder().encode("VTPRO  r10  256K").slice(at,at+8),8,true,0x51)); break; }
+      case 0x34: { const first=request[1]<<8|request[2],last=request[3]<<8|request[4]; port.push(sumBlock(memory.slice(first*16,(last+1)*16),16,false)); break; }
+      case 0x52: expect(ai).toBe(true); port.push(sumBlock(entry,8,true)); break;
+      case 0x6a: quit=true; port.push([0x5a,0x51]); break;
+      default: throw new Error("unexpected VT command");
+    }
+  };
+  const result=await downloadSerialDevice(port,{family:"pelagic-vtpro",modelCode:ai ? 0x4151 : 0x4245},null,null);
+  expect(result.modelCode).toBe(ai ? 0x4151 : 0x4245);
+  expect(result.serial).toBe("123456");
+  expect(result.dives).toHaveLength(1);
+  expect(result.dives[0].data.slice(8)).toEqual(new Uint8Array(48).fill(0x31));
+  expect(quit).toBe(true);
+  expect(port.events.at(-1)).toEqual(["close"]);
+});
+
+function d9Record(code) {
+  const modern=code>=0x19;
+  const config=modern ? 0x65 : 0x3a;
+  const raw=new Uint8Array(config+20), view=new DataView(raw.buffer);
+  view.setUint32(1,0x1871c062,true); view.setUint16(9,1234,true);
+  view.setUint16(modern?0x0d:0x0b,2,true);
+  raw[modern?0x1e:0x18]=10;
+  raw.set(modern ? [0xea,7,11,29,12,34,56] : [12,34,56,0xea,7,11,29],modern?0x13:0x11);
+  raw.set([1,0,0x64,1,24,1,0],config);
+  raw.set([0,1,0,0xd2,4,3,4,2,1,1,0,10,0],config+7);
+  return raw;
+}
+function d9Frame(command,payload) {
+  const out=[command,payload.length>>>8,payload.length&255,...payload];
+  out.push(out.reduce((a,b)=>a^b,0)); return out;
+}
+for(const code of [0x0e,0x10,0x19]) test(`Suunto D9 cable variant ${code.toString(16)} retains identified layout`,async()=> {
+  const raw=d9Record(code),start=0x19a,end=start+raw.length+4;
+  const record=Uint8Array.from([start&255,start>>>8,end&255,end>>>8,...raw]);
+  const port=new Port();
+  port.exchange=(request)=> {
+    expect(request.reduce((a,b)=>a^b,0)).toBe(0);
+    const command=request[0]; let payload;
+    if(command===0x0f) payload=[code,1,2,3];
+    else {
+      expect(command).toBe(5);
+      const address=request[3]<<8|request[4],count=request[5];
+      let bytes;
+      if(address===(code>=0x19?0x24:0x23)) bytes=[1,2,3,4,0,0,0,0];
+      else if(address===0x190) bytes=[start&255,start>>>8,1,0,end&255,end>>>8,start&255,start>>>8];
+      else bytes=record.slice(address-start,address-start+count);
+      payload=[...request.slice(3,6),...bytes];
+    }
+    if(code!==0x10) port.push(request);
+    port.push(d9Frame(command,payload));
+  };
+  const result=await downloadSerialDevice(port,{family:"suunto-d9",modelCode:code},null,null);
+  expect(result).toMatchObject({modelCode:code,serial:"01020304",firmware:"66051"});
+  expect(result.dives).toHaveLength(1);
+  expect(result.dives[0].parseError).toBeUndefined();
+  expect(result.dives[0].dive.start).toBe("2026-11-29T12:34:56");
+  expect(readSavedDives(backup(result),parseDeviceDive).dives[0].dive).toEqual(result.dives[0].dive);
+  expect(port.events).toContainEqual(["signals",{dataTerminalReady:false}]);
+  expect(port.events.at(-1)).toEqual(["close"]);
+});
+
+test("Veo and VT saved parser contexts reject unknown model codes",()=> {
+  const veo=new Uint8Array(64); veo.set([12,30,14],1); veo[5]=0x90;veo[7]=0x60;veo[42]=30;veo[47]=68;veo[54]=21;
+  expect(parseDeviceDive(veo,{family:"pelagic-veo250",modelCode:0x424c}).start).toStartWith("2012-");
+  const vt=new Uint8Array(64); vt.set([0x30,0x82,0,0x12,0x60]);vt[0x22]=0x40;vt[0x23]=0x80;vt[43]=20;vt[46]=68;vt[51]=21;
+  expect(parseDeviceDive(vt,{family:"pelagic-vtpro",modelCode:0x4245}).start).toStartWith("2024-");
+  for(const family of ["pelagic-veo250","pelagic-vtpro"]) expect(()=>parseDeviceDive(vt,{family,modelCode:65535})).toThrow("model code");
+});

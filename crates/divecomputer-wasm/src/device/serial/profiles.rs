@@ -26,6 +26,10 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
         parser_context: None,
     };
     for (family, label) in [
+        (
+            "pelagic-veo250",
+            "Oceanic Veo 250 / Veo 200 / related models",
+        ),
         ("citizen-aqualand", "Citizen Aqualand"),
         ("cressi-edy", "Cressi Edy / Archimede / Tusa IQ-700"),
         (
@@ -53,6 +57,32 @@ pub fn serial_profiles() -> Result<JsValue, JsError> {
     ] {
         let mut metadata = metadata("suunto-solution-eon");
         metadata.parser_context = Some(ParserContext::SuuntoLegacy { model });
+        choices.push(Choice {
+            label: label.into(),
+            metadata,
+        });
+    }
+    for (family, code, label) in [
+        ("pelagic-vtpro", 0x4151, "Aeris 500 AI"),
+        (
+            "pelagic-vtpro",
+            0x4245,
+            "Oceanic VT Pro / Versa Pro / Pro Plus 2 / related models",
+        ),
+        ("suunto-d9", 0x0e, "Suunto D9 / D6 / D4"),
+        (
+            "suunto-d9",
+            0x10,
+            "Suunto Vyper 2 / Cobra 2 / Vyper Air / Cobra 3 / HelO2",
+        ),
+        (
+            "suunto-d9",
+            0x19,
+            "Suunto D4i / D6i / D9tx / DX / Novo / D4f",
+        ),
+    ] {
+        let mut metadata = metadata(family);
+        metadata.model_code = Some(code);
         choices.push(Choice {
             label: label.into(),
             metadata,

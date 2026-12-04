@@ -38,6 +38,26 @@ pub enum Model {
     Elite,
 }
 impl Model {
+    /// Validates a model code from this family's documented model table.
+    ///
+    /// # Errors
+    /// Returns unsupported for unknown codes or codes belonging to another family.
+    pub fn from_code(code: u16) -> Result<Self> {
+        [
+            Self::Ai500,
+            Self::VersaPro,
+            Self::Atmos2,
+            Self::ProPlus2,
+            Self::AtmosAi,
+            Self::VtPro,
+            Self::Wisdom,
+            Self::Elite,
+        ]
+        .into_iter()
+        .find(|model| model.code() == code)
+        .ok_or(Error::Unsupported("pelagic vtpro model code"))
+    }
+
     /// Binary model code from the device information page.
     #[must_use]
     pub const fn code(self) -> u16 {

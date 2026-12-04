@@ -41,6 +41,27 @@ pub enum Model {
     ReactProWhite,
 }
 impl Model {
+    /// Validates a model code from this family's documented model table.
+    ///
+    /// # Errors
+    /// Returns unsupported for unknown codes or codes belonging to another family.
+    pub fn from_code(code: u16) -> Result<Self> {
+        [
+            Self::ReactPro,
+            Self::Veo200,
+            Self::Veo250,
+            Self::Xp5,
+            Self::Veo180,
+            Self::Xr2,
+            Self::Insight,
+            Self::Dg02,
+            Self::ReactProWhite,
+        ]
+        .into_iter()
+        .find(|model| model.code() == code)
+        .ok_or(Error::Unsupported("pelagic veo250 model code"))
+    }
+
     /// The binary model code.
     #[must_use]
     pub const fn code(self) -> u16 {

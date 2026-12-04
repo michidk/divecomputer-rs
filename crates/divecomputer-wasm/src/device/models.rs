@@ -7,6 +7,31 @@ use divecomputer_protocol::{
 
 pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Result<Dive> {
     match family {
+        Family::PelagicVeo250 => divecomputer_protocol::pelagic_veo250::parse(
+            data,
+            divecomputer_protocol::pelagic_veo250::Model::from_code(
+                metadata
+                    .model_code
+                    .ok_or(Error::Unsupported("Veo backup requires modelCode"))?,
+            )?,
+        ),
+        Family::PelagicVtpro => divecomputer_protocol::pelagic_vtpro::parse(
+            data,
+            divecomputer_protocol::pelagic_vtpro::Model::from_code(
+                metadata
+                    .model_code
+                    .ok_or(Error::Unsupported("VT backup requires modelCode"))?,
+            )?,
+        ),
+        Family::SuuntoD9 => divecomputer_protocol::suunto_d9::parse(
+            divecomputer_protocol::suunto_d9::Model::new(
+                metadata
+                    .model_code
+                    .and_then(|code| u8::try_from(code).ok())
+                    .ok_or(Error::Unsupported("D9 backup requires an 8-bit modelCode"))?,
+            )?,
+            data,
+        ),
         Family::CressiEdy => {
             let model = match metadata.model_code {
                 Some(8) => cressi_edy::Model::Edy,

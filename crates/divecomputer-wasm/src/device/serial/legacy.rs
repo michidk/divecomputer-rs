@@ -8,6 +8,35 @@ use divecomputer_transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {
+    pub(super) async fn d9(&mut self, stream: &mut WebSerialStream) -> Result<String, JsError> {
+        use divecomputer_protocol::suunto_d9::{Link, Model, Session};
+        let code = self
+            .metadata
+            .model_code
+            .and_then(|code| u8::try_from(code).ok())
+            .ok_or_else(|| JsError::new("D9 serial setup requires an 8-bit modelCode"))?;
+        let model = Model::new(code)?;
+        let link = if matches!(model.code(), 0x10 | 0x11 | 0x13 | 0x14 | 0x15) {
+            Link::V2
+        } else {
+            Link::D9
+        };
+        let baud = if model.code() >= 0x19 { 115_200 } else { 9600 };
+        let mut session = Session::open(stream, WebClock, link, baud).await?;
+        let identity = session
+            .identity()
+            .ok_or_else(|| JsError::new("D9 identity missing after startup"))?;
+        self.metadata.model_code = Some(u16::from(identity.model.code()));
+        self.metadata.serial = Some(identity.serial.clone());
+        let firmware = identity.firmware.to_string();
+        let result = session
+            .download(self.fingerprint, |raw| self.emit(&raw))
+            .await;
+        let closed = session.close().await;
+        result?;
+        closed?;
+        Ok(firmware)
+    }
     pub(super) async fn edy(&mut self, stream: &mut WebSerialStream) -> Result<(), JsError> {
         let mut session = cressi_edy::Session::open(stream, WebClock).await?;
         self.metadata.model_code = Some(match session.model() {
