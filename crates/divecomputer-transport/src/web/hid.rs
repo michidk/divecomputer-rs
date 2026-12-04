@@ -173,7 +173,7 @@ impl PacketLink for WebHidLink {
             packet
         };
         self.device
-            .send_report_with_u8_slice(self.reports.report_id(), payload)
+            .send_report_with_u8_array(self.reports.report_id(), &Uint8Array::from(payload))
             .map_err(js_error)?
             .await
             .map_err(js_error)?;
