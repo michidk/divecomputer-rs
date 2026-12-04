@@ -745,3 +745,110 @@ fn vtx_raw_ble_uses_small_reads_without_wrapper_or_handshake() {
         );
     });
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SetupEvent {
+    Configure(u32),
+    Dtr(bool),
+    Rts(bool),
+    Sleep(Duration),
+    Purge,
+}
+struct SetupPort {
+    events: std::rc::Rc<std::cell::RefCell<Vec<SetupEvent>>>,
+    fail_at: Option<usize>,
+}
+impl SetupPort {
+    fn event(&self, event: SetupEvent) -> Result<()> {
+        let mut events = self.events.borrow_mut();
+        events.push(event);
+        if self.fail_at == Some(events.len()) {
+            Err(Error::Unsupported("simulated control failure"))
+        } else {
+            Ok(())
+        }
+    }
+}
+impl ByteStream for SetupPort {
+    async fn read(&mut self, _: &mut [u8], _: Duration) -> Result<usize> {
+        panic!("setup must not read commands")
+    }
+    async fn write(&mut self, _: &[u8]) -> Result<()> {
+        panic!("setup must not send commands")
+    }
+    async fn purge(&mut self) -> Result<()> {
+        self.event(SetupEvent::Purge)
+    }
+}
+impl divecomputer_core::transport::SerialControl for SetupPort {
+    async fn configure(
+        &mut self,
+        settings: divecomputer_core::transport::SerialSettings,
+    ) -> Result<()> {
+        use divecomputer_core::transport::{DataBits, FlowControl, Parity, StopBits};
+        assert_eq!(settings.data_bits, DataBits::Eight);
+        assert_eq!(settings.parity, Parity::None);
+        assert_eq!(settings.stop_bits, StopBits::One);
+        assert_eq!(settings.flow_control, FlowControl::None);
+        self.event(SetupEvent::Configure(settings.baud_rate()))
+    }
+    async fn set_dtr(&mut self, value: bool) -> Result<()> {
+        self.event(SetupEvent::Dtr(value))
+    }
+    async fn set_rts(&mut self, value: bool) -> Result<()> {
+        self.event(SetupEvent::Rts(value))
+    }
+    async fn send_break(&mut self, _: Duration) -> Result<()> {
+        panic!("Atom2 does not use BREAK")
+    }
+}
+struct SetupClock(std::rc::Rc<std::cell::RefCell<Vec<SetupEvent>>>);
+impl Clock for SetupClock {
+    async fn sleep(&self, duration: Duration) {
+        self.0.borrow_mut().push(SetupEvent::Sleep(duration));
+    }
+}
+#[test]
+fn serial_setup_applies_model_baud_and_reset_order_and_propagates_failures() {
+    run(async {
+        for (code, baud) in [
+            (0x4557, 115_200),
+            (0x455a, 115_200),
+            (0x4552, 115_200),
+            (0x4651, 115_200),
+            (0x4648, 38_400),
+        ] {
+            let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let clock = SetupClock(events.clone());
+            let port = SetupPort {
+                events: events.clone(),
+                fail_at: None,
+            };
+            let _ = SerialLink::open(port, &clock, Model::from_code(code).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                *events.borrow(),
+                [
+                    SetupEvent::Configure(baud),
+                    SetupEvent::Dtr(true),
+                    SetupEvent::Rts(false),
+                    SetupEvent::Sleep(Duration::from_millis(100)),
+                    SetupEvent::Rts(true),
+                    SetupEvent::Sleep(Duration::from_millis(100)),
+                    SetupEvent::Purge
+                ]
+            );
+        }
+        for fail_at in [1, 2, 3, 5, 7] {
+            let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let clock = SetupClock(events.clone());
+            let port = SetupPort {
+                events: events.clone(),
+                fail_at: Some(fail_at),
+            };
+            assert!(SerialLink::open(port, &clock, Model::I770R).await.is_err());
+            assert_eq!(events.borrow().len(), fail_at);
+        }
+    });
+}

@@ -1,10 +1,11 @@
 //! Atom2 command/reply links (spec: "Framing and integrity").
 
+use super::Model;
 use alloc::{format, vec, vec::Vec};
 use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
-    transport::{ByteStream, PacketLink, PacketStream},
+    transport::{ByteStream, Clock, PacketLink, PacketStream, SerialControl, SerialSettings},
 };
 
 /// Atom2 GATT service (spec: "BLE").
@@ -62,7 +63,8 @@ pub trait Atom2Link {
 ///
 /// Configure 115200 baud, 8N1 for i770R, DTR high, pulse RTS low for 100 ms,
 /// then RTS high and wait 100 ms before connecting (spec: "Serial session start").
-/// Core currently has no serial-control trait; the caller performs line control.
+/// Use `SerialLink::open` to perform the documented line setup, or `new` for
+/// a stream already configured by the host.
 #[derive(Debug)]
 pub struct SerialLink<S> {
     stream: S,
@@ -75,6 +77,31 @@ impl<S> SerialLink<S> {
     /// Returns the stream.
     pub fn into_inner(self) -> S {
         self.stream
+    }
+}
+impl<S: SerialControl> SerialLink<S> {
+    /// Applies model-specific 8N1 settings, raises DTR, pulses RTS low for 100 ms,
+    /// raises RTS, waits another 100 ms and purges the reset response.
+    /// VTX, i750TC, Pro Plus X and i770R use 115200 baud; other models use 38400.
+    /// No protocol command is sent until all controls succeed. The host-selected
+    /// model is used only for setup; `Atom2::identify` still reads device identity.
+    ///
+    /// # Errors
+    /// Propagates unsupported configuration/line control and transport errors.
+    pub async fn open(mut stream: S, clock: &impl Clock, model: Model) -> Result<Self> {
+        let baud = if matches!(model.code(), 0x4557 | 0x455a | 0x4552 | 0x4651) {
+            115_200
+        } else {
+            38_400
+        };
+        stream.configure(SerialSettings::new(baud)?).await?;
+        stream.set_dtr(true).await?;
+        stream.set_rts(false).await?;
+        clock.sleep(Duration::from_millis(100)).await;
+        stream.set_rts(true).await?;
+        clock.sleep(Duration::from_millis(100)).await;
+        stream.purge().await?;
+        Ok(Self::new(stream))
     }
 }
 impl<S: ByteStream> Atom2Link for SerialLink<S> {

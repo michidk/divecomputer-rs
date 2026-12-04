@@ -33,8 +33,12 @@ establish complete family or libdivecomputer/DiveMate parity. In particular:
 - The alternate i450T freedive logbook is not downloaded.
 - Unrecognized version strings are rejected; speculative size-tag fallback is
   not used.
-- Serial DTR/RTS setup belongs to the caller because core has no serial-control
-  trait. `SerialLink` documents the required setup.
+
+`SerialLink::open` applies the documented model-specific baud rate and 8N1
+framing through core `SerialControl`, raises DTR, pulses RTS and waits before
+purging. Control failures stop setup before any protocol command is sent.
+`SerialLink::new` remains available for host-configured streams. An actual native
+OS serial backend is still required; this adapter does not supply one.
 
 `VtxLink` implements the distinct VTX GATT service as a transparent byte stream.
 It skips E5 access control, preserves fragmented notification bytes, and uses
