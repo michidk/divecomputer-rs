@@ -217,16 +217,16 @@ for (const [product, code, variable] of [["Genius", 0x1c, false], ["Sirius", 0x2
   });
 }
 
-test("shared Mares service rejects a binary-memory product before object commands", async () => {
+test("shared Mares service rejects a cable-only product before memory commands", async () => {
   const version = new Uint8Array(140);
-  version.set(new TextEncoder().encode("Smart"), 0x46);
+  version.set(new TextEncoder().encode("Matrix"), 0x46);
   let requests = 0;
-  const selected = device(maresProfile, "Mares Smart", (request) => {
+  const selected = device(maresProfile, "Mares Matrix", (request) => {
     requests++;
     expect(Array.from(request)).toEqual([0xc2, 0x67]);
     return [0xaa, ...version, 0xea];
   }, 20);
-  await expect(downloadDevice(selected, "mares-genius", null, null)).rejects.toThrow("no Genius-generation BLE carriage");
+  await expect(downloadDevice(selected, "mares-genius", null, null)).rejects.toThrow("no documented BLE carriage");
   expect(requests).toBe(1);
   expect(selected.gatt.connected).toBe(false);
 });
