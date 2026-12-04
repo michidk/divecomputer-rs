@@ -1,4 +1,6 @@
-//! Real OS pseudoterminal tests. These are not dive-device hardware attestations.
+//! Real Linux pseudoterminal tests, plus Unix invalid-open tests.
+//! serial2 applies IOSSIOSPEED on macOS, which PTYs do not implement.
+//! These are not dive-device hardware attestations.
 #![cfg(all(
     feature = "serial-native",
     any(target_os = "linux", target_os = "macos")
@@ -9,11 +11,14 @@ use core::{
     task::{Context, Poll, Waker},
     time::Duration,
 };
+use divecomputer_core::transport::SerialSettings;
+#[cfg(target_os = "linux")]
 use divecomputer_core::{
     Error,
-    transport::{ByteStream, SerialControl, SerialSettings},
+    transport::{ByteStream, SerialControl},
 };
 use divecomputer_transport::native::NativeSerial;
+#[cfg(target_os = "linux")]
 use serial2::SerialPort;
 use std::{sync::Arc, task::Wake, thread};
 
@@ -35,6 +40,7 @@ fn run<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn actual_port_read_write_timeout_purge_and_reconfiguration()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -68,6 +74,7 @@ fn actual_port_read_write_timeout_purge_and_reconfiguration()
     })
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn canceled_reads_preserve_late_bytes_and_unread_tails() -> Result<(), Box<dyn std::error::Error>> {
     run(async {

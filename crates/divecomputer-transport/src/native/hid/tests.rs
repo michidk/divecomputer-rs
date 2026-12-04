@@ -189,3 +189,25 @@ fn missing_os_path_returns_an_error() {
         );
     });
 }
+
+#[test]
+fn canceled_writes_require_reconnect_and_close_still_releases_handle() {
+    run(async {
+        let (mut link, state, dropped) = fake(HidReports::Uwatec);
+        let guard = state.lock().unwrap();
+        {
+            let mut future = pin!(link.send(&[0; 32]));
+            // Hold the fake OS call until the send future has been canceled.
+            assert!(
+                future
+                    .as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_pending()
+            );
+        }
+        drop(guard);
+        assert!(link.receive(Duration::ZERO).await.is_err());
+        link.close().await.unwrap();
+        assert!(dropped.load(Ordering::SeqCst));
+    });
+}

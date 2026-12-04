@@ -361,8 +361,8 @@ an application runtime. All OS I/O runs on the `blocking` pool. Each read is bou
 by its supplied timeout; a canceled read future remains owned by the stream, and
 its late bytes and unread tails are delivered on the next read. Interrupted writes
 or line changes poison the connection to prevent unsafe retries. Awaited close
-waits for pending reads and releases the OS handle. Linux/macOS pseudoterminal
-tests exercise actual OS data, timeout, purge and reconfiguration paths. Windows
+waits for pending reads and releases the OS handle. Linux pseudoterminal
+tests exercise actual OS data, timeout, purge and reconfiguration paths. macOS and Windows
 compilation is checked separately; no hardware device or modem-line validation is
 claimed. `NativeClock` sleeps on the worker pool.
 
