@@ -310,7 +310,9 @@ one returned byte. Writes use `bmRequestType = 40` and no data stage.
 
 For pre-HXN HX-family chips, writes with `wValue = 0008`, then `0009`, both
 with `wIndex = 0000`, reset the upstream and downstream data pipes. Legacy
-types use standard USB `CLEAR_FEATURE(ENDPOINT_HALT)` on each bulk endpoint.
+types clear halt on each bulk endpoint using the host USB API. This must reset
+both the device and host-controller data toggles. A generic control transfer
+containing only `CLEAR_FEATURE(ENDPOINT_HALT)` does not reset the host toggle.
 To disable automatic flow control, read vendor value `0080`, clear bits `F0`
 in its returned byte, then write vendor value `0000` with the resulting byte
 in `wIndex`. Preserve the lower nibble. These operations do not change the

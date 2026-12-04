@@ -3,13 +3,15 @@ use super::{clock::sleep, js_error};
 use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
-    transport::{BulkTransfer, BulkWrite, ControlRead, ControlRequest, ControlTransfer},
+    transport::{
+        BulkTransfer, BulkWrite, ControlRead, ControlRequest, ControlTransfer, EndpointReset,
+    },
 };
 use js_sys::{Array, Promise, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
-    UsbControlTransferParameters, UsbDevice, UsbInTransferResult, UsbOutTransferResult,
-    UsbRecipient, UsbRequestType, UsbTransferStatus,
+    UsbControlTransferParameters, UsbDevice, UsbDirection, UsbInTransferResult,
+    UsbOutTransferResult, UsbRecipient, UsbRequestType, UsbTransferStatus,
 };
 
 /// A claimed USB interface and an explicitly selected bulk input endpoint.
@@ -22,6 +24,7 @@ pub struct WebUsbBulk {
     output: Option<u8>,
     claimed: bool,
     closed: bool,
+    interrupted: bool,
 }
 impl WebUsbBulk {
     /// Opens a browser-selected device, selects `configuration` and claims `interface`.
@@ -68,6 +71,7 @@ impl WebUsbBulk {
             output: None,
             claimed: true,
             closed: false,
+            interrupted: false,
         })
     }
 
@@ -136,6 +140,10 @@ impl WebUsbBulk {
     fn ready(&self) -> Result<()> {
         if self.closed || !self.claimed {
             Err(Error::Disconnected)
+        } else if self.interrupted {
+            Err(Error::Transport(
+                "USB operation failed or was interrupted; reconnect".into(),
+            ))
         } else {
             Ok(())
         }
@@ -156,6 +164,7 @@ impl ControlTransfer for WebUsbBulk {
             return Err(Error::Unsupported("USB control data exceeds u16"));
         }
         let setup = control_setup(request)?;
+        self.interrupted = true;
         let operation = self
             .device
             .control_transfer_out_with_u8_array(&setup, &Uint8Array::from(data))
@@ -169,6 +178,7 @@ impl ControlTransfer for WebUsbBulk {
                 "USB control transfer status or written length".into(),
             ));
         }
+        self.interrupted = false;
         Ok(())
     }
 }
@@ -186,10 +196,13 @@ impl ControlRead for WebUsbBulk {
         let length = u16::try_from(buffer.len())
             .map_err(|_| Error::Unsupported("USB control data exceeds u16"))?;
         let setup = control_setup(request)?;
+        self.interrupted = true;
         let operation = self.device.control_transfer_in(&setup, length);
         let result: UsbInTransferResult =
             self.wait(operation.into(), timeout).await?.unchecked_into();
-        copy_input(&result, buffer)
+        let count = copy_input(&result, buffer)?;
+        self.interrupted = false;
+        Ok(count)
     }
 }
 
@@ -205,6 +218,7 @@ impl BulkWrite for WebUsbBulk {
         if data.is_empty() {
             return Ok(());
         }
+        self.interrupted = true;
         let operation = self
             .device
             .transfer_out_with_u8_array(endpoint, &Uint8Array::from(data))
@@ -219,6 +233,7 @@ impl BulkWrite for WebUsbBulk {
                 "USB bulk output status or short write".into(),
             ));
         }
+        self.interrupted = false;
         Ok(())
     }
 }
@@ -229,12 +244,38 @@ impl BulkTransfer for WebUsbBulk {
             .ok()
             .filter(|length| (1..=16_777_216).contains(length))
             .ok_or(Error::Unsupported("USB bulk read capacity"))?;
+        self.interrupted = true;
         let operation = self.device.transfer_in(self.endpoint, length);
         let result: UsbInTransferResult =
             self.wait(operation.into(), timeout).await?.unchecked_into();
-        copy_input(&result, buffer)
+        let count = copy_input(&result, buffer)?;
+        self.interrupted = false;
+        Ok(count)
     }
 }
+impl EndpointReset for WebUsbBulk {
+    async fn clear_halt(&mut self, address: u8) -> Result<()> {
+        self.ready()?;
+        let (direction, endpoint) = if address == self.endpoint | 0x80 {
+            (UsbDirection::In, self.endpoint)
+        } else if self.output == Some(address) {
+            (UsbDirection::Out, address)
+        } else {
+            return Err(Error::Unsupported("USB endpoint not opened"));
+        };
+        self.interrupted = true;
+        let operation = self.device.clear_halt(direction, endpoint);
+        // Wrapping a void result in an array distinguishes it from the timeout sentinel.
+        self.wait(
+            Promise::all(&Array::of1(&operation)).into(),
+            Duration::from_secs(2),
+        )
+        .await?;
+        self.interrupted = false;
+        Ok(())
+    }
+}
+
 fn copy_input(result: &UsbInTransferResult, buffer: &mut [u8]) -> Result<usize> {
     if result.status() != UsbTransferStatus::Ok {
         return Err(Error::Transport("USB input transfer status".into()));

@@ -2,7 +2,9 @@
 use core::{future::Future, pin::Pin, time::Duration};
 use divecomputer_core::{
     Error, Result,
-    transport::{BulkTransfer, BulkWrite, ControlRead, ControlRequest, ControlTransfer},
+    transport::{
+        BulkTransfer, BulkWrite, ControlRead, ControlRequest, ControlTransfer, EndpointReset,
+    },
 };
 use nusb::{
     Device, Endpoint, Interface, MaybeFuture,
@@ -391,6 +393,51 @@ impl ControlRead for NativeUsbBulk {
         Ok(count)
     }
 }
+impl EndpointReset for NativeUsbBulk {
+    async fn clear_halt(&mut self, address: u8) -> Result<()> {
+        self.ready()?;
+        if !(1..=15).contains(&address) && !(0x81..=0x8f).contains(&address) {
+            return Err(Error::Unsupported("USB endpoint address"));
+        }
+        if self.read.is_some() || self.pending.is_some() {
+            return Err(Error::Unsupported(
+                "consume pending USB input before endpoint reset",
+            ));
+        }
+        let state = Arc::clone(&self.state);
+        self.poisoned = true;
+        blocking::unblock(move || {
+            let mut state = state
+                .lock()
+                .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+            if address & 0x80 != 0 {
+                let endpoint = state
+                    .endpoint
+                    .as_mut()
+                    .filter(|e| e.endpoint_address() == address)
+                    .ok_or(Error::Unsupported("USB input endpoint not opened"))?;
+                endpoint
+                    .clear_halt()
+                    .wait()
+                    .map_err(|e| Error::Transport(e.to_string()))
+            } else {
+                let endpoint = state
+                    .output
+                    .as_mut()
+                    .filter(|e| e.endpoint_address() == address)
+                    .ok_or(Error::Unsupported("USB output endpoint not opened"))?;
+                endpoint
+                    .clear_halt()
+                    .wait()
+                    .map_err(|e| Error::Transport(e.to_string()))
+            }
+        })
+        .await?;
+        self.poisoned = false;
+        Ok(())
+    }
+}
+
 fn input_control_fields(value: u8) -> Result<(ControlType, Recipient)> {
     if value & 0x80 == 0 {
         return Err(Error::Unsupported("USB control input direction"));

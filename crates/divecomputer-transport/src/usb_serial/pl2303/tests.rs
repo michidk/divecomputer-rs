@@ -14,6 +14,7 @@ struct Link {
     input: VecDeque<Vec<u8>>,
     read_size: usize,
     wait: bool,
+    resets: Vec<u8>,
 }
 impl Default for Link {
     fn default() -> Self {
@@ -23,7 +24,17 @@ impl Default for Link {
             input: VecDeque::new(),
             read_size: 1,
             wait: false,
+            resets: Vec::new(),
         }
+    }
+}
+impl EndpointReset for Link {
+    async fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        if self.wait {
+            core::future::pending::<()>().await;
+        }
+        self.resets.push(endpoint);
+        Ok(())
     }
 }
 impl ControlTransfer for Link {
@@ -145,13 +156,12 @@ fn vendor_exchange_order_generation_and_flow_flags_are_preserved() -> Result<()>
             requests.iter().filter(|r| r.request_type == 0xc0).count(),
             7
         );
-        assert_eq!(
-            requests.get(11),
-            Some(&match generation {
-                Pl2303Generation::Legacy => ControlRequest::new(2, 1, 0, 0x83),
-                Pl2303Generation::Hx => ControlRequest::new(0x40, 1, 8, 0),
-            })
-        );
+        match generation {
+            Pl2303Generation::Legacy => assert_eq!(port.serial.link.resets, [0x83, 2]),
+            Pl2303Generation::Hx => {
+                assert_eq!(requests.get(11), Some(&ControlRequest::new(0x40, 1, 8, 0)));
+            }
+        }
     }
     Ok(())
 }
@@ -199,19 +209,25 @@ fn purge_uses_variant_reset_and_discards_buffered_input() -> Result<()> {
         let mut port = port(generation)?;
         port.serial.pending = vec![8, 9];
         port.serial.link.requests.clear();
+        port.serial.link.resets.clear();
         run(port.purge())?;
         assert_eq!(port.serial.pending, []);
-        let expected = match generation {
-            Pl2303Generation::Legacy => [
-                ControlRequest::new(2, 1, 0, 0x83),
-                ControlRequest::new(2, 1, 0, 2),
-            ],
-            Pl2303Generation::Hx => [
-                ControlRequest::new(0x40, 1, 8, 0),
-                ControlRequest::new(0x40, 1, 9, 0),
-            ],
-        };
-        assert_eq!(port.serial.link.requests, expected);
+        match generation {
+            Pl2303Generation::Legacy => {
+                assert_eq!(port.serial.link.resets, [0x83, 2]);
+                assert_eq!(port.serial.link.requests, []);
+            }
+            Pl2303Generation::Hx => {
+                assert_eq!(port.serial.link.resets, []);
+                assert_eq!(
+                    port.serial.link.requests,
+                    [
+                        ControlRequest::new(0x40, 1, 8, 0),
+                        ControlRequest::new(0x40, 1, 9, 0)
+                    ]
+                );
+            }
+        }
     }
     Ok(())
 }

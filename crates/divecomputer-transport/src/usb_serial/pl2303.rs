@@ -1,12 +1,13 @@
 //! Pre-HXN PL2303 initialization from serial transport specification section 2.3.
 //! Common line coding and byte-stream behavior remain in the shared USB UART adapter.
 use super::{Bridge, CONTROL_TIMEOUT, UsbSerial, line_format};
+use Initialization::{Read, Write};
 use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
     transport::{
         BulkTransfer, BulkWrite, ByteStream, ControlRead, ControlRequest, ControlTransfer,
-        MonotonicClock, SerialControl, SerialSettings,
+        EndpointReset, MonotonicClock, SerialControl, SerialSettings,
     },
 };
 enum Initialization {
@@ -38,7 +39,9 @@ impl<L, C> Pl2303<L, C> {
         self.serial.into_inner()
     }
 }
-impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicClock> Pl2303<L, C> {
+impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset, C: MonotonicClock>
+    Pl2303<L, C>
+{
     /// Initializes a selected pre-HXN chip and configures serial framing.
     /// `endpoints` contains full bulk IN and OUT addresses. `packet_size` is the
     /// actual IN packet size. Writes use a two-second timeout. Interface zero is required.
@@ -69,7 +72,6 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
         )?;
         serial.poisoned = true;
         // The sequence is data from the specification, not a chip detection heuristic.
-        use Initialization::{Read, Write};
         for step in [
             Read(0x8484),
             Write(0x0404, 0),
@@ -115,9 +117,7 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
         match self.generation {
             Pl2303Generation::Legacy => {
                 for endpoint in [self.endpoints.0, self.endpoints.1] {
-                    self.serial
-                        .request(2, 1, 0, u16::from(endpoint), &[])
-                        .await?;
+                    self.serial.link.clear_halt(endpoint).await?;
                 }
             }
             Pl2303Generation::Hx => {
@@ -157,8 +157,8 @@ fn validate(settings: SerialSettings) -> Result<()> {
     }
     Ok(())
 }
-impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicClock> ByteStream
-    for Pl2303<L, C>
+impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset, C: MonotonicClock>
+    ByteStream for Pl2303<L, C>
 {
     async fn read(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
         self.serial.read(buffer, timeout).await
@@ -179,8 +179,8 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
         Ok(())
     }
 }
-impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicClock> SerialControl
-    for Pl2303<L, C>
+impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset, C: MonotonicClock>
+    SerialControl for Pl2303<L, C>
 {
     async fn configure(&mut self, settings: SerialSettings) -> Result<()> {
         validate(settings)?;

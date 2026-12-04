@@ -146,7 +146,8 @@ Enable `usb-serial` for `UsbSerial`, which implements the shared `ByteStream` an
 selects FT232B/R-compatible FTDI, CP210x or CDC ACM explicitly. The host chooses
 USB identity, interface and endpoints from descriptors. No chip fallback or driver
 detachment happens automatically. Pre-HXN PL2303 uses a separate `Pl2303::open` constructor with explicit
-legacy/HX generation and full bulk endpoint addresses. It performs checked vendor
+legacy/HX generation and full bulk endpoint addresses. The backend must implement
+`EndpointReset`, which clears both host and device toggles through the USB API. It performs checked vendor
 initialization, variant-specific pipe reset, common CDC line coding and read-modify-write
 flow-control disabling. It supports a documented subset of standard baud rates.
 HXN, multi-port PL2303 and other FTDI generations remain open.

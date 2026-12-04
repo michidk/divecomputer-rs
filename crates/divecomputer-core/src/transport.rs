@@ -80,6 +80,18 @@ pub trait ControlRead {
     ) -> Result<usize>;
 }
 
+/// USB endpoint halt clearing that resets both host and device data toggles.
+#[allow(async_fn_in_trait)]
+pub trait EndpointReset {
+    /// Clears halt on an opened endpoint specified by its full USB address.
+    /// No transfer may be pending on that endpoint. A generic control request
+    /// is insufficient because it does not reset the host controller's toggle.
+    ///
+    /// # Errors
+    /// Invalid/unopened endpoint, pending transfer or backend failure.
+    async fn clear_halt(&mut self, endpoint: u8) -> Result<()>;
+}
+
 /// USB bulk input that preserves short-transfer boundaries.
 #[allow(async_fn_in_trait)]
 pub trait BulkTransfer {

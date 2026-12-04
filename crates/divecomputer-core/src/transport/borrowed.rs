@@ -75,3 +75,9 @@ impl<T: super::ControlRead + ?Sized> super::ControlRead for &mut T {
         (**self).control_in(request, buffer, timeout).await
     }
 }
+
+impl<T: super::EndpointReset + ?Sized> super::EndpointReset for &mut T {
+    async fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        (**self).clear_halt(endpoint).await
+    }
+}

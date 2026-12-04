@@ -438,3 +438,10 @@ one-byte reply and selects legacy endpoint halt clearing or HX pipe reset.
 Automatic flow control is disabled while preserving unrelated low register bits.
 Only explicit standard rates are accepted. HXN, multi-port devices and interrupt
 status reporting remain open.
+
+Endpoint halt clearing uses a separate `EndpointReset` capability. Native USB calls
+the opened endpoint's `clear_halt`, and WebUSB calls `clearHalt`; both reset host
+and device data toggles. Legacy PL2303 resets use this capability rather than a
+generic setup request. Browser USB marks all pending transfers interrupted before
+awaiting them and permits further I/O only after successful result validation.
+Explicit device close remains available after errors or canceled futures.

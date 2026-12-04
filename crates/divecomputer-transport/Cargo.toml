@@ -37,7 +37,7 @@ hid = ["web-sys/HidDevice", "web-sys/HidInputReportEvent", "web-sys/EventTarget"
 ble = ["web-sys/Bluetooth", "web-sys/BluetoothCharacteristicProperties", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
 
 ## Browser vendor control writes and bulk input with transfer timeouts.
-usb = ["web-sys/UsbDevice", "web-sys/UsbConfiguration", "web-sys/UsbControlTransferParameters", "web-sys/UsbRequestType", "web-sys/UsbRecipient", "web-sys/UsbInTransferResult", "web-sys/UsbOutTransferResult", "web-sys/UsbTransferStatus"]
+usb = ["web-sys/UsbDevice", "web-sys/UsbDirection", "web-sys/UsbConfiguration", "web-sys/UsbControlTransferParameters", "web-sys/UsbRequestType", "web-sys/UsbRecipient", "web-sys/UsbInTransferResult", "web-sys/UsbOutTransferResult", "web-sys/UsbTransferStatus"]
 
 [dependencies]
 divecomputer-core.workspace = true
