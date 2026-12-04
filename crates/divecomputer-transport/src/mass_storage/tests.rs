@@ -166,3 +166,20 @@ fn canceled_bulk_receive_requires_reconnection() -> Result<()> {
     assert_eq!(disk.link.writes.len(), 2);
     Ok(())
 }
+#[test]
+fn data_and_status_use_separate_usb_phases() -> Result<()> {
+    let mut link = Link::default();
+    link.input.push_back(vec![0, 0, 0, 7, 0, 0, 2, 0]);
+    link.input
+        .push_back(vec![0x55, 0x53, 0x42, 0x53, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    let mut disk = run(ScsiDisk::open(link, Timer, 0, 64))?;
+    disk.link
+        .input
+        .extend(core::iter::repeat_with(|| vec![0x42; 64]).take(8));
+    disk.link.input.push_back(Vec::new());
+    disk.link
+        .input
+        .push_back(vec![0x55, 0x53, 0x42, 0x53, 2, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(run(disk.read_sector(0))?, vec![0x42; 512]);
+    Ok(())
+}

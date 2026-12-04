@@ -14,7 +14,7 @@ pub trait BlockDevice {
     ///
     /// # Errors
     /// Rejects out-of-range addresses, truncated data and backend failures.
-    async fn read_sector(&mut self, lba: u64) -> Result<alloc::vec::Vec<u8>>;
+    async fn read_sector(&mut self, lba: u64) -> Result<Vec<u8>>;
 }
 
 /// Type of one directory entry.
