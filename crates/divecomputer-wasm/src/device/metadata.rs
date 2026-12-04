@@ -4,8 +4,8 @@ use divecomputer_protocol::pelagic_atom2;
 use serde::{Deserialize, Serialize};
 
 pub(crate) mod aladin;
-pub(crate) mod cochran;
 pub(crate) mod cobalt;
+pub(crate) mod cochran;
 pub(crate) mod files;
 pub(crate) mod liquivision;
 pub(crate) mod mares;
