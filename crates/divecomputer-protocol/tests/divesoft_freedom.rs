@@ -265,3 +265,93 @@ fn mounted_dlf_downloads_sort_filter_cancel_and_reject_changes() -> Result<()> {
         Ok(())
     })
 }
+
+fn dlf_records(records: &[[u8; 16]], rebreather: bool) -> Vec<u8> {
+    let mut raw = record()[..32].to_vec();
+    let count = u32::try_from(records.len()).unwrap_or(0);
+    raw[12..16].copy_from_slice(&((if rebreather { 2u32 } else { 1u32 } << 27) | 30).to_le_bytes());
+    raw[16..20].copy_from_slice(&(count | (200 << 18)).to_le_bytes());
+    raw[26..28].copy_from_slice(&[21, 0]);
+    let crc = CRC_16_MODBUS.checksum(&raw[6..32]);
+    raw[4..6].copy_from_slice(&crc.to_le_bytes());
+    for item in records {
+        raw.extend(item);
+    }
+    raw
+}
+fn dlf_record(class: u32, id: u32, seconds: u32, payload: &[u8]) -> [u8; 16] {
+    let mut bytes = [0; 16];
+    bytes[..4].copy_from_slice(&(class | (seconds << 4) | (id << 21)).to_le_bytes());
+    bytes[4..4 + payload.len()].copy_from_slice(payload);
+    bytes
+}
+fn tank_configuration(slot: u8, gas_id: u8, oxygen: u8) -> [u8; 16] {
+    dlf_record(6, 7, 0, &[oxygen, 0, 120, 0, 200, 0, slot, gas_id])
+}
+#[test]
+fn tank_slots_pressures_and_prerelease_gas_ids_are_mapped() -> Result<()> {
+    use divecomputer_core::dive::GasUsage;
+    let records = [
+        tank_configuration(5, 0, 21),
+        tank_configuration(1, 0, 100), // Broken firmware oxygen ID becomes 10.
+        tank_configuration(11, 1, 18), // Broken firmware diluent ID becomes 11.
+        dlf_record(6, 9, 0, &[32, 0, 1]),
+        dlf_record(7, 7, 1, &[0, 90, 0, 0, 0, 100, 0, 0, 0, 0, 0, 80]),
+        dlf_record(7, 7, 2, &[255, 85, 0, 0, 0, 95, 0, 0, 0, 0, 0, 0]),
+    ];
+    let dive = parse(&dlf_records(&records, true), PointTail::Preserve)?;
+    assert_eq!(dive.tanks.len(), 3);
+    assert_eq!(
+        dive.gas_mixes
+            .iter()
+            .map(|g| g.oxygen.percent())
+            .collect::<Vec<_>>(),
+        [21.0, 100.0, 18.0, 32.0, 21.0]
+    );
+    assert_eq!(dive.gas_mixes[1].usage, Some(GasUsage::Oxygen));
+    assert_eq!(dive.gas_mixes[2].usage, Some(GasUsage::Diluent));
+    assert_eq!(dive.tanks[0].gas_mix, Some(0));
+    assert_eq!(dive.tanks[1].gas_mix, Some(1));
+    assert_eq!(
+        dive.samples[0]
+            .pressures
+            .iter()
+            .map(|p| (p.tank, p.pressure.bar()))
+            .collect::<Vec<_>>(),
+        [(1, 180.0), (0, 200.0), (2, 160.0)]
+    );
+    assert_eq!(dive.tanks[0].begin_pressure.map(|p| p.bar()), Some(200.0));
+    assert_eq!(dive.tanks[0].end_pressure.map(|p| p.bar()), Some(190.0));
+    assert_eq!(dive.tanks[2].end_pressure.map(|p| p.bar()), Some(160.0));
+    assert_eq!(dive.samples[1].pressures.len(), 2);
+    Ok(())
+}
+#[test]
+fn tank_configuration_is_bounded_and_unknown_readings_are_not_assigned() -> Result<()> {
+    assert!(
+        parse(
+            &dlf_records(&[tank_configuration(12, 0, 21)], false),
+            PointTail::Preserve
+        )
+        .is_err()
+    );
+    let conflicting = [tank_configuration(0, 0, 21), tank_configuration(0, 1, 32)];
+    assert!(parse(&dlf_records(&conflicting, false), PointTail::Preserve).is_err());
+    let readings = [dlf_record(7, 7, 0, &[100, 255, 0])];
+    let dive = parse(&dlf_records(&readings, false), PointTail::Preserve)?;
+    assert!(dive.tanks.is_empty());
+    assert!(dive.samples.is_empty());
+    Ok(())
+}
+#[test]
+fn tank_prepass_obeys_the_same_backward_time_policy() -> Result<()> {
+    let records = [
+        dlf_record(0, 0, 10, &[0; 12]),
+        dlf_record(6, 7, 9, &[21, 0, 120, 0, 200, 0, 0, 0]),
+        dlf_record(7, 7, 10, &[100]),
+    ];
+    let dive = parse(&dlf_records(&records, false), PointTail::Preserve)?;
+    assert!(dive.tanks.is_empty());
+    assert_eq!(dive.samples.len(), 1);
+    Ok(())
+}

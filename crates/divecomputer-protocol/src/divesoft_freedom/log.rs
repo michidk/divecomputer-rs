@@ -9,6 +9,8 @@ use divecomputer_core::{
     },
     units::{Depth, GasFraction, Pressure, Temperature},
 };
+mod tanks;
+
 /// Explicit interpretation of disputed primary-point bytes 12..15.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
@@ -127,9 +129,6 @@ fn summary(data: &[u8], width: usize) -> Result<Dive> {
         );
     }
     dive.device.brand = Some("Divesoft".into());
-    if width == 32 && matches!(model_mode, 2 | 3 | 6 | 7 | 8) {
-        gas(&mut dive, r.u8(26)?, r.u8(27)?, GasUsage::Diluent)?;
-    }
     Ok(dive)
 }
 fn point(bytes: &[u8], time: Duration, id: u32, tail: PointTail) -> Result<Sample> {
@@ -183,31 +182,21 @@ pub fn parse(data: &[u8], tail: PointTail) -> Result<Dive> {
         return Err(invalid("file size"));
     }
     let mut dive = summary(data, width)?;
-    let mut latest = 0u32;
-    let mut calibration = [0u16; 4];
-    for bytes in Reader::new(data)
-        .slice(width, length.saturating_sub(width))?
-        .chunks_exact(16)
+    let tanks = tanks::prepare(&mut dive, data, width)?;
+    if width == 32
+        && matches!(
+            dive.mode,
+            Some(DiveMode::ClosedCircuit | DiveMode::SemiClosed)
+        )
     {
-        if bytes.iter().all(|byte| *byte == 255) {
-            continue;
-        }
-        let r = Reader::new(bytes);
-        let word = r.u32_le(0)?;
-        let seconds = (word >> 4) & 0x1ffff;
-        let class = word & 15;
-        let id = (word >> 21) & 1023;
-        if seconds < latest {
-            if latest.saturating_sub(seconds) > 5 {
-                return Err(invalid("backward record time"));
-            }
-            continue;
-        }
-        latest = seconds;
-        let time = Duration::from_secs(u64::from(seconds));
+        let header = Reader::new(data);
+        gas(&mut dive, header.u8(26)?, header.u8(27)?, GasUsage::Diluent)?;
+    }
+    let mut calibration = [0u16; 4];
+    records(data, width, |r, class, id, time| {
         match class {
             0 => {
-                dive.samples.push(point(bytes, time, id, tail)?);
+                dive.samples.push(point(r.slice(0, 16)?, time, id, tail)?);
                 if matches!(tail, PointTail::Preserve) && matches!(id, 0 | 1023) {
                     dive.events.push(Event::new(
                         time,
@@ -220,6 +209,7 @@ pub fn parse(data: &[u8], tail: PointTail) -> Result<Dive> {
             }
             1..=5 | 9 => event(&mut dive, r, time)?,
             6 => configuration(&mut dive, r, id, &mut calibration)?,
+            7 if id == 7 => tanks.pressures(&mut dive, r, time)?,
             7 => measurement(&mut dive, r, id, time, calibration)?,
             _ => dive.events.push(Event::new(
                 time,
@@ -229,8 +219,43 @@ pub fn parse(data: &[u8], tail: PointTail) -> Result<Dive> {
                 },
             )),
         }
-    }
+        Ok(())
+    })?;
     Ok(dive)
+}
+// Apply the same padding and timestamp policy to configuration and sample passes.
+fn records(
+    data: &[u8],
+    width: usize,
+    mut visit: impl FnMut(Reader<'_>, u32, u32, Duration) -> Result<()>,
+) -> Result<()> {
+    let mut latest = 0u32;
+    for bytes in data
+        .get(width..)
+        .ok_or_else(|| invalid("record offset"))?
+        .chunks_exact(16)
+    {
+        if bytes.iter().all(|byte| *byte == 255) {
+            continue;
+        }
+        let r = Reader::new(bytes);
+        let word = r.u32_le(0)?;
+        let seconds = (word >> 4) & 0x1ffff;
+        if seconds < latest {
+            if latest.saturating_sub(seconds) > 5 {
+                return Err(invalid("backward record time"));
+            }
+            continue;
+        }
+        latest = seconds;
+        visit(
+            r,
+            word & 15,
+            (word >> 21) & 1023,
+            Duration::from_secs(u64::from(seconds)),
+        )?;
+    }
+    Ok(())
 }
 fn event(dive: &mut Dive, r: Reader<'_>, time: Duration) -> Result<()> {
     let code = r.u16_le(4)?;
@@ -321,22 +346,6 @@ fn configuration(
         5 => {
             dive.device.model = Some(format!("Freedom/Liberty {}", r.u8(4)?));
             dive.device.firmware = Some(format!("{}.{}.{}", r.u8(7)?, r.u8(8)?, r.u8(9)?));
-        }
-        7 => {
-            let usage = match r.u8(11)? {
-                10 => GasUsage::Oxygen,
-                11 => GasUsage::Diluent,
-                _ => GasUsage::OpenCircuit,
-            };
-            gas(dive, r.u8(4)?, r.u8(5)?, usage)?;
-        }
-        9 => {
-            for entry in r.slice(4, 12)?.chunks_exact(3) {
-                let entry = Reader::new(entry);
-                if entry.u8(2)? & 1 != 0 {
-                    gas(dive, entry.u8(0)?, entry.u8(1)?, GasUsage::Diluent)?;
-                }
-            }
         }
         _ => {}
     }
