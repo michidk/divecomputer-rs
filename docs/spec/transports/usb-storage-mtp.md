@@ -159,6 +159,32 @@ Object formats of interest: `0x3001` association (folder), `0x3000` undefined (u
 `.fit` files). Walk from the root: find the folder whose name matches the next path component
 (case-insensitive), list its children, and fetch every object whose name ends in `.fit`.
 
+### Object metadata and session boundaries
+
+The standard ObjectInfo dataset has a 52-byte fixed prefix. Fields used for
+read-only traversal are storage ID (`u32le`, offset 0), object format (`u16le`,
+offset 4), object size in bytes (`u32le`, offset 8), parent handle (`u32le`, offset
+38), and association type (`u16le`, offset 42). Four PTP strings follow at offset
+52: filename, capture date, modification date and keywords. Each string starts
+with a one-byte count of UTF-16LE code units including its terminating zero. A
+zero count encodes an empty string. Association type 1 is a generic folder;
+other association types do not imply filesystem directories. Root object
+metadata uses parent zero. Objects larger than the standard 32-bit size need
+additional MTP operations and are outside this dataset subset.
+
+OpenSession uses transaction zero. Subsequent commands increment the transaction
+ID. Data containers repeat the operation code; response containers use response
+codes, with `0x2001` indicating success. The transaction ID must match in both.
+A container length includes its 12-byte header. USB packet boundaries need not
+match container boundaries; a host must preserve bytes after a complete container
+for the next container. A complete response ends the transaction. This read-only
+subset has no outbound data phase or interrupt event processing.
+
+**Confidence:** likely for the dataset offsets and string encoding, cross-checked
+against one public implementation of the standard. Garmin device behavior remains
+unverified. A nonstandard
+64-bit ObjectInfo size layout is not interpreted as the standard layout.
+
 Garmin specifics: VID `0x091E`; the MTP product ID is `0x4000 | <FIT product id>` (examples:
 `0x4CBA` → 3258 Descent Mk2(i); `0x51B6` → 4534 fēnix 8 43 mm). The mass-storage IDs of older
 devices appear to follow `0x2000 | <FIT product id>` (`0x2B2B` → 2859 Descent Mk1); this second
@@ -181,3 +207,5 @@ rules.
 - Microsoft Extensible Firmware Initiative FAT32 File System Specification, https://download.microsoft.com/download/1/6/1/161ba512-40e2-4cc9-843a-923143f3456c/fatgen103.doc
 - USB Media Transfer Protocol 1.1, https://www.usb.org/document-library/media-transfer-protocol-v11-spec-and-mtp-v11-adopters-agreement
 - Garmin FIT SDK (product ids, file format), https://developer.garmin.com/fit/
+
+- libmtp PTP dataset definitions, used only to cross-check standard field offsets and string lengths; no code copied. https://github.com/libmtp/libmtp

@@ -33,3 +33,6 @@ pub mod usb_serial;
 
 #[cfg(feature = "irda")]
 pub mod irda;
+
+#[cfg(feature = "mtp")]
+pub mod mtp;

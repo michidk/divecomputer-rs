@@ -14,6 +14,8 @@ keywords.workspace = true
 categories.workspace = true
 
 [features]
+## Read-only standard PTP/MTP over caller-selected duplex bulk endpoints.
+mtp = []
 ## USB IrDA class bridge packets; native reusable bulk timeouts are required.
 irda = []
 ## Direct FT232B/R, CP210x and CDC ACM USB UART request adapters.

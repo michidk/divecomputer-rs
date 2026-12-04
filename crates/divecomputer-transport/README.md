@@ -13,6 +13,7 @@ transport trait from `divecomputer-core`.
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
 | `usb` | browser | `web::WebUsbBulk`, vendor control writes and bulk input |
 | `hid` | browser | `web::WebHidLink`, Suunto EON and Uwatec Smart report conventions |
+| `mtp` | native / browser with duplex bulk backend | `mtp::Mtp`, read-only standard PTP/MTP `FileStore` |
 | `files` | native / WASI | `files::MountedFiles`, read-only selected directory |
 | `files` | browser | `web::WebFileStore`, validated directory-upload Files |
 | — | browser | `web::WebClock` (`setTimeout`) |
@@ -197,3 +198,20 @@ FCS, waits for TX FIFO completion and preserves receive fragments across complet
 timeouts. MCS7780 support remains open. Synthetic tests cover USB headers, settings, idle reads,
 cancellation, purge bounds and an entire core link exchange through this adapter.
 They do not establish device compatibility.
+
+## Direct MTP
+
+Enable `mtp` and pass a borrowed duplex bulk backend to
+`Mtp::open(link, clock, packet_size, session_id, storage_id, max_entries)`.
+The host selects and claims the still-image USB interface and both endpoints.
+A missing storage selection is accepted only when the device advertises exactly
+one storage. The resulting `FileStore` can feed `garmin_descent::download_files`.
+It preserves standard ObjectInfo names, parent handles and sizes, bounds listings
+and rejects ambiguous names. Read limits apply before the object data request.
+Await session close, then release the underlying USB interface on every path.
+
+This subset supports standard 32-bit ObjectInfo sizes, generic folder associations
+and inbound data operations. Extended object sizes, outbound data, event handling
+and automatic device selection remain open. Tests use synthetic USB transactions;
+no Garmin MTP hardware compatibility is claimed. Browser use additionally requires
+permission to claim the interface; operating-system MTP drivers may already own it.

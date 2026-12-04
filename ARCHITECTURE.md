@@ -27,7 +27,10 @@ COBS and the shared CRC-protected frame used by McLean and Tecdiving.
 plus the
 feature-gated native/WASI read-only `MountedFiles` backend for mounted devices.
 Its filesystem operations are blocking; applications with event loops must run
-those downloads on a worker. Raw USB mass storage and MTP remain unimplemented.
+those downloads on a worker. Raw USB mass storage remains unimplemented. The `mtp` feature supplies a read-only
+standard PTP/MTP `FileStore` over selected duplex USB endpoints, with bounded
+directory traversal and standard 32-bit object sizes. It can feed Garmin file
+downloads; automatic interface selection and device validation remain open.
 `divecomputer-export` converts the shared model to DiveJSON through `divejson`.
 The Wasm API adds family-aware downloads, parsing and exports while retaining the
 original Shearwater bindings and DiveJSON/UDDF converters. New raw browser backups

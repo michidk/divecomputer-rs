@@ -71,7 +71,9 @@ and automatic native family dispatch remain open.
 - [ ] Native serial, BLE, HID, raw USB, SPP and IrDA backends.
 - [ ] Remaining BLE routes and any GATT discovery needed for uncertain roles.
 - [x] Mounted-file browser imports for Garmin, Divesoft and Black.
-- [ ] Direct USB storage and MTP integration.
+- [ ] Direct USB storage and MTP integration. Read-only standard PTP/MTP over
+  selected duplex bulk endpoints now implements `FileStore`; automatic interface
+  selection, application dispatch and hardware verification remain open.
 - [ ] All remaining model-specific layouts and alternative download streams.
 - [ ] Parser snapshot and fuzz entry points for every parser and frame decoder.
 - [ ] Full clean-room inventory comparison and cross-target validation.

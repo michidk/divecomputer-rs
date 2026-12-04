@@ -3,6 +3,7 @@ use divecomputer_core as core;
 use divecomputer_protocol as protocol;
 /// Independently named framing codecs exposed by the core and protocol crates.
 pub const FRAMES: &[&str] = &[
+    "core-mtp-object-info",
     "core-irda-sir",
     "core-irda-discovery",
     "core-irda-ua",
@@ -54,6 +55,10 @@ pub fn exercise_frame(name: &str, input: &[u8]) {
     }
     let maximum = usize::from(u16::from_le_bytes([b, c]));
     match name {
+        "core-mtp-object-info" => {
+            let _ = core::transport::storage::mtp::ObjectInfo::decode(data);
+        }
+
         "core-irda-discovery" => {
             let _ = core::irda::link::decode_discovery(data, [a, b, c, 1]);
         }

@@ -1,4 +1,6 @@
-//! Host-supplied access to mounted dive-computer file stores.
+//! Host-supplied access to dive-computer file stores and standard MTP metadata.
+pub mod mtp;
+
 use crate::Result;
 use alloc::{string::String, vec::Vec};
 /// Type of one directory entry.
