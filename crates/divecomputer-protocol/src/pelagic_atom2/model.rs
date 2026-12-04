@@ -285,6 +285,10 @@ impl Model {
             Err(Error::Unsupported("Pelagic Atom2 model code"))
         }
     }
+    /// All documented model codes, in specification order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        MODELS.iter().map(|entry| Self(entry.code))
+    }
     /// The device's numeric code.
     #[must_use]
     pub const fn code(self) -> u16 {

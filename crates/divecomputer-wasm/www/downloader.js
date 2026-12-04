@@ -4,6 +4,8 @@ import { connectGatt } from "./bluetooth-connection.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
 const selectButton = document.getElementById("select-device");
+const serialButton = document.getElementById("serial-download");
+const serialModel = document.getElementById("serial-model");
 try {
   const bindings = await import("./pkg/divecomputer_wasm.js");
   await bindings.default();
@@ -24,12 +26,26 @@ try {
   importFile.disabled = false;
   const connectionError = document.getElementById("connection-error");
   let bluetoothAvailable = Boolean(navigator.bluetooth);
+  const serialChoices = bindings.serialProfiles?.() ?? [];
+  const serialAvailable = Boolean(navigator.serial?.requestPort && bindings.downloadSerialDevice && serialChoices.length);
+  serialChoices.forEach((choice, index) => {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = choice.label;
+    serialModel.append(option);
+  });
+  document.getElementById("serial-help").textContent = serialAvailable
+    ? "Uses Web Serial in Chrome or Edge on desktop. Downloads stay on this device."
+    : "Serial downloads need a desktop browser with Web Serial and a current downloader build.";
   let busy = false;
   let selectedDevice = null;
   const updateConnectButton = () => {
+    serialModel.disabled = busy || !serialAvailable;
+    serialButton.disabled = busy || !serialAvailable || serialModel.value === "";
     selectButton.disabled = busy || !bluetoothAvailable;
     downloadButton.disabled = busy || !bluetoothAvailable || !selectedDevice;
   };
+  serialModel.addEventListener("change", updateConnectButton);
   const setBluetoothAvailability = (available, message = "") => {
     bluetoothAvailable = available;
     connectionError.textContent = message;
@@ -158,13 +174,8 @@ try {
     updateConnectButton();
     importFile.disabled = true;
     const previousResult = result;
-    result = null;
-    saveButton.hidden = true;
-    saveDiveJsonButton.hidden = saveUddfButton.hidden = true;
-    rows.replaceChildren();
-    table.hidden = false;
+    beginDownload();
     setStatus(`Checking ${device.name || "dive computer"}…`);
-    let count = 0;
     let phase = "Bluetooth connection";
     try {
       const server = await connectGatt(device, setStatus);
@@ -183,38 +194,84 @@ try {
       if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
       phase = "Device download";
       setStatus(`Starting download from ${device.name || "dive computer"}…`);
-      result = await downloadDevice(device, family, null, (dive) => {
-        // Keep each received record saveable even if a later read or close fails.
-        if (dive.metadata || family === "shearwater") {
-          result ??= { ...(dive.metadata ?? { family }), deviceName: device.name, incomplete: true, dives: [] };
-          result.dives.push(dive);
-          saveButton.hidden = false;
-          saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((entry) => entry.dive);
-        }
-        addRow(dive, count++);
-        setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
-      });
-      result.deviceName = device.name;
-      const cleanup = result.cleanupWarning ? ` ${result.cleanupWarning}. The downloaded logs are available to save.` : "";
-      setStatus(`${result.model}, serial ${result.serial}, firmware ${result.firmware}: ${result.dives.length} dives downloaded.${cleanup}`, Boolean(result.cleanupWarning));
-      saveButton.hidden = result.dives.length === 0;
-      saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((dive) => dive.dive);
+      result = await downloadDevice(device, family, null, receiveDive(device.name, family));
+      completeDownload(device.name);
     } catch (error) {
-      if (!result?.dives?.length && previousResult) {
-        result = previousResult;
-        rows.replaceChildren();
-        result.dives.forEach(addRow);
-        saveButton.hidden = false;
-        saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((dive) => dive.dive);
-      }
+      restorePrevious(previousResult);
       const disconnected = device.gatt?.connected === false || /GATT Server is disconnected/i.test(error.message);
       const retry = disconnected ? " Put the dive computer back in Bluetooth upload mode, keep it nearby, then click Connect and download again." : "";
-      const preserved = result?.incomplete
-        ? ` ${result.dives.length} dives received before interruption. Use Save raw dives (JSON) to keep them, including parser errors.`
-        : previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
-      setStatus(`${phase} failed: ${error.message}${retry}${preserved}`, true);
+      setStatus(`${phase} failed: ${error.message}${retry}${preservedMessage(previousResult)}`, true);
     } finally {
       device.gatt?.disconnect();
+      busy = false;
+      updateConnectButton();
+      importFile.disabled = false;
+    }
+  });
+
+  function beginDownload() {
+    result = null;
+    saveButton.hidden = saveDiveJsonButton.hidden = saveUddfButton.hidden = true;
+    rows.replaceChildren();
+    table.hidden = false;
+  }
+  function updateSaveButtons() {
+    saveButton.hidden = !result?.dives?.length;
+    saveDiveJsonButton.hidden = saveUddfButton.hidden = !result?.dives?.some((dive) => dive.dive);
+  }
+  function receiveDive(deviceName, family) {
+    let count = 0;
+    return (dive) => {
+      if (dive.metadata || family === "shearwater") {
+        result ??= { ...(dive.metadata ?? { family }), deviceName, incomplete: true, dives: [] };
+        result.dives.push(dive);
+        updateSaveButtons();
+      }
+      addRow(dive, count++);
+      setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
+    };
+  }
+  function completeDownload(deviceName) {
+    result.deviceName = deviceName;
+    const cleanup = result.cleanupWarning ? ` ${result.cleanupWarning}. The downloaded logs are available to save.` : "";
+    setStatus(`${result.model}, serial ${result.serial ?? "unknown"}, firmware ${result.firmware || "unknown"}: ${result.dives.length} dives downloaded.${cleanup}`, Boolean(result.cleanupWarning));
+    updateSaveButtons();
+  }
+  function restorePrevious(previousResult) {
+    if (!result?.dives?.length && previousResult) {
+      result = previousResult;
+      rows.replaceChildren();
+      result.dives.forEach(addRow);
+      updateSaveButtons();
+    }
+  }
+  function preservedMessage(previousResult) {
+    return result?.incomplete
+      ? ` ${result.dives.length} dives received before interruption. Use Save raw dives (JSON) to keep them, including parser errors.`
+      : previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
+  }
+  serialButton.addEventListener("click", async () => {
+    if (busy || !serialAvailable || serialModel.value === "") return;
+    const choice = serialChoices[Number(serialModel.value)];
+    if (!choice) return;
+    busy = true;
+    updateConnectButton();
+    importFile.disabled = true;
+    const previousResult = result;
+    let phase = "Serial port selection";
+    try {
+      // Invoke the chooser in this click handler before awaiting any other work.
+      const port = await navigator.serial.requestPort();
+      phase = "Serial download";
+      beginDownload();
+      setStatus(`Starting download from ${choice.label}…`);
+      result = await bindings.downloadSerialDevice(port, choice.metadata, null, receiveDive(choice.label, choice.metadata.family));
+      completeDownload(choice.label);
+    } catch (error) {
+      restorePrevious(previousResult);
+      const cancelled = phase === "Serial port selection" && error.name === "NotFoundError";
+      setStatus(cancelled ? "No serial port was selected. Choose port and download to try again." : `${phase} failed: ${error.message}${preservedMessage(previousResult)}`, !cancelled);
+    } finally {
       busy = false;
       updateConnectButton();
       importFile.disabled = false;
@@ -253,7 +310,7 @@ try {
   saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDeviceDiveJson, "application/vnd.dive+json", "divejson"));
   saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportDeviceUddf, "application/xml", "uddf"));
 } catch (error) {
-  selectButton.disabled = true;
+  selectButton.disabled = serialButton.disabled = serialModel.disabled = true;
   downloadButton.disabled = true;
   document.getElementById("import").disabled = true;
   status.classList.add("error");

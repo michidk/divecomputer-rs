@@ -24,14 +24,14 @@ transports, USB/HID and IrDA still need implementation and integration.
 | Family | BLE application route | Serial application route | Whole-family completion |
 | --- | --- | --- | --- |
 | [atomics-cobalt](../spec/families/atomics-cobalt.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [citizen-aqualand](../spec/families/citizen-aqualand.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [citizen-aqualand](../spec/families/citizen-aqualand.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [cochran-commander](../spec/families/cochran-commander.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [cressi-edy](../spec/families/cressi-edy.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [cressi-edy](../spec/families/cressi-edy.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [cressi-goa](../spec/families/cressi-goa.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [cressi-leonardo](../spec/families/cressi-leonardo.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [cressi-leonardo](../spec/families/cressi-leonardo.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [deepblu-cosmiq](../spec/families/deepblu-cosmiq.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [deepsix-excursion](../spec/families/deepsix-excursion.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [diverite-nitekq](../spec/families/diverite-nitekq.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [diverite-nitekq](../spec/families/diverite-nitekq.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [divesoft-freedom](../spec/families/divesoft-freedom.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [divesystem-idive](../spec/families/divesystem-idive.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [garmin-descent](../spec/families/garmin-descent.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
@@ -42,26 +42,26 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [mares-nemo-puck-darwin](../spec/families/mares-nemo-puck-darwin.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [mclean-extreme](../spec/families/mclean-extreme.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [mclean-extreme](../spec/families/mclean-extreme.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [oceans-s1](../spec/families/oceans-s1.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [pelagic-atom2](../spec/families/pelagic-atom2.md) | Implemented; simulated replay | API added; validation pending | Open |
+| [pelagic-atom2](../spec/families/pelagic-atom2.md) | Implemented; simulated replay | Implemented API; synthetic CI replay for shared backend | Open |
 | [pelagic-i330r](../spec/families/pelagic-i330r.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [pelagic-veo250](../spec/families/pelagic-veo250.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [pelagic-vtpro](../spec/families/pelagic-vtpro.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [reefnet-sensus](../spec/families/reefnet-sensus.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [seac-screen](../spec/families/seac-screen.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [shearwater](../spec/families/shearwater.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
-| [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
+| [sporasub-sp2](../spec/families/sporasub-sp2.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [suunto-d9](../spec/families/suunto-d9.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [suunto-eonsteel](../spec/families/suunto-eonsteel.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
-| [suunto-solution-eon](../spec/families/suunto-solution-eon.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [suunto-vyper](../spec/families/suunto-vyper.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [tecdiving-divecomputereu](../spec/families/tecdiving-divecomputereu.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [suunto-solution-eon](../spec/families/suunto-solution-eon.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
+| [suunto-vyper](../spec/families/suunto-vyper.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
+| [tecdiving-divecomputereu](../spec/families/tecdiving-divecomputereu.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [tusa-dc-solar-link](../spec/families/tusa-dc-solar-link.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [uwatec-aladin-memomouse](../spec/families/uwatec-aladin-memomouse.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [uwatec-smart](../spec/families/uwatec-smart.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [xdeep-black](../spec/families/xdeep-black.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
-| [zeagle-n2ition3](../spec/families/zeagle-n2ition3.md) | Pending / transport-dependent | API added; validation pending | Open |
+| [zeagle-n2ition3](../spec/families/zeagle-n2ition3.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 
 ## Remaining shared work
 

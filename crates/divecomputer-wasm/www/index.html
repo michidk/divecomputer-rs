@@ -15,7 +15,7 @@
   </nav>
   <main>
     <h1>Download your dives</h1>
-    <p>Choose your dive computer over Bluetooth, then save supported downloads as DiveJSON or UDDF. Your dive logs stay on this device.</p>
+    <p>Connect your dive computer over Bluetooth or a serial cable, then save supported downloads as DiveJSON or UDDF. Your dive logs stay on this device.</p>
     <section class="workspace" aria-label="Dive computer downloader">
       <h2>Connect a dive computer</h2>
       <p>Use Chrome or Edge on desktop or Android with Bluetooth enabled. Put your dive computer in Bluetooth upload or pairing mode before connecting.</p>
@@ -27,6 +27,14 @@
       <button id="select-device" type="button" disabled aria-describedby="connection-error">Select device</button>
       <button id="download" type="button" disabled aria-describedby="connection-error">Connect and download</button>
       <p id="selected-device" class="muted" aria-live="polite">No device selected.</p>
+      <details class="raw-import" id="serial-controls">
+        <summary>Connect with a serial cable</summary>
+        <p>Connect the download cable and put the computer in transfer mode. Choose its model before opening the port picker. Close other apps using the cable.</p>
+        <label for="serial-model">Dive computer</label>
+        <select id="serial-model" disabled><option value="">Choose a model</option></select>
+        <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
+        <p id="serial-help" class="muted">Checking Web Serial support…</p>
+      </details>
       <details class="raw-import">
         <summary>Reopen a raw JSON backup</summary>
         <p>Open a file previously saved with “Save raw dives (JSON)” in this downloader to export it as DiveJSON or UDDF without reconnecting your dive computer.</p>

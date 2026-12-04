@@ -1,3 +1,4 @@
 ts	phase	decision	why	evidence	result
 2026-12-04T18:42:48Z	start	Resume continuous protocol implementation from 5de0722	The user requires all protocols to be added before handback; prior batches remain the validated baseline	5de0722ca234715e635157b1b0f84a0cd5b1dba4	open
 2026-12-04T18:55:20Z	start	Resume from the prior run at 2c328be with five serial routes in progress	Continue the existing parity plan without redoing validated work; inherited rows cover 2026-12-04T18:42:48Z	2c328be5b25ca7074f3ea4fc82e1cad98e6d04e7	open
+2026-12-04T18:58:08Z	serial	Validated five legacy serial routes and saved model contexts	Downloads and backup parsing need the same identified format; Solution has no fingerprint	https://github.com/michidk/divecomputer-rs/actions/runs/47402934953	All three CI workflows passed at b45ba43; hardware validation remains open

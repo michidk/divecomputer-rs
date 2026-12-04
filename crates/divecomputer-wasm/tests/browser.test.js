@@ -344,3 +344,55 @@ test("selection and connection are separate, with connection retries reusing the
   expect(selections).toBe(1);
   expect(connections).toBe(2);
 });
+
+test("serial picker uses compiled models, disables all connection controls, and saves interrupted downloads", async () => {
+  const choices = bindings.serialProfiles();
+  expect(choices.some((choice)=>choice.metadata.modelCode===0x4651)).toBe(true);
+  expect(choices.find((choice)=>choice.label==="Suunto EON (legacy)").metadata.parserContext.model).toBe("eon");
+  const metadata = {family:"cressi-leonardo",modelCode:1,serial:"1234"};
+  const raw = {metadata,data:new Uint8Array([1,2]),fingerprint:new Uint8Array(5).fill(1),parseError:"fixture"};
+  let release;
+  let selections = 0;
+  const serial = {requestPort:()=> { selections++; return Promise.resolve({}); }};
+  const download = spyOn(bindings,"downloadSerialDevice").mockImplementation(async (_port,selected,_fp,callback)=> {
+    expect(selected.family).toBe("cressi-leonardo");
+    callback(raw);
+    await new Promise((resolve)=>{release=resolve;});
+    throw new Error("cable disconnected");
+  });
+  let blob;
+  const createUrl = spyOn(URL,"createObjectURL").mockImplementation((value)=>{blob=value;return "blob:test";});
+  const click = spyOn(window.HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});
+  try {
+    window.document.body.innerHTML = await Bun.file(new URL("../www/index.html",import.meta.url)).text();
+    globalThis.document=window.document;
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{serial,bluetooth:{getAvailability:async()=>true}}});
+    await import("../www/downloader.js?scenario=serial-download");
+    const model=document.getElementById("serial-model");
+    const button=document.getElementById("serial-download");
+    expect(model.disabled).toBe(false);
+    expect(button.disabled).toBe(true);
+    model.value=String(choices.findIndex((choice)=>choice.metadata.family==="cressi-leonardo"));
+    model.dispatchEvent(new window.Event("change"));
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(selections).toBe(1);
+    expect(document.getElementById("select-device").disabled).toBe(true);
+    expect(model.disabled).toBe(true);
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(document.getElementById("save").hidden).toBe(false);
+    release();
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(button.disabled).toBe(false);
+    expect(document.getElementById("status").textContent).toContain("1 dives received before interruption");
+    document.getElementById("save").click();
+    expect(JSON.parse(await blob.text())).toMatchObject({...metadata,incomplete:true});
+    serial.requestPort=()=>Promise.reject(new DOMException("No port selected","NotFoundError"));
+    button.click();
+    await new Promise((resolve)=>setTimeout(resolve,0));
+    expect(document.getElementById("status").textContent).toContain("No serial port was selected");
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(document.getElementById("save").hidden).toBe(false);
+    expect(button.disabled).toBe(false);
+  } finally {download.mockRestore();createUrl.mockRestore();click.mockRestore();}
+});

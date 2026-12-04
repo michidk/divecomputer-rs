@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::SerialPort;
 
 mod legacy;
+mod profiles;
 
 /// Downloads via a user-selected Web Serial port and always awaits port cleanup.
 /// `metadata` names the family, optional modelCode, serial and parsing context.
