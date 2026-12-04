@@ -157,28 +157,7 @@ impl ParserContext {
                 device_ticks,
                 host_unix_millis,
                 ..
-            } => {
-                let code = metadata
-                    .model_code
-                    .and_then(|code| u8::try_from(code).ok())
-                    .ok_or(Error::Unsupported(
-                        "Uwatec backups require an 8-bit modelCode",
-                    ))?;
-                let mut options = divecomputer_protocol::uwatec_smart::ParseOptions::default();
-                options.legacy_time = divecomputer_protocol::uwatec_smart::LegacyTime::Correlated(
-                    divecomputer_protocol::uwatec_smart::ClockCorrelation {
-                        device_ticks,
-                        host_unix_millis,
-                        utc_offset_seconds: 0,
-                    },
-                );
-                divecomputer_protocol::uwatec_smart::parse(
-                    data,
-                    divecomputer_protocol::uwatec_smart::Model::from_code(code)?,
-                    options,
-                )?
-                .dive
-            }
+            } => uwatec::parse(metadata, device_ticks, host_unix_millis, data)?,
         })
     }
 }
