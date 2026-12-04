@@ -9,8 +9,8 @@ use web_sys::{
 
 use super::{clock::sleep, js_error};
 
-/// Web Bluetooth only exposes the negotiated MTU to the browser, so writes use the
-/// default ATT payload of 20 bytes (spec: BLE transport, "Web Bluetooth notes").
+/// Web Bluetooth does not expose the negotiated MTU, so the default host limit is
+/// 20 bytes (spec: BLE transport, "Web Bluetooth notes").
 const MAX_PACKET_LEN: usize = 20;
 const VALUE_CHANGED: &str = "characteristicvaluechanged";
 
@@ -28,6 +28,7 @@ struct Inbox {
 /// from a user gesture and must list the service in `filters` or `optionalServices`.
 /// Dropping the link stops listening and disconnects.
 pub struct WebBluetoothLink {
+    max_write_len: usize,
     server: BluetoothRemoteGattServer,
     write: BluetoothRemoteGattCharacteristic,
     notify: BluetoothRemoteGattCharacteristic,
@@ -50,6 +51,28 @@ impl WebBluetoothLink {
         write: &str,
         notify: &str,
     ) -> Result<Self> {
+        Self::connect_with_write_limit(device, service, write, notify, MAX_PACKET_LEN).await
+    }
+
+    /// Connects with an explicit maximum write size, from 1 through 512 bytes.
+    /// Uses writes with response, allowing browser-managed GATT long writes.
+    /// This is a host limit, not a claim about a negotiated ATT MTU.
+    /// Use the default 20-byte limit unless the protocol requires a complete longer write.
+    ///
+    /// # Errors
+    /// Invalid limit, connection, characteristic lookup or notification subscription.
+    pub async fn connect_with_write_limit(
+        device: &BluetoothDevice,
+        service: &str,
+        write: &str,
+        notify: &str,
+        max_write_len: usize,
+    ) -> Result<Self> {
+        if !(1..=512).contains(&max_write_len) {
+            return Err(Error::Unsupported(
+                "GATT write limit must be 1 through 512 bytes",
+            ));
+        }
         let server = device
             .gatt()
             .ok_or(Error::Unsupported("the device has no GATT server"))?;
@@ -102,6 +125,7 @@ impl WebBluetoothLink {
         notify.start_notifications().await.map_err(js_error)?;
 
         Ok(Self {
+            max_write_len,
             server,
             write,
             notify,
@@ -113,10 +137,15 @@ impl WebBluetoothLink {
 
 impl PacketLink for WebBluetoothLink {
     fn max_packet_len(&self) -> usize {
-        MAX_PACKET_LEN
+        self.max_write_len
     }
 
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
+        if packet.len() > self.max_write_len {
+            return Err(Error::Protocol(
+                "GATT write exceeds host packet limit".into(),
+            ));
+        }
         self.write
             .write_value_with_response_with_u8_slice(packet)
             .map_err(js_error)?

@@ -11109,7 +11109,7 @@
     },
     "web-bluetooth": {
       "path": "crates/divecomputer-transport/src/web/ble.rs",
-      "sha256": "cb1dc193faca3b9f888db09f340a6b53c3951c521922e5d5d8330ed16e8d79ce",
+      "sha256": "9cf2c5e49b1202dd2662d52af9768a1507d005ab929b7ad2f64a941bcfa30c2f",
       "stage": "transport",
       "anchors": [
         "pub struct WebBluetoothLink",

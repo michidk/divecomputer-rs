@@ -45,6 +45,7 @@ fn crc_record(mut data: Vec<u8>) -> Vec<u8> {
     data
 }
 struct Device {
+    pairing_stage: std::rc::Rc<std::cell::Cell<u8>>,
     model: Model,
     pending: VecDeque<Vec<u8>>,
     flash_reads: usize,
@@ -54,6 +55,7 @@ struct Device {
 impl Device {
     fn new(model: Model) -> Self {
         Self {
+            pairing_stage: std::rc::Rc::new(std::cell::Cell::new(0)),
             model,
             pending: VecDeque::new(),
             flash_reads: 0,
@@ -85,6 +87,12 @@ impl PacketLink for Device {
         let command = frame[2];
         let packet = decode_packet(frame, command).unwrap();
         let (begin, end, entry, profile, flash_end) = self.bounds();
+        if command == 0xfa {
+            self.pairing_stage
+                .set(if packet.flags == 0x40 { 1 } else { 2 });
+        } else if command == 0xfb {
+            self.pairing_stage.set(3);
+        }
         match command {
             0xfa => self.response(
                 command,
@@ -340,4 +348,48 @@ fn parser_decodes_both_models_and_rejects_malformed_records() {
         parse(&freedive, Model::I330r),
         Err(Error::Unsupported(_))
     ));
+}
+
+#[test]
+fn asynchronous_pairing_callback_can_cancel_without_submitting_pin() {
+    run(async {
+        let device = Device::new(Model::I330r);
+        let stage = std::rc::Rc::clone(&device.pairing_stage);
+        let mut session = I330r::connect(device, Timer).await.unwrap();
+        let mut requested = false;
+        let result = session
+            .pair_with(|| {
+                requested = true;
+                assert_eq!(stage.get(), 2);
+                core::future::ready(Err(Error::Unsupported("PIN entry cancelled")))
+            })
+            .await;
+        assert!(requested);
+        assert!(matches!(
+            result,
+            Err(Error::Unsupported("PIN entry cancelled"))
+        ));
+        let code = session
+            .pair_with(|| core::future::ready(Ok([0, 1, 2, 3, 4, 5])))
+            .await
+            .unwrap();
+        assert_eq!(code, [7; 16]);
+        assert!(
+            session
+                .pair_with(|| core::future::ready(Ok([10; 6])))
+                .await
+                .is_err()
+        );
+        let mut called = false;
+        assert!(
+            session
+                .pair_with(|| {
+                    called = true;
+                    core::future::ready(Ok([0; 6]))
+                })
+                .await
+                .is_err()
+        );
+        assert!(!called);
+    });
 }

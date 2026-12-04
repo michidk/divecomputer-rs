@@ -234,6 +234,19 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
         if pin.iter().any(|&d| d > 9) {
             return Err(invalid("PIN digit outside 0..9"));
         }
+        self.pair_with(|| core::future::ready(Ok(*pin))).await
+    }
+    /// Starts pairing, then requests the displayed PIN from the host asynchronously.
+    /// The callback runs after the zero-code access exchange and before PIN submission.
+    /// Digits must be six numeric values in 0..=9; cancellation is returned as an error.
+    /// No credentials are persisted by this session.
+    ///
+    /// # Errors
+    /// Callback cancellation, invalid digits, attempt limit, device rejection or I/O.
+    pub async fn pair_with<F: Future<Output = Result<[u8; 6]>>>(
+        &mut self,
+        request_pin: impl FnOnce() -> F,
+    ) -> Result<[u8; 16]> {
         if self.pairing_attempts >= 3 {
             return Err(invalid("i330R pairing attempt limit"));
         }
@@ -250,8 +263,12 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
             }) => {}
             Err(error) => return Err(error),
         }
+        let pin = request_pin().await?;
+        if pin.iter().any(|&digit| digit > 9) {
+            return Err(invalid("PIN digit outside 0..9"));
+        }
         self.exchange(0x40, 0xfb, &[0; 9], 0, 1).await?;
-        let data = self.exchange(0x80, 0xfb, pin, 16, 2).await?;
+        let data = self.exchange(0x80, 0xfb, &pin, 16, 2).await?;
         Reader::new(&data).field(0)
     }
     /// Wakes the device in read-only mode, authenticates, checks calibration and flash map.

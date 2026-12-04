@@ -80,4 +80,5 @@ they must not be hidden by weakening the completeness gate.
 USB HID browser routes for known Suunto EON-family and Uwatec Smart identities
 passed synthetic report, filesystem, backup and chooser tests in commit 6917910.
 Native HID and devices without established USB identities remain open. Browser
-folder imports for Garmin, Divesoft and Black are implemented and awaiting CI.
+folder imports for Garmin, Divesoft and Black passed real-Wasm synthetic tests
+and portability checks in commit 0028dd3.
