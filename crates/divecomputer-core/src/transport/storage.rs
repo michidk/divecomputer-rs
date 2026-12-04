@@ -1,4 +1,5 @@
 //! Host-supplied access to dive-computer file stores and standard MTP metadata.
+pub mod fat;
 pub mod mtp;
 
 use crate::Result;
@@ -76,5 +77,17 @@ mod tests {
             assert!(!is_component(name));
         }
         assert!(is_component("00000033.DLF"));
+    }
+}
+
+impl<T: BlockDevice + ?Sized> BlockDevice for &mut T {
+    fn sector_size(&self) -> usize {
+        T::sector_size(self)
+    }
+    fn sector_count(&self) -> u64 {
+        T::sector_count(self)
+    }
+    async fn read_sector(&mut self, lba: u64) -> Result<Vec<u8>> {
+        T::read_sector(self, lba).await
     }
 }

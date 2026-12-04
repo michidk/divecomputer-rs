@@ -3,6 +3,7 @@ use divecomputer_core as core;
 use divecomputer_protocol as protocol;
 /// Independently named framing codecs exposed by the core and protocol crates.
 pub const FRAMES: &[&str] = &[
+    "core-fat-bpb",
     "core-mtp-object-info",
     "core-irda-sir",
     "core-irda-discovery",
@@ -55,6 +56,11 @@ pub fn exercise_frame(name: &str, input: &[u8]) {
     }
     let maximum = usize::from(u16::from_le_bytes([b, c]));
     match name {
+        "core-fat-bpb" => {
+            let size = 512usize.checked_shl(u32::from(a % 4)).unwrap_or(512);
+            let _ = core::transport::storage::fat::Layout::decode(data, size, u64::MAX);
+        }
+
         "core-mtp-object-info" => {
             let _ = core::transport::storage::mtp::ObjectInfo::decode(data);
         }

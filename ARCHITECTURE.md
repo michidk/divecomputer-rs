@@ -29,7 +29,10 @@ feature-gated native/WASI read-only `MountedFiles` backend for mounted devices.
 Its filesystem operations are blocking; applications with event loops must run
 those downloads on a worker. The `mass-storage` feature supplies a read-only SCSI block backend over
 selected duplex USB endpoints. It validates READ CAPACITY(10), READ(10) and BOT
-status wrappers; FAT traversal remains open. The `mtp` feature supplies a read-only
+status wrappers. Core supplies a read-only FAT12/16/32 `FileStore` over a
+selected partition, with checked geometry, bounded cluster chains and directory
+scans, ASCII short names and UTF-16 long names. OEM code pages, exFAT, automatic
+partition selection and hardware validation remain open. The `mtp` feature supplies a read-only
 standard PTP/MTP `FileStore` over selected duplex USB endpoints, with bounded
 directory traversal and standard 32-bit object sizes. It can feed Garmin file
 downloads; automatic interface selection and device validation remain open.

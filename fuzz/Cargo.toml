@@ -497,3 +497,10 @@ path = "fuzz_targets/frame-core-mtp-object-info.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "frame-core-fat-bpb"
+path = "fuzz_targets/frame-core-fat-bpb.rs"
+test = false
+doc = false
+bench = false

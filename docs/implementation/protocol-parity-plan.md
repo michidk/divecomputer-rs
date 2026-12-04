@@ -73,7 +73,9 @@ and automatic native family dispatch remain open.
 - [x] Mounted-file browser imports for Garmin, Divesoft and Black.
 - [ ] Direct USB storage and MTP integration. Read-only standard PTP/MTP over
   selected duplex bulk endpoints now implements `FileStore`; automatic interface
-  selection, application dispatch and hardware verification remain open.
+  selection, application dispatch and hardware verification remain open. Native
+  SCSI sectors and read-only FAT12/16/32 traversal now provide an explicit
+  partition route for Garmin, Divesoft and Black file downloaders.
 - [ ] All remaining model-specific layouts and alternative download streams.
 - [ ] Parser snapshot and fuzz entry points for every parser and frame decoder.
 - [ ] Full clean-room inventory comparison and cross-target validation.

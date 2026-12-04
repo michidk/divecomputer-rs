@@ -227,7 +227,9 @@ residue and status. Logical sectors are limited to 512, 1024, 2048 or 4096 bytes
 Failures and cancellation require reconnecting; this subset does not perform
 REQUEST SENSE retries, BOT reset recovery or READ CAPACITY(16).
 
-This is sector access, not yet FAT file traversal. Normal USB mass-storage class
+Wrap this sector backend in core `storage::fat::Fat` for read-only FAT12/16/32
+file traversal, then pass it to the Garmin, Divesoft or Black file downloader.
+The host selects the partition start and traversal limits. Normal USB mass-storage class
 interfaces are protected in WebUSB, so this is primarily a native route. Release
 the USB backend explicitly on every exit path. Synthetic tests establish framing
 behavior only; hardware compatibility remains unverified.

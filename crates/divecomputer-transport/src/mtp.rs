@@ -218,7 +218,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         if path.is_empty() {
             return Ok((ROOT, None));
         }
-        let components: Vec<_> = path.split('/').collect();
+        let components: Vec<_> = path.split('/').take(33).collect();
         if components.len() > 32 || components.iter().any(|p| !is_component(p)) {
             return Err(invalid());
         }
