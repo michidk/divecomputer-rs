@@ -874,7 +874,7 @@ fn react_pro_white_dispatches_to_veo_format_through_atom2_context() {
     assert_eq!(dive.samples[0].time, Duration::from_secs(15));
     assert!((dive.samples[0].depth.unwrap().metres() - 9.144).abs() < 1e-9);
     assert!((dive.samples[0].temperature.unwrap().celsius() - 20.0).abs() < 1e-9);
-    assert_eq!(dive.gas_mixes[0].oxygen.percent(), 32.0);
+    assert!((dive.gas_mixes[0].oxygen.percent() - 32.0).abs() < f64::EPSILON);
     for size in 0..56 {
         assert!(parse(&record[..size], model).is_err());
     }

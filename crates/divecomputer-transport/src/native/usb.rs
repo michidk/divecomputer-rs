@@ -19,7 +19,7 @@ struct State {
     output: Option<Endpoint<Bulk, Out>>,
     interface: Option<Interface>,
     controls: Vec<(u8, Interface)>,
-    _device: Device,
+    device: Device,
 }
 /// Native USB control writes and short-transfer-preserving bulk input.
 /// All blocking calls run on workers. Canceled reads retain their whole transfer.
@@ -128,7 +128,7 @@ impl NativeUsbBulk {
                     output,
                     interface: Some(interface),
                     controls: Vec::new(),
-                    _device: device,
+                    device,
                 },
                 packet_size,
             ))
@@ -158,7 +158,7 @@ impl NativeUsbBulk {
                 .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
             if !state.controls.iter().any(|(id, _)| *id == number) {
                 let interface = state
-                    ._device
+                    .device
                     .claim_interface(number)
                     .wait()
                     .map_err(|error| Error::Transport(error.to_string()))?;

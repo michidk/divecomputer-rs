@@ -25,7 +25,7 @@ pub enum FtdiPort {
 pub enum Bridge {
     /// FT232B/R-compatible requests and a two-byte status header on every USB packet.
     Ftdi(FtdiPort),
-    /// CP210x interface-recipient requests, including CP2102N configuration restoration after purge.
+    /// `CP210x` interface-recipient requests, including CP2102N configuration restoration after purge.
     Cp210x {
         /// USB interface number.
         interface: u8,
@@ -389,8 +389,11 @@ fn ftdi_baud(baud: u32, port: FtdiPort) -> Result<(u16, u16)> {
     if baud == 0 {
         return Err(Error::Unsupported("FTDI zero baud"));
     }
-    let d8 = (24_000_000u64 + u64::from(baud) / 2) / u64::from(baud);
-    if !(8..=131071).contains(&d8) {
+    let d8 = 24_000_000u64
+        .saturating_add(u64::from(baud) / 2)
+        .checked_div(u64::from(baud))
+        .ok_or(Error::Unsupported("FTDI zero baud"))?;
+    if !(8..=131_071).contains(&d8) {
         return Err(Error::Unsupported("FTDI baud divisor range"));
     }
     let fraction = [0u32, 3, 2, 4, 1, 5, 6, 7]

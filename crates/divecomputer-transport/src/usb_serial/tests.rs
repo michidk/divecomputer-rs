@@ -92,9 +92,9 @@ fn published_baud_and_character_format_vectors() -> Result<()> {
         (19200, 0x809c),
         (38400, 0xc04e),
         (57600, 0xc034),
-        (115200, 0x001a),
-        (230400, 0x000d),
-        (460800, 0x4006),
+        (115_200, 0x001a),
+        (230_400, 0x000d),
+        (460_800, 0x4006),
         (2_000_000, 1),
         (3_000_000, 0),
     ] {
@@ -127,7 +127,7 @@ fn ftdi_removes_status_from_each_packet_and_rejects_line_errors() -> Result<()> 
     for error in [2, 4, 8, 16] {
         assert!(decode_input(bridge, &[1, error, 10], 64).is_err());
     }
-    assert!(decode_input(bridge, &[1, 0x60], 64)?.is_empty());
+    assert_eq!(decode_input(bridge, &[1, 0x60], 64)?, Vec::<u8>::new());
     Ok(())
 }
 #[test]
@@ -229,7 +229,7 @@ fn cdc_line_coding_break_and_bounded_host_drain() -> Result<()> {
         let mut serial = adapter(Bridge::CdcAcm {
             control_interface: 2,
         })?;
-        let mut settings = SerialSettings::new(115200)?;
+        let mut settings = SerialSettings::new(115_200)?;
         settings.parity = Parity::Even;
         serial.configure(settings).await?;
         assert_eq!(
