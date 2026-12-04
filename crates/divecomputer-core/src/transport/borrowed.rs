@@ -64,3 +64,14 @@ impl<T: super::BulkWrite + ?Sized> super::BulkWrite for &mut T {
         (**self).write_bulk(data, timeout).await
     }
 }
+
+impl<T: super::ControlRead + ?Sized> super::ControlRead for &mut T {
+    async fn control_in(
+        &mut self,
+        request: super::ControlRequest,
+        buffer: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize> {
+        (**self).control_in(request, buffer, timeout).await
+    }
+}

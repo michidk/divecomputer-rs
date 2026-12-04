@@ -2,11 +2,11 @@
 use core::{future::Future, pin::Pin, time::Duration};
 use divecomputer_core::{
     Error, Result,
-    transport::{BulkTransfer, BulkWrite, ControlRequest, ControlTransfer},
+    transport::{BulkTransfer, BulkWrite, ControlRead, ControlRequest, ControlTransfer},
 };
 use nusb::{
     Device, Endpoint, Interface, MaybeFuture,
-    transfer::{Bulk, ControlOut, ControlType, In, Out, Recipient, TransferError},
+    transfer::{Bulk, ControlIn, ControlOut, ControlType, In, Out, Recipient, TransferError},
 };
 use std::sync::{Arc, Mutex};
 
@@ -20,6 +20,21 @@ struct State {
     interface: Option<Interface>,
     controls: Vec<(u8, Interface)>,
     device: Device,
+}
+impl State {
+    fn control_interface(&self, recipient: Recipient, index: u16) -> Result<&Interface> {
+        let additional = if recipient == Recipient::Interface {
+            self.controls
+                .iter()
+                .find(|(number, _)| u16::from(*number) == index & 255)
+                .map(|(_, interface)| interface)
+        } else {
+            None
+        };
+        additional
+            .or(self.interface.as_ref())
+            .ok_or(Error::Disconnected)
+    }
 }
 /// Native USB control writes and short-transfer-preserving bulk input.
 /// All blocking calls run on workers. Canceled reads retain their whole transfer.
@@ -194,19 +209,19 @@ impl NativeUsbBulk {
                 .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
             drop(state.endpoint.take());
             drop(state.output.take());
-            if let Some(interface) = state.interface.take() {
-                interface
-                    .release()
-                    .wait()
-                    .map_err(|error| Error::Transport(error.to_string()))?;
+            let primary = state.interface.take();
+            let mut first_error = None;
+            for interface in primary
+                .into_iter()
+                .chain(state.controls.drain(..).map(|(_, interface)| interface))
+            {
+                if let Err(error) = interface.release().wait()
+                    && first_error.is_none()
+                {
+                    first_error = Some(Error::Transport(error.to_string()));
+                }
             }
-            for (_, interface) in state.controls.drain(..) {
-                interface
-                    .release()
-                    .wait()
-                    .map_err(|error| Error::Transport(error.to_string()))?;
-            }
-            Ok(())
+            first_error.map_or(Ok(()), Err)
         })
         .await
     }
@@ -312,17 +327,7 @@ impl ControlTransfer for NativeUsbBulk {
             let state = state
                 .lock()
                 .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
-            let interface = if recipient == Recipient::Interface {
-                state
-                    .controls
-                    .iter()
-                    .find(|(number, _)| u16::from(*number) == request.index)
-                    .map(|(_, interface)| interface)
-            } else {
-                None
-            }
-            .or(state.interface.as_ref())
-            .ok_or(Error::Disconnected)?;
+            let interface = state.control_interface(recipient, request.index)?;
             interface
                 .control_out(
                     ControlOut {
@@ -343,6 +348,56 @@ impl ControlTransfer for NativeUsbBulk {
         Ok(())
     }
 }
+impl ControlRead for NativeUsbBulk {
+    async fn control_in(
+        &mut self,
+        request: ControlRequest,
+        buffer: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize> {
+        self.ready()?;
+        let (control_type, recipient) = input_control_fields(request.request_type)?;
+        let length = u16::try_from(buffer.len())
+            .map_err(|_| Error::Unsupported("USB control data exceeds u16"))?;
+        let state = Arc::clone(&self.state);
+        self.poisoned = true;
+        let data = blocking::unblock(move || {
+            let state = state
+                .lock()
+                .map_err(|_| Error::Transport("USB worker lock poisoned".into()))?;
+            state
+                .control_interface(recipient, request.index)?
+                .control_in(
+                    ControlIn {
+                        control_type,
+                        recipient,
+                        request: request.request,
+                        value: request.value,
+                        index: request.index,
+                        length,
+                    },
+                    timeout,
+                )
+                .wait()
+                .map_err(transfer_error)
+        })
+        .await?;
+        let count = data.len();
+        buffer
+            .get_mut(..count)
+            .ok_or_else(|| Error::Protocol("USB control response exceeds capacity".into()))?
+            .copy_from_slice(&data);
+        self.poisoned = false;
+        Ok(count)
+    }
+}
+fn input_control_fields(value: u8) -> Result<(ControlType, Recipient)> {
+    if value & 0x80 == 0 {
+        return Err(Error::Unsupported("USB control input direction"));
+    }
+    control_fields(value & 0x7f)
+}
+
 fn valid_read_size(size: usize, packet_size: usize) -> Result<()> {
     if packet_size == 0
         || size == 0
@@ -403,6 +458,20 @@ mod tests {
         }
         for value in [0x80, 0xc0, 0x60, 0x04, 0x5f, 0xff] {
             assert!(control_fields(value).is_err());
+        }
+    }
+    #[test]
+    fn control_input_rejects_output_and_reserved_setup_fields() {
+        assert_eq!(
+            input_control_fields(0xc0).ok(),
+            Some((ControlType::Vendor, Recipient::Device))
+        );
+        assert_eq!(
+            input_control_fields(0xa1).ok(),
+            Some((ControlType::Class, Recipient::Interface))
+        );
+        for value in [0, 0x40, 0x61, 0xe0, 0x84, 0xff] {
+            assert!(input_control_fields(value).is_err());
         }
     }
     #[test]

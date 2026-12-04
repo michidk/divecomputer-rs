@@ -421,3 +421,9 @@ one-byte headers and explicit provisional STIr421x three-byte headers are separa
 policies. The host validates descriptors and supplies limits. Native USB's reusable
 input timeouts permit discovery; current WebUSB idle timeouts close the device.
 Raw STIr4200/MCS7780 drivers, other QoS modes and browser discovery remain open.
+
+USB control input is a separate `ControlRead` capability. Native and browser bulk
+backends implement it with bounded buffers and preserve short register replies.
+Native interface routing uses the low byte of wIndex for interface recipients.
+Awaited native close attempts every claimed interface release and returns the first
+failure. Control-read cancellation requires reconnecting.

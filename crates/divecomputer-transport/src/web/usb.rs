@@ -3,7 +3,7 @@ use super::{clock::sleep, js_error};
 use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
-    transport::{BulkTransfer, BulkWrite, ControlRequest, ControlTransfer},
+    transport::{BulkTransfer, BulkWrite, ControlRead, ControlRequest, ControlTransfer},
 };
 use js_sys::{Array, Promise, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
@@ -152,26 +152,10 @@ impl ControlTransfer for WebUsbBulk {
         if request.request_type & 0x80 != 0 {
             return Err(Error::Unsupported("USB control_out direction"));
         }
-        let kind = match request.request_type & 0x60 {
-            0 => UsbRequestType::Standard,
-            0x20 => UsbRequestType::Class,
-            0x40 => UsbRequestType::Vendor,
-            _ => return Err(Error::Unsupported("USB reserved request type")),
-        };
-        let recipient = match request.request_type & 0x1f {
-            0 => UsbRecipient::Device,
-            1 => UsbRecipient::Interface,
-            2 => UsbRecipient::Endpoint,
-            3 => UsbRecipient::Other,
-            _ => return Err(Error::Unsupported("USB reserved recipient")),
-        };
-        let setup = UsbControlTransferParameters::new(
-            request.index,
-            recipient,
-            request.request,
-            kind,
-            request.value,
-        );
+        if data.len() > usize::from(u16::MAX) {
+            return Err(Error::Unsupported("USB control data exceeds u16"));
+        }
+        let setup = control_setup(request)?;
         let operation = self
             .device
             .control_transfer_out_with_u8_array(&setup, &Uint8Array::from(data))
@@ -188,6 +172,27 @@ impl ControlTransfer for WebUsbBulk {
         Ok(())
     }
 }
+impl ControlRead for WebUsbBulk {
+    async fn control_in(
+        &mut self,
+        request: ControlRequest,
+        buffer: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize> {
+        self.ready()?;
+        if request.request_type & 0x80 == 0 {
+            return Err(Error::Unsupported("USB control_in direction"));
+        }
+        let length = u16::try_from(buffer.len())
+            .map_err(|_| Error::Unsupported("USB control data exceeds u16"))?;
+        let setup = control_setup(request)?;
+        let operation = self.device.control_transfer_in(&setup, length);
+        let result: UsbInTransferResult =
+            self.wait(operation.into(), timeout).await?.unchecked_into();
+        copy_input(&result, buffer)
+    }
+}
+
 impl BulkWrite for WebUsbBulk {
     async fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()> {
         self.ready()?;
@@ -227,25 +232,50 @@ impl BulkTransfer for WebUsbBulk {
         let operation = self.device.transfer_in(self.endpoint, length);
         let result: UsbInTransferResult =
             self.wait(operation.into(), timeout).await?.unchecked_into();
-        if result.status() != UsbTransferStatus::Ok {
-            return Err(Error::Transport("USB bulk transfer status".into()));
-        }
-        let value = result
-            .data()
-            .ok_or_else(|| Error::Transport("USB bulk response has no data".into()))?;
-        let length = value.byte_length();
-        let output = buffer
-            .get_mut(..length)
-            .ok_or_else(|| Error::Protocol("USB bulk response exceeds capacity".into()))?;
-        let offset = u32::try_from(value.byte_offset())
-            .map_err(|_| Error::Unsupported("USB bulk data offset"))?;
-        let length =
-            u32::try_from(length).map_err(|_| Error::Unsupported("USB bulk data length"))?;
-        Uint8Array::new_with_byte_offset_and_length(&value.buffer(), offset, length)
-            .copy_to(output);
-        Ok(output.len())
+        copy_input(&result, buffer)
     }
 }
+fn copy_input(result: &UsbInTransferResult, buffer: &mut [u8]) -> Result<usize> {
+    if result.status() != UsbTransferStatus::Ok {
+        return Err(Error::Transport("USB input transfer status".into()));
+    }
+    let value = result
+        .data()
+        .ok_or_else(|| Error::Transport("USB input response has no data".into()))?;
+    let length = value.byte_length();
+    let output = buffer
+        .get_mut(..length)
+        .ok_or_else(|| Error::Protocol("USB input response exceeds capacity".into()))?;
+    let offset = u32::try_from(value.byte_offset())
+        .map_err(|_| Error::Unsupported("USB input data offset"))?;
+    let length = u32::try_from(length).map_err(|_| Error::Unsupported("USB input data length"))?;
+    Uint8Array::new_with_byte_offset_and_length(&value.buffer(), offset, length).copy_to(output);
+    Ok(output.len())
+}
+
+fn control_setup(request: ControlRequest) -> Result<UsbControlTransferParameters> {
+    let kind = match request.request_type & 0x60 {
+        0 => UsbRequestType::Standard,
+        0x20 => UsbRequestType::Class,
+        0x40 => UsbRequestType::Vendor,
+        _ => return Err(Error::Unsupported("USB reserved request type")),
+    };
+    let recipient = match request.request_type & 0x1f {
+        0 => UsbRecipient::Device,
+        1 => UsbRecipient::Interface,
+        2 => UsbRecipient::Endpoint,
+        3 => UsbRecipient::Other,
+        _ => return Err(Error::Unsupported("USB reserved recipient")),
+    };
+    Ok(UsbControlTransferParameters::new(
+        request.index,
+        recipient,
+        request.request,
+        kind,
+        request.value,
+    ))
+}
+
 impl Drop for WebUsbBulk {
     fn drop(&mut self) {
         if !self.closed {

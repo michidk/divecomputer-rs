@@ -64,6 +64,22 @@ pub trait ControlTransfer {
     ) -> Result<()>;
 }
 
+/// USB control input, separate from output-only command transports.
+#[allow(async_fn_in_trait)]
+pub trait ControlRead {
+    /// Completes a device-to-host setup and copies at most `buffer.len()` bytes.
+    /// Short replies are preserved. Callers validate exact register lengths.
+    ///
+    /// # Errors
+    /// Rejects host-to-device requests, oversized buffers, timeouts and backend errors.
+    async fn control_in(
+        &mut self,
+        request: ControlRequest,
+        buffer: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize>;
+}
+
 /// USB bulk input that preserves short-transfer boundaries.
 #[allow(async_fn_in_trait)]
 pub trait BulkTransfer {
