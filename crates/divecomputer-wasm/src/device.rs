@@ -1,63 +1,20 @@
 //! Family-aware browser dispatch and raw-record parsing.
 
 use core::{fmt::Write, ops::ControlFlow};
-use divecomputer_core::dive::{Dive, RawDive};
+use divecomputer_core::dive::RawDive;
 use divecomputer_protocol::{
     pelagic_atom2::{self, Atom2, BleLink},
     suunto_eonsteel::{self, Carriage, Session},
 };
 use divecomputer_transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
-/// Protocol and device context saved with raw records.
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RawMetadata {
-    pub(crate) family: String,
-    pub(crate) model_code: Option<u16>,
-    pub(crate) serial: Option<String>,
-    pub(crate) reference_year: Option<i16>,
-}
-
-impl RawMetadata {
-    pub(crate) fn parse(&self, data: &[u8]) -> divecomputer_core::Result<Dive> {
-        let family = divecomputer_protocol::registry::Family::from_id(&self.family)?;
-        let mut dive = if self.family == "pelagic-atom2" {
-            let model = self
-                .model_code
-                .ok_or(divecomputer_core::Error::Unsupported(
-                    "Pelagic records require modelCode",
-                ))?;
-            let year = self
-                .reference_year
-                .ok_or(divecomputer_core::Error::Unsupported(
-                    "Pelagic records require referenceYear",
-                ))?;
-            pelagic_atom2::parse_with_year(data, pelagic_atom2::Model::from_code(model)?, year)?
-        } else {
-            family.parse(data, self.model_code)?
-        };
-        if let Some(serial) = &self.serial {
-            if serial.is_empty()
-                || dive.device.serial.as_ref().is_some_and(|recorded| {
-                    recorded != serial
-                        && !(recorded.bytes().all(|b| b.is_ascii_digit())
-                            && serial.bytes().all(|b| b.is_ascii_digit())
-                            && recorded.trim_start_matches('0') == serial.trim_start_matches('0'))
-                })
-            {
-                return Err(divecomputer_core::Error::Protocol(
-                    "backup serial conflicts with record identity".into(),
-                ));
-            }
-            dive.device.serial = Some(serial.clone());
-        }
-        Ok(dive)
-    }
-}
+mod extra;
+mod metadata;
+pub(crate) use metadata::{ParserContext, RawMetadata};
 
 /// Parses a raw record with its saved family, model, device identity and reference year.
 ///
@@ -123,6 +80,17 @@ pub async fn download_device(
             )
             .await?
         }
+        "divesystem-idive" | "uwatec-smart" => {
+            extra::download(
+                &device,
+                family,
+                fingerprint.as_deref(),
+                &dives,
+                on_dive.as_ref(),
+                &mut callback_error,
+            )
+            .await?
+        }
         "garmin-descent" | "halcyon-symbios" => {
             download_registered(
                 &device,
@@ -149,11 +117,16 @@ pub async fn download_device(
         serial,
         firmware,
         cleanup_warning,
+        parser_context,
     } = identity;
     let object = Object::new();
     for (key, value) in [
         ("referenceYear", reference_year.into()),
         ("family", family.into()),
+        (
+            "parserContext",
+            parser_context.serialize(&serde_wasm_bindgen::Serializer::json_compatible())?,
+        ),
         ("model", model.into()),
         ("modelCode", code.map_or(JsValue::NULL, JsValue::from)),
         ("serial", serial.map_or(JsValue::NULL, JsValue::from)),
@@ -176,6 +149,7 @@ struct DownloadedIdentity {
     serial: Option<String>,
     firmware: String,
     cleanup_warning: Option<String>,
+    parser_context: Option<ParserContext>,
 }
 
 async fn download_pelagic(
@@ -210,6 +184,7 @@ async fn download_pelagic(
         model_code: Some(code),
         serial: Some(identity.serial().into()),
         reference_year: Some(reference_year),
+        parser_context: None,
     };
     let result = session
         .download(&identity, fingerprint, |raw| {
@@ -233,6 +208,7 @@ async fn download_pelagic(
                 output
             }),
         cleanup_warning,
+        parser_context: None,
     })
 }
 
@@ -258,6 +234,7 @@ async fn download_eon(
         model_code: None,
         serial: Some(identity.serial.clone()),
         reference_year: Some(reference_year),
+        parser_context: None,
     };
     let result = session
         .download(&identity, fingerprint, |raw| {
@@ -272,6 +249,7 @@ async fn download_eon(
         serial: Some(identity.serial),
         firmware: format!("{:08X}", identity.firmware),
         cleanup_warning: None,
+        parser_context: None,
     })
 }
 
@@ -372,6 +350,7 @@ async fn download_registered(
         model_code: None,
         serial: None,
         reference_year: None,
+        parser_context: None,
     };
     if family == "garmin-descent" {
         let since = fingerprint
@@ -400,6 +379,7 @@ async fn download_registered(
             serial: None,
             firmware: String::new(),
             cleanup_warning: None,
+            parser_context: None,
         })
     } else {
         let mut session = divecomputer_protocol::halcyon_symbios::Symbios::connect(
@@ -430,6 +410,7 @@ async fn download_registered(
                 identity.firmware.get(2).copied().unwrap_or(0)
             ),
             cleanup_warning: None,
+            parser_context: None,
         })
     }
 }

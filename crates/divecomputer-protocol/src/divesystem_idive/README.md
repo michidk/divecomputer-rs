@@ -8,7 +8,10 @@ The codec covers the documented 0x55 frame, CRC-16/IBM-3740 (check 0x29b1 for
 identity, range, newest-first download, incremental fingerprints, cancellation,
 unreadable header skipping, bounded busy/timeout/CRC retries and clock setting.
 ByteStream and transparent PacketLink UART transports use the core Clock trait.
-The caller configures physical serial settings and establishes BLE subscriptions.
+The caller configures physical serial settings. The browser now establishes BLE
+subscriptions using the documented Microchip UART UUIDs and the iX3M command set.
+Raw browser backups retain the identified firmware and serial for offline parsing.
+This route remains synthetic-test coverage, without captured hardware evidence.
 
 Layouts are table data: iDive 50/42, iX3M 54/54, APOS4 54/64 with three-record
 responses. Known model codes are allowlisted. Firmware majors 1..4 are accepted

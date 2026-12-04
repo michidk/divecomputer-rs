@@ -1,0 +1,124 @@
+//! Parsing context retained with browser raw backups.
+use divecomputer_core::{Error, dive::Dive};
+use divecomputer_protocol::pelagic_atom2;
+use serde::{Deserialize, Serialize};
+
+/// Context required to interpret records that do not describe their own layout.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(tag = "family", rename_all_fields = "camelCase")]
+pub(crate) enum ParserContext {
+    #[serde(rename = "divesystem-idive")]
+    Idive { firmware: u32 },
+    #[serde(rename = "uwatec-smart")]
+    Uwatec {
+        device_ticks: u32,
+        host_unix_millis: i64,
+    },
+}
+impl ParserContext {
+    fn family(self) -> &'static str {
+        match self {
+            Self::Idive { .. } => "divesystem-idive",
+            Self::Uwatec { .. } => "uwatec-smart",
+        }
+    }
+    fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
+        Ok(match self {
+            Self::Idive { firmware } => {
+                let identity = divecomputer_protocol::divesystem_idive::Identity::new(
+                    metadata
+                        .model_code
+                        .ok_or(Error::Unsupported("Ratio backups require modelCode"))?,
+                    firmware,
+                    metadata
+                        .serial
+                        .as_deref()
+                        .and_then(|s| s.parse().ok())
+                        .ok_or(Error::Unsupported("Ratio backups require a decimal serial"))?,
+                )?;
+                divecomputer_protocol::divesystem_idive::parse(data, &identity)?
+            }
+            Self::Uwatec {
+                device_ticks,
+                host_unix_millis,
+            } => {
+                let code = metadata
+                    .model_code
+                    .and_then(|code| u8::try_from(code).ok())
+                    .ok_or(Error::Unsupported(
+                        "Uwatec backups require an 8-bit modelCode",
+                    ))?;
+                let mut options = divecomputer_protocol::uwatec_smart::ParseOptions::default();
+                options.legacy_time = divecomputer_protocol::uwatec_smart::LegacyTime::Correlated(
+                    divecomputer_protocol::uwatec_smart::ClockCorrelation {
+                        device_ticks,
+                        host_unix_millis,
+                        utc_offset_seconds: 0,
+                    },
+                );
+                divecomputer_protocol::uwatec_smart::parse(
+                    data,
+                    divecomputer_protocol::uwatec_smart::Model::from_code(code)?,
+                    options,
+                )?
+                .dive
+            }
+        })
+    }
+}
+
+/// Protocol and device context saved with raw records.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawMetadata {
+    pub(crate) family: String,
+    pub(crate) model_code: Option<u16>,
+    pub(crate) serial: Option<String>,
+    pub(crate) reference_year: Option<i16>,
+    #[serde(default)]
+    pub(crate) parser_context: Option<ParserContext>,
+}
+
+impl RawMetadata {
+    pub(crate) fn parse(&self, data: &[u8]) -> divecomputer_core::Result<Dive> {
+        let family = divecomputer_protocol::registry::Family::from_id(&self.family)?;
+        if self
+            .parser_context
+            .as_ref()
+            .is_some_and(|context| context.family() != self.family)
+        {
+            return Err(Error::Protocol(
+                "parserContext conflicts with backup family".into(),
+            ));
+        }
+        let mut dive = if let Some(context) = self.parser_context {
+            context.parse(data, self)?
+        } else if self.family == "pelagic-atom2" {
+            let model = self
+                .model_code
+                .ok_or(Error::Unsupported("Pelagic records require modelCode"))?;
+            let year = self
+                .reference_year
+                .ok_or(Error::Unsupported("Pelagic records require referenceYear"))?;
+            pelagic_atom2::parse_with_year(data, pelagic_atom2::Model::from_code(model)?, year)?
+        } else {
+            family.parse(data, self.model_code)?
+        };
+        if let Some(serial) = &self.serial {
+            if serial.is_empty()
+                || dive.device.serial.as_ref().is_some_and(|recorded| {
+                    recorded != serial
+                        && !(recorded.bytes().all(|b| b.is_ascii_digit())
+                            && serial.bytes().all(|b| b.is_ascii_digit())
+                            && recorded.trim_start_matches('0') == serial.trim_start_matches('0'))
+                })
+            {
+                return Err(Error::Protocol(
+                    "backup serial conflicts with record identity".into(),
+                ));
+            }
+            dive.device.serial = Some(serial.clone());
+        }
+        Ok(dive)
+    }
+}

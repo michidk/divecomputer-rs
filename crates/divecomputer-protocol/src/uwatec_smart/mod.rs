@@ -20,6 +20,13 @@ pub use parser::{
 };
 pub use wire::{Irda, PacketRoute, Packets, Serial, SerialChecksum};
 
+/// BLE service UUID (family specification, Transport parameters / BLE).
+pub const SERVICE_UUID: &str = "fdcdeaaa-295d-470e-bf15-04217b7aa0a0";
+/// Host-to-device characteristic, using writes with response.
+pub const WRITE_UUID: &str = "a188b7dd-debb-449a-852d-c243d46b4b1a";
+/// Device-to-host notification characteristic.
+pub const NOTIFY_UUID: &str = "aa0c68f0-ea9c-493d-8112-62879e72af68";
+
 const TIMEOUT: Duration = Duration::from_secs(5);
 const ARGUMENT: [u8; 4] = [0x10, 0x27, 0, 0];
 const MARKER: [u8; 4] = [0xa5, 0xa5, 0x5a, 0x5a];

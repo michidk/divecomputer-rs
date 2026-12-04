@@ -13,6 +13,13 @@ pub mod packet;
 mod parser;
 pub use parser::parse;
 
+/// BLE service UUID (family specification, Transport parameters / BLE).
+pub const SERVICE_UUID: &str = "49535343-fe7d-4ae5-8fa9-9fafd205e455";
+/// Host-to-device characteristic, using writes with response.
+pub const WRITE_UUID: &str = "49535343-8841-43f4-a8d4-ecbe34729bb3";
+/// Device-to-host notification characteristic.
+pub const NOTIFY_UUID: &str = "49535343-1e4d-4bd9-ba61-23c647249616";
+
 fn invalid(message: &str) -> Error {
     Error::Protocol(format!("iDive: {message}"))
 }

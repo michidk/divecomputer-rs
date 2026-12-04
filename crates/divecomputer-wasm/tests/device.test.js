@@ -36,7 +36,7 @@ test("new WebAssembly bindings expose executable family routes", () => {
   expect(typeof bindings.parseDeviceDive).toBe("function");
   expect(typeof bindings.downloadDevice).toBe("function");
   expect(bindings.bluetoothProfiles().map((profile) => profile.family)).toEqual([
-    "shearwater", "pelagic-atom2", "suunto-eonsteel", "halcyon-symbios", "garmin-descent", "garmin-descent",
+    "shearwater", "pelagic-atom2", "suunto-eonsteel", "halcyon-symbios", "divesystem-idive", "uwatec-smart", "garmin-descent", "garmin-descent",
   ]);
 });
 

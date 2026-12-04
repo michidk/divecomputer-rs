@@ -53,3 +53,15 @@ test("Garmin and Halcyon backups preserve family context and fingerprint widths"
     expect(() => readSavedDives(backup({family}, "0102"), () => ({}))).toThrow("fingerprint");
   }
 });
+
+test("Ratio and Uwatec backups retain firmware and clock policies", () => {
+  for (const parserContext of [
+    { family: "divesystem-idive", firmware: 40000000 },
+    { family: "uwatec-smart", deviceTicks: 200, hostUnixMillis: 1700000000000 },
+  ]) {
+    const metadata = { family: parserContext.family, modelCode: 0x60, serial: "12345", parserContext };
+    const restored = readSavedDives(backup(metadata, "00000001"), (_bytes, context) => ({ parserContext: context.parserContext }));
+    expect(restored.dives[0].dive.parserContext).toEqual(parserContext);
+    expect(() => readSavedDives(backup(metadata, "0001"), () => ({}))).toThrow("fingerprint");
+  }
+});

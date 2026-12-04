@@ -517,20 +517,18 @@ fn predator_extracts_wrapped_dives_and_appends_original_identity() {
     let incremental = predator_records(&memory, Some(&old[12..16]), usize::MAX).unwrap();
     assert_eq!(incremental.len(), 1);
     assert_eq!(predator_records(&memory, None, 1).unwrap().len(), 1);
-    assert!(
-        predator_records(&memory, Some(&new[12..16]), usize::MAX)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        predator_records(&memory, Some(&new[12..16]), usize::MAX).unwrap(),
+        Vec::<RawDive>::new()
     );
 }
 
 #[test]
 fn predator_ignores_erased_blocks_and_unfinished_newest_dive() {
     let mut memory = predator_dump();
-    assert!(
-        predator_records(&memory, None, usize::MAX)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        predator_records(&memory, None, usize::MAX).unwrap(),
+        Vec::<RawDive>::new()
     );
     let complete = place_predator_dive(&mut memory, 0, 12);
     let incomplete = &mut memory[384..512];

@@ -228,6 +228,7 @@ try {
       family: result.family,
       modelCode: result.modelCode,
       referenceYear: result.referenceYear,
+      parserContext: result.parserContext,
       device: result.deviceName,
       model: result.model,
       serial: result.serial,

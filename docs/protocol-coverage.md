@@ -20,7 +20,11 @@ the FileStore contract supplies host-mounted files rather than implementing USB 
 
 The generic registry exposes typed parser contexts for model-dependent records,
 clock correlation and disputed fields. Browser download routes cover Shearwater,
-Pelagic Atom2, Suunto EON, Halcyon Symbios and Garmin GFDI V0/V1. Other compiled
+Pelagic Atom2, Suunto EON, Halcyon Symbios, Garmin GFDI V0/V1,
+DiveSystem/Ratio BLE models and Uwatec Smart BLE models. Ratio backups retain the
+identified firmware; Uwatec backups retain the device/host clock correlation.
+Uwatec bonding is managed by the browser/operating system, and downloaded records
+are emitted after the bounded bulk transfer completes. Other compiled
 library sessions must not be presented as browser routes until their concrete
 carriages and required metadata are wired and verified.
 

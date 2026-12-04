@@ -58,7 +58,11 @@ Models with no confidently documented settings word leave mode absent.
 
 Unknown model codes are rejected. There is no fallback to another model layout.
 Names sharing one code cannot be distinguished. No concrete IrDA, HID, serial or
-BLE backend, discovery, bonding, authentication or device capture is supplied.
+native BLE backend, bonding automation, authentication or device capture is supplied.
+The browser now connects the documented GATT characteristics, uses BLE packet framing
+and skips the IrDA handshake. Raw backups preserve the host/device clock correlation
+for legacy UTC reconstruction. Existing OS/browser bonding must satisfy devices that
+require it. Bulk downloads are bounded to 16 MiB before records reach the UI.
 
 `ParseOptions::legacy_time` defaults to unresolved for Smart Pro/Com/Tec/Z. It
 can explicitly select the absolute-epoch interpretation or a `ClockCorrelation`

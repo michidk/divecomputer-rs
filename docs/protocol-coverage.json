@@ -11184,7 +11184,7 @@
     },
     "shearwater-simulation": {
       "path": "crates/divecomputer-protocol/tests/shearwater.rs",
-      "sha256": "2865cefa351163ec1735837ea39eb1155520aae9610f496175fae4c5085b0581",
+      "sha256": "9007b7deff96bfa78922206f4b7fdc756bface65f33b10805e1566efd632e842",
       "stage": "replay",
       "anchors": [
         "Downloads from a simulated Shearwater device",
@@ -11201,7 +11201,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-protocol/tests/shearwater.rs",
-          "sha256": "2865cefa351163ec1735837ea39eb1155520aae9610f496175fae4c5085b0581",
+          "sha256": "9007b7deff96bfa78922206f4b7fdc756bface65f33b10805e1566efd632e842",
           "anchors": [
             "#![cfg(feature = \"shearwater\")]"
           ]

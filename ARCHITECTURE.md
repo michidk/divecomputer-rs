@@ -32,6 +32,11 @@ The Wasm API adds family-aware downloads, parsing and exports while retaining th
 original Shearwater bindings and DiveJSON/UDDF converters. New raw browser backups
 retain family, numeric model code, serial and date-reconstruction context. Pelagic
 exports require the device serial; parsers never invent it from a dive record.
+Ratio UART and Uwatec packet sessions have concrete browser BLE carriages. Raw
+backups retain tagged parser context for Ratio firmware and Uwatec clock correlation,
+including interrupted downloads. Uwatec legacy dates use the saved host/device
+correlation in UTC; modern logs retain their own recorded offset. Ambiguous Galileo
+layout flags continue to require explicit policy rather than an inferred layout.
 The browser uses the compiled BLE carriage registry for service permissions and
 download dispatch. Generated Wasm must be rebuilt before new drivers become
 available in the preview. Existing generated Shearwater bindings remain usable

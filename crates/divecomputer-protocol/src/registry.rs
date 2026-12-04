@@ -166,6 +166,20 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         write: crate::halcyon_symbios::WRITE_UUID,
         notify: crate::halcyon_symbios::NOTIFY_UUID,
     },
+    #[cfg(feature = "divesystem-idive")]
+    BleProfile {
+        family: Family::DivesystemIdive,
+        service: crate::divesystem_idive::SERVICE_UUID,
+        write: crate::divesystem_idive::WRITE_UUID,
+        notify: crate::divesystem_idive::NOTIFY_UUID,
+    },
+    #[cfg(feature = "uwatec-smart")]
+    BleProfile {
+        family: Family::UwatecSmart,
+        service: crate::uwatec_smart::SERVICE_UUID,
+        write: crate::uwatec_smart::WRITE_UUID,
+        notify: crate::uwatec_smart::NOTIFY_UUID,
+    },
     #[cfg(feature = "garmin-descent")]
     BleProfile {
         family: Family::GarminDescent,

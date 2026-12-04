@@ -122,6 +122,7 @@ fn document(dives: &[Uint8Array]) -> Result<Document, JsError> {
             model_code: None,
             serial: None,
             reference_year: None,
+            parser_context: None,
         },
     )
 }
@@ -130,8 +131,10 @@ fn device_document(
     dives: &[Uint8Array],
     metadata: &crate::device::RawMetadata,
 ) -> Result<Document, JsError> {
-    if matches!(metadata.family.as_str(), "pelagic-atom2" | "deepblu-cosmiq")
-        && metadata.serial.as_ref().is_none_or(String::is_empty)
+    if matches!(
+        metadata.family.as_str(),
+        "pelagic-atom2" | "deepblu-cosmiq" | "uwatec-smart"
+    ) && metadata.serial.as_ref().is_none_or(String::is_empty)
     {
         return Err(JsError::new(
             "This protocol requires the saved device serial to distinguish exported recordings",
