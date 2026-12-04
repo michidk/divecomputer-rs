@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) mod aladin;
 pub(crate) mod cochran;
+pub(crate) mod cobalt;
 pub(crate) mod files;
 pub(crate) mod liquivision;
 pub(crate) mod mares;
@@ -23,6 +24,12 @@ pub(crate) enum LegacySuuntoModel {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "family", rename_all_fields = "camelCase")]
 pub(crate) enum ParserContext {
+    #[serde(rename = "atomics-cobalt")]
+    Cobalt {
+        density_kg_m3: f64,
+        short: cobalt::Short,
+        log: cobalt::Logbook,
+    },
     #[serde(rename = "xdeep-black")]
     Black { timing: files::Timing },
     #[serde(rename = "divesoft-freedom")]
@@ -90,6 +97,7 @@ pub(crate) enum ParserContext {
 impl ParserContext {
     fn family(self) -> &'static str {
         match self {
+            Self::Cobalt { .. } => "atomics-cobalt",
             Self::Black { .. } => "xdeep-black",
             Self::Divesoft { .. } => "divesoft-freedom",
             Self::Liquivision { .. } => "liquivision-lynx",
@@ -108,6 +116,10 @@ impl ParserContext {
     }
     fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
         Ok(match self {
+            Self::Cobalt { density_kg_m3, .. } => divecomputer_protocol::atomics_cobalt::parse(
+                data,
+                &divecomputer_protocol::atomics_cobalt::Context::new(density_kg_m3)?,
+            )?,
             Self::Black { timing } => files::parse_black(data, timing)?,
             Self::Divesoft { tail, route } => {
                 files::parse_divesoft(data, tail, route, metadata.model_code)?

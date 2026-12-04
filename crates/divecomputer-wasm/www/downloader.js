@@ -1,6 +1,7 @@
 import { checkFile, readSavedDives, save } from "./files.js";
 import { diveComputerFilters } from "./bluetooth-discovery.js";
 import { storageChoices } from "./storage-profiles.js";
+import { usbChoices, usbFilters } from "./usb-profiles.js";
 import { hidChoices } from "./hid-profiles.js";
 import { connectGatt } from "./bluetooth-connection.js";
 const status = document.getElementById("status");
@@ -8,6 +9,9 @@ const downloadButton = document.getElementById("download");
 const selectButton = document.getElementById("select-device");
 const serialButton = document.getElementById("serial-download");
 const serialModel = document.getElementById("serial-model");
+const usbButton = document.getElementById("usb-download");
+const usbModel = document.getElementById("usb-model");
+const usbDensity = document.getElementById("usb-density");
 const hidButton = document.getElementById("hid-download");
 const hidModel = document.getElementById("hid-model");
 const storageModel = document.getElementById("storage-model");
@@ -43,6 +47,16 @@ try {
   document.getElementById("serial-help").textContent = serialAvailable
     ? "Uses Web Serial in Chrome or Edge on desktop. Downloads stay on this device."
     : "Serial downloads need a desktop browser with Web Serial and a current downloader build.";
+  const usbAvailable = Boolean(navigator.usb?.requestDevice && bindings.downloadUsbDevice);
+  usbChoices.forEach((choice, index) => {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = choice.label;
+    usbModel.append(option);
+  });
+  document.getElementById("usb-help").textContent = usbAvailable
+    ? "Uses WebUSB in Chrome or Edge. Close other apps using the Cobalt."
+    : "Cobalt downloads need a browser with WebUSB and a current downloader build.";
   const hidAvailable = Boolean(navigator.hid?.requestDevice && bindings.downloadHidDevice);
   hidChoices.forEach((choice, index) => {
     const option = document.createElement("option");
@@ -64,6 +78,8 @@ try {
   let selectedDevice = null;
   const pairedAccessCodes = new Map();
   const updateConnectButton = () => {
+    usbModel.disabled = usbDensity.disabled = busy || !usbAvailable;
+    usbButton.disabled = busy || !usbAvailable || usbModel.value === "" || !Number.isFinite(usbDensity.valueAsNumber) || usbDensity.valueAsNumber <= 0;
     storageModel.disabled = busy || !storageAvailable;
     storageFiles.disabled = busy || !storageAvailable || storageModel.value === "";
     hidModel.disabled = busy || !hidAvailable;
@@ -76,6 +92,8 @@ try {
   };
   storageModel.addEventListener("change", updateConnectButton);
   hidModel.addEventListener("change", updateConnectButton);
+  usbModel.addEventListener("change", updateConnectButton);
+  usbDensity.addEventListener("input", updateConnectButton);
   serialModel.addEventListener("change", () => {
     const choice = serialChoices[Number(serialModel.value)];
     document.getElementById("ostc-options").hidden = serialModel.value === "" || !["hw-ostc-legacy", "hw-ostc3"].includes(choice?.metadata.family);
@@ -337,6 +355,34 @@ try {
     }
   });
 
+  usbButton.addEventListener("click", async () => {
+    if (busy || !usbAvailable || usbModel.value === "" || !Number.isFinite(usbDensity.valueAsNumber) || usbDensity.valueAsNumber <= 0) return;
+    const choice = usbChoices[Number(usbModel.value)];
+    if (!choice) return;
+    const metadata = {family:"atomics-cobalt",parserContext:{family:"atomics-cobalt",densityKgM3:usbDensity.valueAsNumber,short:choice.short,log:choice.log}};
+    busy = true;
+    updateConnectButton();
+    importFile.disabled = true;
+    const previousResult = result;
+    let phase = "Cobalt USB selection";
+    try {
+      const device = await navigator.usb.requestDevice({filters:usbFilters});
+      phase = "Cobalt USB download";
+      beginDownload();
+      setStatus(`Starting download from ${choice.label}…`);
+      result = await bindings.downloadUsbDevice(device, metadata, null, receiveDive(choice.label, metadata.family));
+      completeDownload(choice.label);
+    } catch (error) {
+      restorePrevious(previousResult);
+      const cancelled = phase === "Cobalt USB selection" && error.name === "NotFoundError";
+      setStatus(cancelled ? "No Cobalt was selected. Choose USB device and download to try again." : `${phase} failed: ${error.message}${preservedMessage(previousResult)}`, !cancelled);
+    } finally {
+      busy = false;
+      updateConnectButton();
+      importFile.disabled = false;
+    }
+  });
+
   hidButton.addEventListener("click", async () => {
     if (busy || !hidAvailable || hidModel.value === "") return;
     const choice = hidChoices[Number(hidModel.value)];
@@ -424,7 +470,7 @@ try {
   saveDiveJsonButton.addEventListener("click", () => saveExport("DiveJSON", exportDeviceDiveJson, "application/vnd.dive+json", "divejson"));
   saveUddfButton.addEventListener("click", () => saveExport("UDDF", exportDeviceUddf, "application/xml", "uddf"));
 } catch (error) {
-  selectButton.disabled = serialButton.disabled = serialModel.disabled = hidButton.disabled = hidModel.disabled = storageModel.disabled = storageFiles.disabled = true;
+  usbButton.disabled = usbModel.disabled = usbDensity.disabled = selectButton.disabled = serialButton.disabled = serialModel.disabled = hidButton.disabled = hidModel.disabled = storageModel.disabled = storageFiles.disabled = true;
   downloadButton.disabled = true;
   document.getElementById("import").disabled = true;
   status.classList.add("error");

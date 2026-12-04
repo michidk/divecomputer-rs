@@ -3,6 +3,10 @@
 #[cfg(feature = "ble")]
 mod ble;
 mod clock;
+#[cfg(feature = "usb")]
+mod usb;
+#[cfg(feature = "usb")]
+pub use usb::WebUsbBulk;
 #[cfg(feature = "files")]
 mod files;
 #[cfg(feature = "files")]

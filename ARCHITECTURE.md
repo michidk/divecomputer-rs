@@ -180,7 +180,8 @@ One implementation per transport kind wherever a crate covers native and web:
 
 | Kind | Native backend | Browser backend | Notes |
 |------|----------------|-----------------|-------|
-| Raw USB, USB-serial chips | `nusb` | `nusb` (WebUSB backend since 0.2.6) | FTDI, CP210x, PL2303 and CDC-ACM drivers written once on top of `nusb`; on desktop browsers Web Serial is preferred because OS drivers claim these chips |
+| Raw USB | `nusb` planned | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
+| USB-serial chips | planned | Web Serial through the OS driver | Direct FTDI, CP210x, PL2303 and CDC-ACM chip drivers remain open |
 | Serial (OS driver) | **open** — see dependency policy | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | **open** | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native backend remains open |
 | BLE | `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
@@ -311,3 +312,10 @@ DLF serial have no established normalization relationship, so an embedded DLF
 serial takes precedence; VERSION supplies identity only when the log omits it.
 The original version bytes remain available in either case. Compression is rejected,
 and disputed point-tail fields retain their bytes as vendor events by default.
+
+Atomic Cobalt's WebUSB route validates VID:PID 0471:0888 before opening. The
+backend preserves short-transfer boundaries, checks transfer status and length,
+and closes the device to cancel timed-out I/O. Hosts await interface release and
+device close after success or failure. Cobalt raw backups retain the selected
+short-transfer policy, physical/simulator log choice and water density in kg/m³.
+Density is an explicit host assumption used for pressure-to-depth conversion.

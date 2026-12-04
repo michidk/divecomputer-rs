@@ -466,3 +466,21 @@ test("i330R browser pairing caches access only in memory for the selected device
     expect(calls).toBe(2);expect(prompts).toBe(1);expect(document.getElementById("save").hidden).toBe(false);
   }finally{download.mockRestore();if(original)Object.defineProperty(globalThis,"prompt",original);else delete globalThis.prompt;}
 });
+
+
+test("Cobalt chooser runs in the user gesture and saves the density policy",async()=>{
+  let selections=0;
+  const usb={requestDevice:({filters})=>{selections++;expect(filters).toEqual([{vendorId:0x0471,productId:0x0888}]);return Promise.resolve({});}};
+  const download=spyOn(bindings,"downloadUsbDevice").mockImplementation(async(_device,metadata,_fingerprint,callback)=>{
+    expect(metadata.parserContext).toEqual({family:"atomics-cobalt",densityKgM3:1000,short:"continue64",log:"dives"});
+    callback({metadata,data:new Uint8Array([1,2]),fingerprint:new Uint8Array(6),parseError:"fixture"});throw new Error("USB disconnected");
+  });
+  try{
+    window.document.body.innerHTML=await Bun.file(new URL("../www/index.html",import.meta.url)).text();globalThis.document=window.document;
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{usb}});await import("../www/downloader.js?scenario=cobalt-usb");
+    const model=document.getElementById("usb-model"),density=document.getElementById("usb-density"),button=document.getElementById("usb-download");
+    expect(button.disabled).toBe(true);model.value="1";model.dispatchEvent(new window.Event("change"));density.value="0";density.dispatchEvent(new window.Event("input"));expect(button.disabled).toBe(true);
+    density.value="1000";density.dispatchEvent(new window.Event("input"));expect(button.disabled).toBe(false);button.click();expect(selections).toBe(1);expect(density.disabled).toBe(true);
+    await new Promise(resolve=>setTimeout(resolve,0));expect(document.getElementById("status").textContent).toContain("1 dives received");expect(document.getElementById("save").hidden).toBe(false);expect(button.disabled).toBe(false);
+  }finally{download.mockRestore();}
+});

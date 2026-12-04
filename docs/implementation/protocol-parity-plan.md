@@ -32,7 +32,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [deepblu-cosmiq](../spec/families/deepblu-cosmiq.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [deepsix-excursion](../spec/families/deepsix-excursion.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [diverite-nitekq](../spec/families/diverite-nitekq.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
-| [divesoft-freedom](../spec/families/divesoft-freedom.md) | Implemented with GATT role discovery; CI pending | Pending / transport-dependent | Open |
+| [divesoft-freedom](../spec/families/divesoft-freedom.md) | Implemented with GATT role discovery; synthetic CI replay passed | Pending / transport-dependent | Open |
 | [divesystem-idive](../spec/families/divesystem-idive.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
 | [garmin-descent](../spec/families/garmin-descent.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
 | [halcyon-symbios](../spec/families/halcyon-symbios.md) | Implemented; simulated replay | Pending / transport-dependent | Open |
@@ -82,3 +82,7 @@ passed synthetic report, filesystem, backup and chooser tests in commit 6917910.
 Native HID and devices without established USB identities remain open. Browser
 folder imports for Garmin, Divesoft and Black passed real-Wasm synthetic tests
 and portability checks in commit 0028dd3.
+
+Atomic Cobalt now has a WebUSB application route with explicit density,
+short-transfer and logbook policies, plus synthetic USB lifecycle and backup tests.
+CI validation is pending for this addition. Native USB remains open.

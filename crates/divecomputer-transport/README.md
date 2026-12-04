@@ -7,6 +7,7 @@ transport trait from `divecomputer-core`.
 | Feature | Target | Backend |
 | --- | --- | --- |
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
+| `usb` | browser | `web::WebUsbBulk`, vendor control writes and bulk input |
 | `hid` | browser | `web::WebHidLink`, Suunto EON and Uwatec Smart report conventions |
 | `files` | native / WASI | `files::MountedFiles`, read-only selected directory |
 | `files` | browser | `web::WebFileStore`, validated directory-upload Files |
@@ -53,3 +54,12 @@ one root. Unsafe components, mixed roots, duplicate paths and ambiguous casing
 are rejected. Reads check file size before requesting its ArrayBuffer. Pass this
 store to the Garmin, Divesoft or Black mounted-file protocols. MTP devices need
 their files copied to a local folder first.
+
+## WebUSB
+
+The `usb` feature exports `web::WebUsbBulk`. Supply the documented configuration,
+interface and input endpoint number for a browser-selected device. Control writes
+validate direction, request type, recipient and written length. Bulk input preserves
+short transfers and checks status and capacity. Transfer timeouts close the device
+to cancel pending I/O; the link then rejects reuse. Await `close()` to release the
+interface and close the device. Native USB and USB-serial chip drivers remain open.

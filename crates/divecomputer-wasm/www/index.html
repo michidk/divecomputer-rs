@@ -47,6 +47,17 @@
         <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
         <p id="serial-help" class="muted">Checking Web Serial support…</p>
       </details>
+      <details class="raw-import" id="usb-controls">
+        <summary>Connect an Atomic Cobalt USB cable</summary>
+        <p>Download Cobalt or Cobalt 2 logs through WebUSB. On Windows, the device needs a WinUSB-compatible driver.</p>
+        <label for="usb-model">Logbook and transfer mode</label>
+        <select id="usb-model" disabled><option value="">Choose a logbook</option></select>
+        <label for="usb-density">Water density for pressure-to-depth conversion (kg/m³)</label>
+        <input id="usb-density" type="number" min="1" step="any" value="1025" disabled>
+        <p class="muted">1025 is a saltwater assumption. Enter the density appropriate for your dives; the computer does not record this value.</p>
+        <button id="usb-download" type="button" disabled aria-describedby="usb-help">Choose Cobalt USB device and download</button>
+        <p id="usb-help" class="muted">Checking WebUSB support…</p>
+      </details>
       <details class="raw-import" id="hid-controls">
         <summary>Connect with a USB HID cable</summary>
         <p>Connect a Suunto EON-family or supported Scubapro USB computer. For Scubapro, choose whether to send the startup handshake. The protocol sources document both variants.</p>

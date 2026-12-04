@@ -21,6 +21,7 @@ mod metadata;
 mod models;
 mod pelagic;
 pub mod serial;
+pub mod usb;
 pub(crate) use metadata::{ParserContext, RawMetadata};
 
 /// Parses a raw record with its saved family, model, device identity and reference year.

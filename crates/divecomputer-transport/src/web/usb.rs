@@ -1,0 +1,205 @@
+//! WebUSB vendor control writes and bulk input, preserving short transfers.
+use super::{clock::sleep, js_error};
+use core::time::Duration;
+use divecomputer_core::{
+    Error, Result,
+    transport::{BulkTransfer, ControlRequest, ControlTransfer},
+};
+use js_sys::{Array, Promise, Uint8Array};
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{
+    UsbControlTransferParameters, UsbDevice, UsbInTransferResult, UsbOutTransferResult,
+    UsbRecipient, UsbRequestType, UsbTransferStatus,
+};
+
+/// A claimed USB interface and an explicitly selected bulk input endpoint.
+/// Call [`Self::close`] to await interface release and device close.
+/// A timed-out transfer closes the device before returning, preventing session reuse.
+pub struct WebUsbBulk {
+    device: UsbDevice,
+    interface: u8,
+    endpoint: u8,
+    claimed: bool,
+    closed: bool,
+}
+impl WebUsbBulk {
+    /// Opens a browser-selected device, selects `configuration` and claims `interface`.
+    /// `endpoint` is the input endpoint number without bit 7, from 1 through 15.
+    /// The caller validates USB identity and chooses the documented interface and endpoint.
+    ///
+    /// # Errors
+    /// Invalid configuration/endpoint or browser open/configuration/claim failure.
+    /// Configuration and claim errors close the device before returning.
+    pub async fn open(
+        device: UsbDevice,
+        configuration: u8,
+        interface: u8,
+        endpoint: u8,
+    ) -> Result<Self> {
+        if configuration == 0 || !(1..=15).contains(&endpoint) {
+            return Err(Error::Unsupported("USB configuration or bulk endpoint"));
+        }
+        if !device.opened() {
+            device.open().await.map_err(js_error)?;
+        }
+        let result = async {
+            if device
+                .configuration()
+                .is_none_or(|current| current.configuration_value() != configuration)
+            {
+                device
+                    .select_configuration(configuration)
+                    .await
+                    .map_err(js_error)?;
+            }
+            device.claim_interface(interface).await.map_err(js_error)?;
+            Ok(())
+        }
+        .await;
+        if let Err(error) = result {
+            let _ = device.close().await;
+            return Err(error);
+        }
+        Ok(Self {
+            device,
+            interface,
+            endpoint,
+            claimed: true,
+            closed: false,
+        })
+    }
+
+    /// Releases the interface and closes the device, even when release fails.
+    /// Safe to retry after a transfer timeout has already closed it.
+    ///
+    /// # Errors
+    /// Browser interface release or device close failure.
+    pub async fn close(&mut self) -> Result<()> {
+        if self.closed {
+            return Ok(());
+        }
+        let released = if self.claimed {
+            self.device
+                .release_interface(self.interface)
+                .await
+                .map(|_| ())
+                .map_err(js_error)
+        } else {
+            Ok(())
+        };
+        self.claimed = false;
+        let closed = self.device.close().await.map_err(js_error);
+        self.closed = closed.is_ok();
+        released?;
+        closed?;
+        Ok(())
+    }
+
+    async fn wait(&mut self, operation: JsValue, timeout: Duration) -> Result<JsValue> {
+        let result = Promise::race(&Array::of2(&operation, &sleep(timeout))).await;
+        match result {
+            Ok(value) if !value.is_undefined() => Ok(value),
+            other => {
+                // WebUSB has no per-transfer cancellation. Closing cancels pending I/O.
+                let closed = self.device.close().await;
+                self.closed = closed.is_ok();
+                self.claimed = false;
+                match other {
+                    Ok(_) => Err(Error::Timeout),
+                    Err(error) => Err(js_error(error)),
+                }
+            }
+        }
+    }
+    fn ready(&self) -> Result<()> {
+        if self.closed || !self.claimed {
+            Err(Error::Disconnected)
+        } else {
+            Ok(())
+        }
+    }
+}
+impl ControlTransfer for WebUsbBulk {
+    async fn control_out(
+        &mut self,
+        request: ControlRequest,
+        data: &[u8],
+        timeout: Duration,
+    ) -> Result<()> {
+        self.ready()?;
+        if request.request_type & 0x80 != 0 {
+            return Err(Error::Unsupported("USB control_out direction"));
+        }
+        let kind = match request.request_type & 0x60 {
+            0 => UsbRequestType::Standard,
+            0x20 => UsbRequestType::Class,
+            0x40 => UsbRequestType::Vendor,
+            _ => return Err(Error::Unsupported("USB reserved request type")),
+        };
+        let recipient = match request.request_type & 0x1f {
+            0 => UsbRecipient::Device,
+            1 => UsbRecipient::Interface,
+            2 => UsbRecipient::Endpoint,
+            3 => UsbRecipient::Other,
+            _ => return Err(Error::Unsupported("USB reserved recipient")),
+        };
+        let setup = UsbControlTransferParameters::new(
+            request.index,
+            recipient,
+            request.request,
+            kind,
+            request.value,
+        );
+        let operation = self
+            .device
+            .control_transfer_out_with_u8_array(&setup, &Uint8Array::from(data))
+            .map_err(js_error)?;
+        let result: UsbOutTransferResult =
+            self.wait(operation.into(), timeout).await?.unchecked_into();
+        if result.status() != UsbTransferStatus::Ok
+            || usize::try_from(result.bytes_written()).ok() != Some(data.len())
+        {
+            return Err(Error::Transport(
+                "USB control transfer status or written length".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+impl BulkTransfer for WebUsbBulk {
+    async fn read_bulk(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize> {
+        self.ready()?;
+        let length = u32::try_from(buffer.len())
+            .ok()
+            .filter(|length| (1..=16_777_216).contains(length))
+            .ok_or(Error::Unsupported("USB bulk read capacity"))?;
+        let operation = self.device.transfer_in(self.endpoint, length);
+        let result: UsbInTransferResult =
+            self.wait(operation.into(), timeout).await?.unchecked_into();
+        if result.status() != UsbTransferStatus::Ok {
+            return Err(Error::Transport("USB bulk transfer status".into()));
+        }
+        let value = result
+            .data()
+            .ok_or_else(|| Error::Transport("USB bulk response has no data".into()))?;
+        let length = value.byte_length();
+        let output = buffer
+            .get_mut(..length)
+            .ok_or_else(|| Error::Protocol("USB bulk response exceeds capacity".into()))?;
+        let offset = u32::try_from(value.byte_offset())
+            .map_err(|_| Error::Unsupported("USB bulk data offset"))?;
+        let length =
+            u32::try_from(length).map_err(|_| Error::Unsupported("USB bulk data length"))?;
+        Uint8Array::new_with_byte_offset_and_length(&value.buffer(), offset, length)
+            .copy_to(output);
+        Ok(output.len())
+    }
+}
+impl Drop for WebUsbBulk {
+    fn drop(&mut self) {
+        if !self.closed {
+            // Explicit close awaits completion; Drop can only start best-effort cleanup.
+            let _ = self.device.close();
+        }
+    }
+}
