@@ -8,10 +8,12 @@ use divecomputer_core::{
     checksum::{CRC_16_IBM_3740, CRC_32_BZIP2},
     dive::RawDive,
     ring::Ring,
-    transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
+    transport::{ByteStream, Clock, SerialControl},
 };
 mod parser;
+mod probe;
 pub use parser::parse;
+pub use probe::{ExtendedSamples, Identity, Probe};
 fn invalid(message: &str) -> Error {
     Error::Protocol(format!("Liquivision: {message}"))
 }
@@ -32,6 +34,30 @@ pub enum Model {
     Kaon,
 }
 impl Model {
+    /// Validates the numeric INFO model code.
+    ///
+    /// # Errors
+    /// Rejects codes outside the documented 0 through 3 range.
+    pub fn from_code(code: u16) -> Result<Self> {
+        match code {
+            0 => Ok(Self::Xen),
+            1 => Ok(Self::Xeo),
+            2 => Ok(Self::Lynx),
+            3 => Ok(Self::Kaon),
+            _ => Err(Error::Unsupported("Liquivision INFO model")),
+        }
+    }
+    /// Numeric model code returned by INFO.
+    #[must_use]
+    pub const fn code(self) -> u16 {
+        match self {
+            Self::Xen => 0,
+            Self::Xeo => 1,
+            Self::Lynx => 2,
+            Self::Kaon => 3,
+        }
+    }
+
     fn header(self) -> usize {
         if self == Self::Xen { 80 } else { 96 }
     }
@@ -79,6 +105,28 @@ pub struct Context {
     pub xen_crc: XenCrc,
 }
 impl Context {
+    /// Selects compact samples when established by the key, and applies the explicit
+    /// extended-sample policy only to firmware whose sample size is disputed.
+    ///
+    /// # Errors
+    /// Rejects unknown model/firmware combinations without substituting a key.
+    pub fn with_extended_policy(
+        model: Model,
+        key: u32,
+        extended: ExtendedSamples,
+        xen_crc: XenCrc,
+    ) -> Result<Self> {
+        let samples = if extended_key(key) {
+            match extended {
+                ExtendedSamples::Sixteen => SampleLayout::Extended16,
+                ExtendedSamples::Eighteen => SampleLayout::Extended18,
+            }
+        } else {
+            SampleLayout::Compact
+        };
+        Self::new(model, key, samples, xen_crc)
+    }
+
     /// Validates a documented model/key combination without guessing conflicting sample sizes.
     ///
     /// # Errors
@@ -96,10 +144,7 @@ impl Context {
         if !matched {
             return Err(Error::Unsupported("Liquivision model/firmware key"));
         }
-        let extended = matches!(
-            key,
-            0x1748_5623 | 0x1748_8401 | 0x1748_8402 | 0x3748_8402 | 0x4748_8402
-        );
+        let extended = extended_key(key);
         if extended == (samples == SampleLayout::Compact) {
             return Err(invalid("sample layout does not match firmware variant"));
         }
@@ -186,21 +231,15 @@ pub fn validate_header(header: &[u8], context: &Context) -> Result<()> {
 }
 /// Live serial session with explicit pacing and format context.
 pub struct Session<S, C> {
-    stream: S,
-    clock: C,
+    wire: Probe<S, C>,
     context: Context,
-    failed: bool,
-    paced: bool,
 }
 impl<S: ByteStream, C: Clock> Session<S, C> {
     /// Wraps configured 9600 8N1 with DTR/RTS cleared. Set paced for 10-ms byte pacing.
     pub const fn new(stream: S, clock: C, context: Context, paced: bool) -> Self {
         Self {
-            stream,
-            clock,
+            wire: Probe::new(stream, clock, paced),
             context,
-            failed: false,
-            paced,
         }
     }
     /// Wakes the device with 6000 AA bytes, then checks INFO against the supplied context.
@@ -209,62 +248,8 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     /// # Errors
     /// Rejects failed/interrupted sessions, mismatched INFO and invalid replies.
     pub async fn identify(&mut self) -> Result<Vec<u8>> {
-        if self.failed {
-            return Err(invalid("failed session"));
-        }
-        self.failed = true;
-        self.clock.sleep(Duration::from_millis(100)).await;
-        self.stream.purge().await?;
-        for _ in 0..60 {
-            self.stream.write(&[0xaa; 100]).await?;
-        }
-        self.failed = false;
-        let info = self.exchange(b"INFOINFOINFO", 6).await?;
-        let reader = Reader::new(&info);
-        let model = match self.context.model {
-            Model::Xen => 0,
-            Model::Xeo => 1,
-            Model::Lynx => 2,
-            Model::Kaon => 3,
-        };
-        if reader.u16_le(0)? != model || reader.u32_le(2)? != self.context.key {
-            self.failed = true;
-            return Err(invalid("INFO disagrees with selected context"));
-        }
-        self.exchange(b"MOREINFOMORE", 12).await
-    }
-    async fn exchange(&mut self, text: &[u8], length: usize) -> Result<Vec<u8>> {
-        if self.failed {
-            return Err(invalid("failed/interrupted session"));
-        }
-        self.failed = true;
-        let command = encode_command(text)?;
-        for attempt in 0..3 {
-            if self.paced {
-                for b in &command {
-                    self.stream.write(core::slice::from_ref(b)).await?;
-                    self.clock.sleep(Duration::from_millis(10)).await;
-                }
-            } else {
-                self.stream.write(&command).await?;
-            }
-            let mut frame = vec![0; length.saturating_add(3)];
-            let result =
-                match read_exact(&mut self.stream, &mut frame, Duration::from_secs(3)).await {
-                    Ok(()) => decode_reply(&frame, length).map(<[u8]>::to_vec),
-                    Err(error) => Err(error),
-                };
-            if result.is_ok() {
-                self.failed = false;
-                return result;
-            }
-            if attempt == 2 || !matches!(result, Err(Error::Timeout | Error::Protocol(_))) {
-                return result;
-            }
-            self.clock.sleep(Duration::from_millis(100)).await;
-            self.stream.purge().await?;
-        }
-        Err(invalid("command retry exhaustion"))
+        let identity = self.wire.information(Some(self.context)).await?;
+        Ok(identity.more_info.to_vec())
     }
     /// Dumps all aligned memory segments, checking cancellation before each request.
     ///
@@ -274,12 +259,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         let mut image = Vec::with_capacity(MEMORY_SIZE);
         for address in (0u32..0x0020_0000).step_by(1024) {
             if cancelled() {
-                self.failed = true;
+                self.wire.failed = true;
                 return Ok(None);
             }
             let command = segment_command(address)?;
             let text = Reader::new(&command).slice(2, 12)?;
-            image.extend_from_slice(&self.exchange(text, 1024).await?);
+            image.extend_from_slice(&self.wire.exchange(text, 1024).await?);
         }
         Ok(Some(image))
     }
@@ -308,11 +293,11 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     /// Returns transport write failures. Use `into_inner` to recover the backend after errors.
     pub async fn finish(&mut self) -> Result<()> {
         let command = encode_command(b"FINISHFINISH")?;
-        self.stream.write(&command).await
+        self.wire.stream.write(&command).await
     }
     /// Returns transport and clock for backend disconnection, without sending FINISH.
     pub fn into_inner(self) -> (S, C) {
-        (self.stream, self.clock)
+        (self.wire.stream, self.wire.clock)
     }
 }
 impl<S: SerialControl, C: Clock> Session<S, C> {
@@ -320,16 +305,9 @@ impl<S: SerialControl, C: Clock> Session<S, C> {
     ///
     /// # Errors
     /// Propagates unsupported configuration and transport failures.
-    pub async fn open_serial(
-        mut stream: S,
-        clock: C,
-        context: Context,
-        paced: bool,
-    ) -> Result<Self> {
-        stream.configure(SerialSettings::new(9600)?).await?;
-        stream.set_dtr(false).await?;
-        stream.set_rts(false).await?;
-        Ok(Self::new(stream, clock, context, paced))
+    pub async fn open_serial(stream: S, clock: C, context: Context, paced: bool) -> Result<Self> {
+        let wire = Probe::open_serial(stream, clock, paced).await?;
+        Ok(Self { wire, context })
     }
 }
 /// Extracts original header-plus-profile records using configuration ring pointers.
@@ -422,4 +400,11 @@ pub fn extract(
         next = start;
     }
     Ok(records)
+}
+
+fn extended_key(key: u32) -> bool {
+    matches!(
+        key,
+        0x1748_5623 | 0x1748_8401 | 0x1748_8402 | 0x3748_8402 | 0x4748_8402
+    )
 }

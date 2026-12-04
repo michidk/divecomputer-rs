@@ -227,3 +227,67 @@ fn malformed_headers_profiles_and_options() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn detects_firmware_before_constructing_download_context() -> Result<()> {
+    use divecomputer_protocol::liquivision_lynx::{ExtendedSamples, Probe};
+    let probe = Probe::new(
+        Memory {
+            image: image(),
+            pending: VecDeque::new(),
+            wake: 0,
+            reads: 0,
+            finished: false,
+        },
+        Timer,
+        false,
+    );
+    let (mut session, identity) =
+        run(probe.identify(ExtendedSamples::Eighteen, XenCrc::ExcludeTwo))?;
+    assert_eq!(identity.model, Model::Lynx);
+    assert_eq!(identity.key, 0x6748_8404);
+    assert_eq!(identity.serial, 0);
+    let mut records = Vec::new();
+    run(session.download(
+        None,
+        || false,
+        |raw| {
+            records.push(raw);
+            ControlFlow::Continue(())
+        },
+    ))?;
+    assert_eq!(records.len(), 1);
+    let context = Context::with_extended_policy(
+        identity.model,
+        identity.key,
+        ExtendedSamples::Eighteen,
+        XenCrc::ExcludeTwo,
+    )?;
+    assert_eq!(context.samples, SampleLayout::Compact);
+    assert!(parse(records[0].data(), &context).is_ok());
+    run(session.finish())?;
+    assert!(session.into_inner().0.finished);
+    for (model, key) in [(Model::Xeo, 0x1748_8402), (Model::Kaon, 0x4748_8402)] {
+        let a = Context::with_extended_policy(
+            model,
+            key,
+            ExtendedSamples::Sixteen,
+            XenCrc::ExcludeTwo,
+        )?;
+        let b = Context::with_extended_policy(
+            model,
+            key,
+            ExtendedSamples::Eighteen,
+            XenCrc::ExcludeTwo,
+        )?;
+        assert_eq!(a.samples, SampleLayout::Extended16);
+        assert_eq!(b.samples, SampleLayout::Extended18);
+        assert_eq!(Model::from_code(model.code())?, model);
+    }
+    assert!(
+        Context::with_extended_policy(Model::Lynx, 0, ExtendedSamples::Sixteen, XenCrc::ExcludeTwo)
+            .is_err()
+    );
+    assert!(Model::from_code(4).is_err());
+    Ok(())
+}
