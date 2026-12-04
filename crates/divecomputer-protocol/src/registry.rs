@@ -268,4 +268,13 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         service: "6e400001-b5a3-f393-e0a9-e50e24dc10b8",
         roles: BleRoles::Discover,
     },
+    #[cfg(feature = "mares-iconhd")]
+    BleProfile {
+        family: Family::MaresIconHd,
+        service: crate::mares_iconhd::SERVICE_UUID,
+        roles: BleRoles::Known {
+            write: crate::mares_iconhd::WRITE_UUID,
+            notify: crate::mares_iconhd::NOTIFY_UUID,
+        },
+    },
 ];

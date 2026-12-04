@@ -17,6 +17,21 @@ pub(crate) enum MemoryModel {
     SmartApnea,
 }
 impl MemoryModel {
+    pub(crate) fn from_protocol(model: memory::Model) -> divecomputer_core::Result<Self> {
+        Ok(match model {
+            memory::Model::IconHd => Self::IconHd,
+            memory::Model::IconHdNet => Self::IconHdNet,
+            memory::Model::Matrix => Self::Matrix,
+            memory::Model::Puck => Self::Puck,
+            memory::Model::Quad => Self::Quad,
+            memory::Model::QuadLarge => Self::QuadLarge,
+            memory::Model::QuadAir => Self::QuadAir,
+            memory::Model::Smart => Self::Smart,
+            memory::Model::SmartAir => Self::SmartAir,
+            memory::Model::SmartApnea => Self::SmartApnea,
+            _ => return Err(divecomputer_core::Error::Unsupported("Mares memory model")),
+        })
+    }
     pub(crate) const fn protocol(self) -> memory::Model {
         match self {
             Self::IconHd => memory::Model::IconHd,

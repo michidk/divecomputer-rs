@@ -85,6 +85,14 @@ pub async fn download_device(
     if let Some(error) = callback_error {
         return Err(JsError::new(&format!("onDive threw: {error:?}")));
     }
+    let family = identity.parser_context.map_or(
+        if matches!(family, "mares-iconhd" | "mares-genius") {
+            "mares-genius"
+        } else {
+            family
+        },
+        |context| context.family(),
+    );
     identity.result(family, reference_year, dives)
 }
 
@@ -384,7 +392,7 @@ async fn download_family(
             )
             .await
         }
-        "mares-genius" => {
+        "mares-genius" | "mares-iconhd" => {
             mares::download(device, fingerprint, dives, callback, callback_error).await
         }
         "divesoft-freedom" => {

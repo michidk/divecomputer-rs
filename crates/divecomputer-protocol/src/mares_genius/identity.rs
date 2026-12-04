@@ -1,6 +1,6 @@
 //! Version-name identification and object identity from the family specification.
 use super::{ObjectTransport, Session};
-use crate::mares_iconhd::wire::invalid;
+use crate::mares_iconhd::wire::{invalid, version_name};
 use alloc::string::String;
 use divecomputer_core::{Error, Result, bytes::Reader};
 
@@ -147,27 +147,6 @@ impl<L: ObjectTransport> Session<L> {
             .into();
         Ok(serial)
     }
-}
-
-fn version_name(version: &[u8]) -> Result<&[u8]> {
-    if version.len() != 140 {
-        return Err(invalid("version length"));
-    }
-    let field = Reader::new(version).slice(0x46, 16)?;
-    let length = field
-        .iter()
-        .position(|byte| *byte == 0)
-        .unwrap_or(field.len());
-    if !field
-        .get(length..)
-        .is_some_and(|padding| padding.iter().all(|byte| *byte == 0))
-    {
-        return Err(invalid("version name padding"));
-    }
-    let name = field
-        .get(..length)
-        .ok_or_else(|| invalid("version name length"))?;
-    Ok(name)
 }
 
 /// Serial-capable object products; Horizon has no documented BLE carriage.

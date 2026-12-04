@@ -43,7 +43,8 @@ stream adapter, omits wrapped-BLE access control and selects 16-byte memory read
 the session checks the advertised identity against version and configuration data.
 Mares Genius-generation BLE uses the common version exchange to select fixed or
 variable framing, then cross-checks the model object and retains the six-digit serial.
-Binary-memory Mares models sharing the service remain unsupported in the browser.
+Binary-memory Mares models sharing the service use exact version-name selection and
+their own parser context. Quad queries flash size before choosing the memory layout.
 The shared core `PacketStream` adapter preserves notification tails for Ratio and
 fixed-mode Mares; variable-mode Mares retains whole notifications.
 The browser uses the compiled BLE carriage registry for service permissions and
@@ -326,3 +327,10 @@ before protocol commands. The saved canonical identity includes the resolved for
 and each raw record keeps its complete index entry followed by the unchanged log.
 Serial and BLE sessions expose streaming callbacks so each record reaches the host
 before another is requested; the collecting API remains available for library users.
+
+The shared Mares BLE service can select either object or binary-memory downloads.
+Raw results identify the actual family after version detection. Documented BLE
+memory products use fixed framing and 128-byte reads. Quad flash-query failure
+reconnects before applying the documented 256 KiB fallback, so a failed exchange
+cannot leave unread bytes in the following memory session. Unsupported flash sizes
+and products without a documented BLE route fail before memory reads.

@@ -7,6 +7,8 @@ use divecomputer_core::{
     dive::RawDive,
     transport::{ByteStream, Clock},
 };
+mod identity;
+pub use identity::Product;
 mod parser;
 pub mod wire;
 pub use parser::parse;

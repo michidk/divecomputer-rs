@@ -27,7 +27,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [citizen-aqualand](../spec/families/citizen-aqualand.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [cochran-commander](../spec/families/cochran-commander.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [cressi-edy](../spec/families/cressi-edy.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
-| [cressi-goa](../spec/families/cressi-goa.md) | Implemented with GATT role discovery; CI pending | Implemented; synthetic cable replay passed | Open |
+| [cressi-goa](../spec/families/cressi-goa.md) | Implemented with GATT role discovery; synthetic CI replay passed | Implemented; synthetic cable replay passed | Open |
 | [cressi-leonardo](../spec/families/cressi-leonardo.md) | Pending / transport-dependent | Implemented API; synthetic parser/session validation | Open |
 | [deepblu-cosmiq](../spec/families/deepblu-cosmiq.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
 | [deepsix-excursion](../spec/families/deepsix-excursion.md) | Pending / transport-dependent | Pending / transport-dependent | Open |
@@ -40,7 +40,7 @@ transports, USB/HID and IrDA still need implementation and integration.
 | [hw-ostc3](../spec/families/hw-ostc3.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [liquivision-lynx](../spec/families/liquivision-lynx.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [mares-genius](../spec/families/mares-genius.md) | Implemented; simulated replay | Implemented; synthetic cable replay passed | Open |
-| [mares-iconhd](../spec/families/mares-iconhd.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
+| [mares-iconhd](../spec/families/mares-iconhd.md) | Implemented with product/flash-size selection; CI pending | Implemented; synthetic cable replay passed | Open |
 | [mares-nemo-puck-darwin](../spec/families/mares-nemo-puck-darwin.md) | Pending / transport-dependent | Implemented; synthetic cable replay passed | Open |
 | [mclean-extreme](../spec/families/mclean-extreme.md) | Pending / transport-dependent | Implemented API; synthetic CI replay for shared backend | Open |
 | [oceans-s1](../spec/families/oceans-s1.md) | Pending / transport-dependent | Pending / transport-dependent | Open |

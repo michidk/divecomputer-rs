@@ -95,7 +95,7 @@ pub(crate) enum ParserContext {
     },
 }
 impl ParserContext {
-    fn family(self) -> &'static str {
+    pub(super) fn family(self) -> &'static str {
         match self {
             Self::Cobalt { .. } => "atomics-cobalt",
             Self::Black { .. } => "xdeep-black",

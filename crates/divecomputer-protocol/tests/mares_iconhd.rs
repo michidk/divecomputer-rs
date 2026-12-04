@@ -188,3 +188,38 @@ fn empty_memory() -> Result<()> {
     assert!(extract(&image, Model::Puck, Some(&[0; 4])).is_err());
     Ok(())
 }
+
+#[test]
+fn exact_memory_products_and_quad_flash_layouts() -> Result<()> {
+    use divecomputer_protocol::mares_iconhd::Product;
+    for (name, code, model, ble) in [
+        ("Matrix", 0x0f, Model::Matrix, false),
+        ("Smart", 0x10, Model::Smart, true),
+        ("Smart Apnea", 0x10, Model::SmartApnea, true),
+        ("Icon HD", 0x14, Model::IconHd, false),
+        ("Icon AIR", 0x15, Model::IconHdNet, false),
+        ("Puck Pro", 0x18, Model::Puck, true),
+        ("Nemo Wide 2", 0x19, Model::Puck, false),
+        ("Puck 2", 0x1f, Model::Puck, false),
+        ("Quad Air", 0x23, Model::QuadAir, true),
+        ("Smart Air", 0x24, Model::SmartAir, true),
+        ("Quad", 0x29, Model::Quad, true),
+    ] {
+        let mut version = vec![0; 140];
+        version[0x46..0x46 + name.len()].copy_from_slice(name.as_bytes());
+        let product = Product::from_version(&version)?;
+        assert_eq!(product.name(), name);
+        assert_eq!(product.code(), code);
+        assert_eq!(product.model(None)?, model);
+        assert_eq!(product.supports_ble(), ble);
+        if name == "Quad" {
+            assert_eq!(product.model(Some(0x40000))?, Model::Quad);
+            assert_eq!(product.model(Some(0x100000))?, Model::QuadLarge);
+            assert!(product.model(Some(0)).is_err());
+        }
+        version[0x55] = b'X';
+        assert!(Product::from_version(&version).is_err());
+    }
+    assert!(Product::from_version(&[]).is_err());
+    Ok(())
+}
