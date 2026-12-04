@@ -66,7 +66,7 @@ pub async fn download_solar_device(
         return Err(JsError::new("Solar Link indexOffset must be at least one"));
     }
     let fingerprint = fingerprint
-        .map(|bytes| <[u8; 5]>::try_from(bytes))
+        .map(<[u8; 5]>::try_from)
         .transpose()
         .map_err(|_| JsError::new("Solar Link fingerprint must contain five bytes"))?;
     let profile = divecomputer_protocol::registry::BLE_PROFILES
