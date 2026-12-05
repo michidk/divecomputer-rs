@@ -1026,3 +1026,26 @@ fn i450t_freedive_parser_preserves_zero_depth_and_rejects_bad_geometry_dates() {
     record[7] = 0;
     assert!(parse_i450t_freedive(&record).is_err());
 }
+
+#[test]
+fn captured_i770r_surface_seconds_are_binary_and_keep_sample_alignment() {
+    // Surface durations from a user backup, inserted into a synthetic record.
+    for (minutes, seconds) in [(0u8, 0x1bu8), (1, 0x1c), (0, 0x11), (4, 0x2c)] {
+        let mut data = record(3);
+        let mut surface = [0; 16];
+        surface[..3].copy_from_slice(&[0xbb, minutes, seconds]);
+        data.splice(80..80, surface);
+        let dive = parse(&data, Model::I770R).unwrap();
+        let steps = (usize::from(minutes) * 60 + usize::from(seconds)) / 2;
+        assert_eq!(dive.samples.len(), steps + 2);
+        assert_eq!(
+            dive.samples[steps].time,
+            Duration::from_secs((steps as u64 + 1) * 2)
+        );
+        assert!(dive.samples[..steps].iter().all(|sample| {
+            sample
+                .depth
+                .is_some_and(|depth| depth.metres().abs() < 1e-9)
+        }));
+    }
+}

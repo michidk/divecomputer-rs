@@ -106,3 +106,20 @@ test("real Wasm reuses a connected GATT server when opening the protocol link", 
   expect(serviceCalls).toBe(1);
   expect(device.gatt.connected).toBe(false);
 });
+
+// BB payload values are from a user-supplied i770R backup. The header, date,
+// identity and ordinary samples stay synthetic; the private backup is not a fixture.
+test("i770R binary surface seconds include non-BCD values and correct valid-looking values", () => {
+  for (const [minutes, seconds] of [[0, 0x1b], [1, 0x1c], [0, 0x11], [4, 0x2c]]) {
+    const base = record();
+    const bytes = new Uint8Array(base.length + 16);
+    bytes.set(base.slice(0, 80));
+    bytes.set([0xbb, minutes, seconds], 80);
+    bytes.set(base.slice(80), 96);
+    const parsed = bindings.parseDeviceDive(bytes, metadata);
+    const surfaceSamples = Math.floor((minutes * 60 + seconds) / 2);
+    expect(parsed.samples.length).toBe(surfaceSamples + 2);
+    expect(parsed.samples[surfaceSamples].time).toBe((surfaceSamples + 1) * 2000);
+    expect(parsed.samples.slice(0, surfaceSamples).every(sample => sample.depth === 0)).toBe(true);
+  }
+});

@@ -57,3 +57,10 @@ remains single-source. Native and real-Wasm GATT tests are synthetic.
 Cargo tests, Clippy and target builds must run after the shared resource limits
 permit them. Formatting checks alone do not establish compilation or runtime
 correctness.
+
+An i770R raw backup supplied during debugging reproduces nine parser errors across
+38 dives. Its BB surface records store binary seconds rather than BCD. The parser
+selects binary surface durations for i770R and retains BCD for older models.
+Regression tests combine the observed duration bytes with synthetic headers and
+ordinary samples. The private backup is not committed; it is parser evidence,
+not a recorded transport session or proof of every i770R firmware variant.

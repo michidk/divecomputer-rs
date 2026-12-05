@@ -254,15 +254,8 @@ fn decode_special(
         return Ok(true);
     }
     if kind == 0xBB {
-        let minutes = bcd(byte(sample, 1)?)?;
-        let seconds = bcd(byte(sample, 2)?)?;
-        if seconds >= 60 {
-            return Err(invalid("surface interval seconds"));
-        }
-        let millis = u64::from(minutes)
-            .saturating_mul(60_000)
-            .saturating_add(u64::from(seconds).saturating_mul(1000));
-        let steps = u128::from(millis)
+        let millis = surface_interval(sample, code)?.as_millis();
+        let steps = millis
             .checked_div(interval.as_millis())
             .ok_or_else(|| invalid("zero sample interval"))?;
         for _ in 0..steps {
@@ -282,6 +275,28 @@ fn decode_special(
         return Ok(true);
     }
     Ok(false)
+}
+
+/// i770R captures use binary surface minutes/seconds; older formats use BCD.
+fn surface_interval(sample: &[u8], code: u16) -> Result<Duration> {
+    let decode = |offset| {
+        let value = byte(sample, offset)?;
+        if code == 0x4651 {
+            Ok(value)
+        } else {
+            bcd(value)
+        }
+    };
+    let minutes = decode(1)?;
+    let seconds = decode(2)?;
+    if seconds >= 60 {
+        return Err(invalid("surface interval seconds"));
+    }
+    Ok(Duration::from_secs(
+        u64::from(minutes)
+            .saturating_mul(60)
+            .saturating_add(u64::from(seconds)),
+    ))
 }
 
 fn decode_header(
@@ -1709,3 +1724,21 @@ static GEOMETRIES: &[(u16, Geometry)] = &[
         },
     ),
 ];
+
+#[cfg(test)]
+mod surface_tests {
+    use super::*;
+
+    #[test]
+    fn binary_i770r_and_legacy_bcd_surface_times_are_distinct() {
+        for (code, raw, expected) in [(0x4651, 0x1b, 87), (0x4651, 0x11, 77), (0x4648, 0x27, 87)] {
+            assert_eq!(
+                surface_interval(&[0xbb, 1, raw], code).ok(),
+                Some(Duration::from_secs(expected))
+            );
+        }
+        assert!(surface_interval(&[0xbb, 0, 0x1b], 0x4648).is_err());
+        assert!(surface_interval(&[0xbb, 0, 60], 0x4651).is_err());
+        assert!(surface_interval(&[0xbb, 0], 0x4651).is_err());
+    }
+}
