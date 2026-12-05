@@ -1,10 +1,24 @@
 //! Native backends using permissively licensed OS adapters and worker-based I/O.
-//! No application executor is required. Serial operations run on the `blocking`
+//! BLE requires Tokio with I/O and time enabled. Serial operations run on the `blocking`
 //! worker pool, including when a caller polls them from a single-threaded executor.
 #[cfg(all(feature = "ble-native", target_os = "linux"))]
 mod ble;
 #[cfg(all(feature = "ble-native", target_os = "linux"))]
-pub use ble::{BleDeviceInfo, BleWriteMode, NativeBle};
+pub use ble::{BleDeviceInfo, NativeBle};
+#[cfg(feature = "ble-native")]
+mod ble_shared;
+#[cfg(feature = "ble-native")]
+pub use ble_shared::BleWriteMode;
+#[cfg(all(
+    feature = "ble-native",
+    any(target_os = "windows", target_os = "macos")
+))]
+mod ble_desktop;
+#[cfg(all(
+    feature = "ble-native",
+    any(target_os = "windows", target_os = "macos")
+))]
+pub use ble_desktop::{BleDeviceInfo, NativeBle};
 #[cfg(feature = "hid-native")]
 mod hid;
 #[cfg(feature = "serial-native")]

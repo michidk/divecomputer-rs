@@ -193,7 +193,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | USB-serial chips | Direct FT232B/R, CP210x and CDC ACM adapters over duplex nusb | Web Serial through the OS driver; explicit duplex WebUSB for FTDI/CP210x | Pre-HXN PL2303 has an explicit generation adapter; HXN and browser CDC purge remain open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native `NativeHid` shares those conventions |
-| BLE | Linux BlueZ through `zbus`; other OS backends open | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
+| BLE | Linux BlueZ through `zbus`; Windows/macOS through `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
 | Files | `std::fs` mounted directory | browser directory-upload `File` selection | Garmin, Divesoft, XDeep; direct MTP and directory-handle access remain open |
 
 WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
@@ -407,7 +407,7 @@ write size. Discovery rejects ambiguous UART services or roles. Notification
 subscription precedes commands; packet boundaries and canceled receives are
 preserved through a bounded channel. Acknowledged writes are preferred unless
 explicitly disabled. Cleanup stops notifications and disconnects. Multi-channel
-credit protocols, native Windows/macOS BLE and automatic family dispatch remain
+credit protocols and automatic family dispatch remain
 separate integration work. No Bluetooth UUID is invented for unknown mappings.
 
 Direct USB UART adapters implement serial traits over shared USB control and bulk
@@ -462,3 +462,10 @@ working pressure and pressure samples. The shared tank model uses `Volume` for w
 capacity, and DiveJSON export retains that capacity. Garmin FIT maps pod sensor IDs,
 summary endpoint pressures, local timestamp correlations and CCR setpoint alerts.
 Elapsed sample times remain relative to UTC start even when local clock metadata exists.
+
+Windows and macOS BLE use optional `btleplug` OS adapters under permissive licences.
+Bounded scans retain each adapter with its peripheral handle through connection and
+cleanup. UART role selection and cancellation-safe notification reads are shared
+with Linux. Writes obey both the requested payload limit and the reported ATT MTU.
+All native BLE backends require Tokio; protocol crates remain runtime-independent.
+Hardware replay and multi-channel native carriages remain open.

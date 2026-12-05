@@ -6,7 +6,7 @@ transport trait from `divecomputer-core`.
 
 | Feature | Target | Backend |
 | --- | --- | --- |
-| `ble-native` | Linux | `native::NativeBle`, BlueZ GATT through pure Rust D-Bus |
+| `ble-native` | Linux / macOS / Windows | `native::NativeBle`, OS GATT UART carriage |
 | `usb-native` | Linux / macOS / Windows | `native::NativeUsbBulk`, control OUT and bulk IN |
 | `hid-native` | Linux / macOS / Windows | `native::NativeHid`, shared `hid::HidReports` |
 | `serial-native` | Linux / macOS / Windows | `native::NativeSerial` and `NativeClock` |
@@ -136,8 +136,7 @@ Notifications are bounded to 256 queued packets. Cancellation retains unread
 packets; overflow, malformed notification values and interrupted writes require a
 reconnect. Await `close()` for unsubscribe and disconnect. Drop attempts cleanup
 only while a Tokio runtime remains available. The backend uses BlueZ's system
-D-Bus API through MIT-licensed zbus, without linking libdbus. Windows and macOS
-native BLE backends remain open. Role selection and receive lifecycle tests are
+D-Bus API through MIT-licensed zbus, without linking libdbus. Windows and macOS use optional permissively licensed `btleplug` OS adapters. Role selection and receive lifecycle tests are
 synthetic; hardware BLE traffic remains unverified.
 
 
@@ -241,3 +240,17 @@ The host selects the partition start and traversal limits. Normal USB mass-stora
 interfaces are protected in WebUSB, so this is primarily a native route. Release
 the USB backend explicitly on every exit path. Synthetic tests establish framing
 behavior only; hardware compatibility remains unverified.
+
+## Native Windows and macOS BLE
+
+Enable `ble-native` with a Tokio runtime. Call `NativeBle::scan(duration, timeout)`
+and pass a selected `BleDeviceInfo` to `NativeBle::connect_device`. Scan results
+retain the adapter and exact peripheral handle. The OS handles pairing and application
+Bluetooth permissions. Scanning stops before results return; cancellation schedules
+cleanup on the active runtime. Each duration is positive and at most 60 seconds.
+
+Connection uses the same UART role and write-mode rules as Linux. The requested
+1..=512-byte write limit is also capped by the OS-reported ATT MTU minus three.
+Notification queues, interrupted-write poisoning and awaited cleanup follow the
+Linux contract. Multi-channel credit/control protocols need separate host integration.
+Synthetic role/limit tests and native CI builds do not establish device compatibility.

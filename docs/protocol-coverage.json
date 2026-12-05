@@ -11142,7 +11142,7 @@
         },
         {
           "path": "crates/divecomputer-transport/Cargo.toml",
-          "sha256": "e6c6ec5c3fa3bf220cdea580097feca891fa7b20aa294315e53f033a5d8100a3",
+          "sha256": "67c856db0a94e6335d04f3ab79d955425da038d84c78ffa81f59ee57ce4187f0",
           "anchors": [
             "ble = [\"web-sys/Bluetooth\""
           ]

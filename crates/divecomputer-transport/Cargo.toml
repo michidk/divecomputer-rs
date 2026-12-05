@@ -29,8 +29,8 @@ serial-native = ["dep:serial2", "dep:blocking"]
 hid-native = ["dep:hidapi", "dep:blocking"]
 ## Native USB control writes and bulk input.
 usb-native = ["dep:nusb", "dep:blocking"]
-## Linux BlueZ GATT through pure Rust D-Bus; requires a Tokio runtime.
-ble-native = ["dep:zbus", "dep:tokio", "dep:futures-util", "dep:uuid", "dep:blocking"]
+## Native BLE: Linux BlueZ D-Bus and Windows/macOS OS APIs; requires Tokio.
+ble-native = ["dep:btleplug", "dep:zbus", "dep:tokio", "dep:futures-util", "dep:uuid", "dep:blocking"]
 ## Read-only access to a mounted device on native and WASI hosts.
 files = ["web-sys/File", "web-sys/Blob"]
 ## Browser serial byte streams, framing, modem lines and BREAK.
@@ -53,6 +53,9 @@ wasm-bindgen-futures.workspace = true
 web-sys.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+tokio = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
 serial2 = { workspace = true, optional = true }
 hidapi = { workspace = true, optional = true }
 nusb = { workspace = true, optional = true }
@@ -63,9 +66,9 @@ serial2 = { workspace = true, features = ["unix"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { workspace = true, optional = true }
-tokio = { workspace = true, optional = true }
-futures-util = { workspace = true, optional = true }
-uuid = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+btleplug = { workspace = true, optional = true }
 
 [lints]
 workspace = true
