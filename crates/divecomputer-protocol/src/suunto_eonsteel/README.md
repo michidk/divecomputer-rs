@@ -47,9 +47,10 @@ Facts still requiring vendor documentation or hardware captures:
   disputed in the family specification. The parser leaves those values absent.
   A nonzero ceiling establishes decompression; a TTS-only obligation currently
   cannot be represented without resolving its units.
-- Mid-dive gas insertion/removal does not specify the accompanying composition or
-  reference-renumbering rules. These records return `Unsupported`, so subsequent
-  gas references cannot silently point at the wrong gas.
+- Gas insertion/removal events retain the recorded operation and index as vendor
+  events, matching the baseline informational semantics. They do not mutate the
+  header gas table or invent replacement compositions. Composition/renumbering
+  rules beyond those events still require device evidence.
 - The init model byte and conflicting USB product IDs are not interpreted here.
   Discovery should use independently verified transport descriptors.
 - The core model has no Suunto RGBM algorithm/settings representation or named
@@ -59,5 +60,5 @@ All evidence in `tests/suunto_eonsteel.rs` is **synthetic**, generated from the
 specification. It includes both HID and BLE replay, paging, multiple file chunks,
 CRC retry, fingerprints/cancellation, descriptor replacement, nested groups,
 extended lengths, signed temperature, nil values, pressures, enum-driven events,
-setpoints and malformed data. It is not a recorded device session and does not
+setpoints, cached custom setpoint switching, gas-edit informational events and malformed data. It is not a recorded device session and does not
 establish hardware or firmware compatibility. No hardware was available.
