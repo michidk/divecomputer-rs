@@ -71,7 +71,7 @@ pub(super) fn u32_at(fields: &[Field<'_>], id: u8, index: usize) -> Result<Optio
     let Some(field) = fields.iter().find(|field| field.number == id) else {
         return Ok(None);
     };
-    if field.base != 6 || !field.data.len().is_multiple_of(4) {
+    if field.base != 6 || field.data.len() % 4 != 0 {
         return Err(invalid("FIT uint32 array type or length"));
     }
     let offset = index
