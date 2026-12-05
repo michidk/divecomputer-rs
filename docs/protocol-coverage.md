@@ -216,7 +216,9 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    and scoped close; browser routing selects their documented characteristic pairs. Device-settings clock arrays now
    supply a lower-priority zone using the explicit active slot.
    FIT pod mappings, local timestamp correlations and CCR setpoint alerts are
-   implemented. Divesoft has BLE, DLF and file downloads, including tank geometry,
+   implemented. Explicit indexed apnea laps expand into separate recordings in
+   the parser, browser, backup import and open-format export; unindexed activities
+   remain aggregated. Divesoft has BLE, DLF and file downloads, including tank geometry,
    transmitter pressure mapping and the documented firmware gas-ID repair. XDeep/Genz storage and Tusa/Z1 BLE require explicit policies
    for disputed layouts. Add actual device captures before claiming these routes
    work with the source-advertised models.

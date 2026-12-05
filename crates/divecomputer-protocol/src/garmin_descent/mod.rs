@@ -11,12 +11,30 @@ fn invalid(message: &str) -> Error {
     Error::Protocol(format!("Garmin: {message}"))
 }
 /// Parses a complete FIT activity. Multiple apnea dives remain one activity recording.
+/// Use [`parse_dives`] to select explicitly indexed apnea lap dives.
 /// Unknown FIT fields are skipped according to their definitions; retain original bytes.
 ///
 /// # Errors
 /// Rejects invalid CRC/definitions, timestamps, gas references and non-dive activities.
 pub fn parse(data: &[u8]) -> Result<Dive> {
     log::parse(data)
+}
+/// Parses an activity into at most `maximum_dives` dives, in recorded start order.
+/// Freedive activities split only at explicitly indexed lap intervals with matching
+/// dive summaries. Samples and events outside those intervals are omitted. Shared
+/// endpoints belong to the later lap. Each dive uses its lap start clock and GPS,
+/// lap elapsed duration or summary bottom time, and matching summary depth/number.
+/// Common device, gas, tank and zone metadata retain their indices; tank endpoints
+/// come from selected pressure samples. Session aggregate metadata is excluded.
+/// Other activities and apnea recordings without indexed lap summaries return one
+/// activity, as [`parse`] does. No depth or unindexed message-order split is inferred.
+///
+/// # Errors
+/// Rejects a zero or exceeded dive limit, invalid FIT data, duplicate indices or
+/// summaries, missing referenced intervals, unsupported summary references, and
+/// reversed or overlapping selected intervals, or mixed indexed/unindexed summaries.
+pub fn parse_dives(data: &[u8], maximum_dives: usize) -> Result<Vec<Dive>> {
+    log::parse_dives(data, maximum_dives)
 }
 /// Reads mounted Garmin/Activity FIT files, newest first by FIT content timestamps.
 /// Supports a Primary prefix. `file_limit` and `file_count` bound host reads and storage.

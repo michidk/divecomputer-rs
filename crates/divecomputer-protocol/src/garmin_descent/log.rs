@@ -12,7 +12,9 @@ use divecomputer_core::{
     },
     units::{Depth, GasFraction, HeartRate, Pressure, Temperature},
 };
+mod apnea;
 mod extras;
+pub(super) use apnea::parse_dives;
 
 fn diving(sport: Option<u64>, sub: Option<u64>) -> bool {
     sport == Some(53) || sub.is_some_and(|v| matches!(v, 53..=57 | 63))

@@ -713,3 +713,340 @@ fn gfdi_downloader_runs_over_registered_multilink_carriage() -> Result<()> {
         Ok(())
     })
 }
+
+fn apnea_lap(index: u16, start: u32, end: u32) -> FitMessage {
+    (
+        19,
+        vec![
+            fit_u16(254, index),
+            fit_u32(2, start),
+            fit_u32(253, end),
+            fit_u32(7, (end.saturating_sub(start)) * 1000),
+            (3, 0x85, 0i32.to_le_bytes().to_vec()),
+            (4, 0x85, 0i32.to_le_bytes().to_vec()),
+        ],
+    )
+}
+fn apnea_summary(reference: u16, index: u16, number: u32, depth: u32) -> FitMessage {
+    (
+        268,
+        vec![
+            fit_u16(0, reference),
+            fit_u16(1, index),
+            fit_u32(10, number),
+            fit_u32(3, depth),
+            fit_u32(11, 9000),
+        ],
+    )
+}
+fn apnea_messages() -> Vec<FitMessage> {
+    let start = 0x40bd_a520;
+    let mut messages = vec![
+        (12, vec![(0, 0, vec![53]), (1, 0, vec![56])]),
+        (
+            18,
+            vec![
+                fit_u32(2, start),
+                (6, 0, vec![56]),
+                fit_u32(7, 99000),
+                fit_u32(156, 999),
+                (150, 1, vec![5]),
+            ],
+        ),
+        pod(123, "apnea pod\0"),
+    ];
+    for seconds in [0, 10, 15, 20, 25, 30, 35, 40, 45] {
+        messages.push((
+            20,
+            vec![fit_u32(253, start + seconds), fit_u32(92, seconds * 1000)],
+        ));
+        messages.push((
+            21,
+            vec![
+                fit_u32(253, start + seconds),
+                (0, 0, vec![56]),
+                fit_u32(3, 37),
+            ],
+        ));
+        messages.push((
+            319,
+            vec![
+                fit_u32(253, start + seconds),
+                (0, 0x8c, 123u32.to_le_bytes().to_vec()),
+                fit_u16(1, 20000 - u16::try_from(seconds).unwrap_or(0) * 100),
+            ],
+        ));
+    }
+    messages.extend([
+        apnea_lap(0, start + 10, start + 20),
+        apnea_summary(19, 0, 41, 12000),
+        apnea_lap(1, start + 30, start + 40),
+        apnea_summary(19, 1, 42, 17000),
+        apnea_summary(18, 0, 999, 99000),
+        (
+            323,
+            vec![
+                (0, 0x8c, 123u32.to_le_bytes().to_vec()),
+                fit_u16(1, 25000),
+                fit_u16(2, 1000),
+            ],
+        ),
+        (
+            34,
+            vec![fit_u32(253, start + 45), fit_u32(5, start + 45 + 3600)],
+        ),
+    ]);
+    messages
+}
+#[test]
+fn indexed_apnea_laps_rebase_profiles_and_keep_only_matching_metadata() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let bytes = fit_messages(&apnea_messages());
+    let aggregate = parse(&bytes)?;
+    let dives = parse_dives(&bytes, 2)?;
+    assert_eq!(dives.len(), 2);
+    assert_eq!(aggregate.number, Some(999));
+    for (index, dive) in dives.iter().enumerate() {
+        assert_eq!(dive.number, Some(41 + u32::try_from(index).unwrap_or(0)));
+        assert_eq!(
+            dive.max_depth.map(|v| v.metres()),
+            Some(if index == 0 { 12.0 } else { 17.0 })
+        );
+        assert_eq!(dive.avg_depth, None);
+        assert_eq!(dive.duration, Some(Duration::from_secs(9)));
+        assert_eq!(dive.min_temperature, None);
+        assert_eq!(dive.utc_offset, Some(3600));
+        assert_eq!(
+            dive.start,
+            aggregate.start.and_then(|v| v
+                .checked_add(jiff::Span::new().seconds(10 + i64::try_from(index).unwrap_or(0) * 20))
+                .ok())
+        );
+        assert_eq!(
+            dive.location.map(|v| (v.latitude, v.longitude)),
+            Some((0.0, 0.0))
+        );
+        assert_eq!(
+            dive.samples
+                .iter()
+                .map(|s| s.time.as_secs())
+                .collect::<Vec<_>>(),
+            vec![0, 0, 5, 5, 10, 10]
+        );
+        assert_eq!(
+            dive.events
+                .iter()
+                .map(|e| e.time.as_secs())
+                .collect::<Vec<_>>(),
+            vec![0, 5, 10]
+        );
+        assert_eq!(
+            dive.tanks[0].begin_pressure.map(|p| p.bar()),
+            Some(if index == 0 { 190.0 } else { 170.0 })
+        );
+        assert_eq!(
+            dive.tanks[0].end_pressure.map(|p| p.bar()),
+            Some(if index == 0 { 180.0 } else { 160.0 })
+        );
+        assert_eq!(dive.samples[1].pressures[0].tank, 0);
+        assert_eq!(dive.device.brand.as_deref(), Some("Garmin"));
+    }
+    assert!(parse_dives(&bytes, 1).is_err());
+    assert!(parse_dives(&bytes, 0).is_err());
+    assert_eq!(parse_dives(&fit(), 1)?.len(), 1);
+    Ok(())
+}
+#[test]
+fn indexed_apnea_rejects_ambiguous_intervals_and_references() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let start = 0x40bd_a520;
+    for replacement in [
+        apnea_lap(0, start + 30, start + 40), // duplicate index
+        apnea_lap(1, start + 19, start + 40), // overlapping
+        apnea_lap(1, start + 40, start + 30), // reversed
+        (19, vec![fit_u16(254, 1), fit_u32(2, start + 30)]), // missing end
+        apnea_lap(2, start + 30, start + 40), // unmatched reference
+    ] {
+        let mut messages = apnea_messages();
+        let second = messages
+            .iter_mut()
+            .filter(|(kind, _)| *kind == 19)
+            .nth(1)
+            .ok_or(Error::Disconnected)?;
+        *second = replacement;
+        assert!(parse_dives(&fit_messages(&messages), 10).is_err());
+    }
+    let mut messages = apnea_messages();
+    messages.push(apnea_summary(19, 0, 41, 12000));
+    assert!(parse_dives(&fit_messages(&messages), 10).is_err());
+    messages = apnea_messages();
+    messages.push((268, vec![fit_u16(0, 19), fit_u32(3, 10000)]));
+    assert!(parse_dives(&fit_messages(&messages), 10).is_err());
+    messages = apnea_messages();
+    messages.push((268, vec![fit_u32(3, 10000)]));
+    assert!(parse_dives(&fit_messages(&messages), 10).is_err());
+    Ok(())
+}
+#[test]
+fn apnea_touching_intervals_assign_shared_timestamp_to_later_dive() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let mut messages = apnea_messages();
+    *messages
+        .iter_mut()
+        .filter(|(kind, _)| *kind == 19)
+        .nth(1)
+        .ok_or(Error::Disconnected)? = apnea_lap(1, 0x40bd_a520 + 20, 0x40bd_a520 + 40);
+    let dives = parse_dives(&fit_messages(&messages), 2)?;
+    assert_eq!(
+        dives[0]
+            .events
+            .iter()
+            .map(|e| e.time.as_secs())
+            .collect::<Vec<_>>(),
+        vec![0, 5]
+    );
+    assert_eq!(
+        dives[1].events.first().map(|e| e.time),
+        Some(Duration::ZERO)
+    );
+    Ok(())
+}
+#[test]
+fn unindexed_apnea_stays_one_activity_and_lap_metadata_does_not_bleed() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let mut messages = apnea_messages();
+    messages.retain(|(kind, _)| *kind != 19 && *kind != 268);
+    messages.push((268, vec![fit_u32(3, 21000), fit_u32(10, 7)]));
+    let bytes = fit_messages(&messages);
+    assert_eq!(parse_dives(&bytes, 1)?, vec![parse(&bytes)?]);
+
+    let mut messages = apnea_messages();
+    // Omit fields from the second lap/summary to prove the session and first lap
+    // cannot supply that dive's missing metadata.
+    let second = messages
+        .iter_mut()
+        .filter(|(kind, _)| *kind == 19)
+        .nth(1)
+        .ok_or(Error::Disconnected)?;
+    second.1.retain(|(field, _, _)| !matches!(field, 3 | 4));
+    let second = messages
+        .iter_mut()
+        .filter(|(kind, fields)| {
+            *kind == 268
+                && fields
+                    .iter()
+                    .any(|(field, _, value)| *field == 0 && value == &19u16.to_le_bytes())
+        })
+        .nth(1)
+        .ok_or(Error::Disconnected)?;
+    second
+        .1
+        .retain(|(field, _, _)| !matches!(field, 3 | 10 | 11));
+    let dives = parse_dives(&fit_messages(&messages), 2)?;
+    assert_eq!(dives[1].number, None);
+    assert_eq!(dives[1].max_depth, None);
+    assert_eq!(dives[1].location, None);
+    assert_eq!(dives[1].duration, Some(Duration::from_secs(10)));
+    Ok(())
+}
+#[test]
+fn apnea_preserves_gas_switch_indices_and_sorts_lap_records() -> Result<()> {
+    use divecomputer_core::dive::EventKind;
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let mut messages = apnea_messages();
+    messages.insert(
+        2,
+        (
+            259,
+            vec![
+                fit_u16(254, 5),
+                (0, 2, vec![0]),
+                (1, 2, vec![21]),
+                (2, 0, vec![1]),
+            ],
+        ),
+    );
+    for (kind, fields) in &mut messages {
+        if *kind == 21 {
+            for (field, _, value) in fields {
+                if *field == 0 {
+                    *value = vec![57];
+                }
+                if *field == 3 {
+                    *value = 5u32.to_le_bytes().to_vec();
+                }
+            }
+        }
+    }
+    let mut laps = Vec::new();
+    messages.retain(|message| {
+        if message.0 == 19 {
+            laps.push(message.clone());
+            false
+        } else {
+            true
+        }
+    });
+    messages.extend(laps.into_iter().rev());
+    let dives = parse_dives(&fit_messages(&messages), 2)?;
+    assert_eq!(
+        dives.iter().map(|dive| dive.number).collect::<Vec<_>>(),
+        vec![Some(41), Some(42)]
+    );
+    for dive in dives {
+        assert_eq!(dive.gas_mixes.len(), 1);
+        assert!(
+            dive.events
+                .iter()
+                .all(|event| matches!(event.kind, EventKind::GasSwitch { gas_mix: 0 }))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn apnea_ignores_unselected_lap_fields_and_keeps_unindexed_activity() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let mut messages = apnea_messages();
+    messages.push((19, vec![fit_u16(254, 123)]));
+    assert_eq!(parse_dives(&fit_messages(&messages), 2)?.len(), 2);
+    messages.retain(|(kind, fields)| {
+        *kind != 268
+            || !fields
+                .iter()
+                .any(|(id, _, bytes)| *id == 0 && bytes.as_slice() == 19u16.to_le_bytes())
+    });
+    assert_eq!(parse_dives(&fit_messages(&messages), 1)?.len(), 1);
+    Ok(())
+}
+#[test]
+fn apnea_accepts_compressed_lap_end_timestamp() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::parse_dives;
+    let start = 0x40bd_a520u32;
+    let mut records = vec![0x40, 0, 0, 18, 0, 3, 2, 4, 0x86, 6, 1, 0, 253, 4, 0x86, 0];
+    records.extend(start.to_le_bytes());
+    records.push(56);
+    records.extend(start.to_le_bytes());
+    records.extend([0x40, 0, 0, 20, 0, 2, 253, 4, 0x86, 92, 4, 0x86, 0]);
+    records.extend((start + 10).to_le_bytes());
+    records.extend(1000u32.to_le_bytes());
+    // Local lap type 1, with timestamp omitted from the compressed data payload.
+    records.extend([0x41, 0, 0, 19, 0, 3, 253, 4, 0x86, 254, 2, 0x84, 2, 4, 0x86]);
+    records.push(0xa0 | u8::try_from((start + 20) & 31).unwrap_or(0));
+    records.extend(0u16.to_le_bytes());
+    records.extend((start + 10).to_le_bytes());
+    records.extend([0x40, 0, 0, 12, 1, 2, 0, 2, 0x84, 1, 2, 0x84, 0, 19, 0, 0, 0]);
+    let mut bytes = vec![12, 0x20, 0x54, 8];
+    bytes.extend(u32::try_from(records.len()).unwrap_or(0).to_le_bytes());
+    bytes.extend(b".FIT");
+    bytes.extend(records);
+    bytes.extend(CRC_16_ARC.checksum(&bytes).to_le_bytes());
+    let dives = parse_dives(&bytes, 1)?;
+    assert_eq!(dives.len(), 1);
+    assert_eq!(dives[0].samples[0].time, Duration::ZERO);
+    assert_eq!(
+        dives[0].start,
+        Some(jiff::civil::date(2024, 6, 1).at(10, 0, 10, 0))
+    );
+    Ok(())
+}

@@ -1,14 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import init, { downloadDevice, exportDeviceDiveJson, bluetoothProfiles } from "../www/pkg/divecomputer_wasm.js";
 import { Characteristic } from "./support/gatt.js";
+import { crc, le16, le32, apneaFit } from "./support/garmin.js";
 await init({ module_or_path: await Bun.file(new URL("../www/pkg/divecomputer_wasm_bg.wasm", import.meta.url)).arrayBuffer() });
 const original = Object.getOwnPropertyDescriptor(globalThis, "BluetoothRemoteGATTCharacteristic");
 beforeAll(() => Object.defineProperty(globalThis, "BluetoothRemoteGATTCharacteristic", { configurable: true, value: Characteristic }));
 afterAll(() => { if (original) Object.defineProperty(globalThis, "BluetoothRemoteGATTCharacteristic", original); else delete globalThis.BluetoothRemoteGATTCharacteristic; });
 const service = "6a4e2800-667b-11e3-949a-0800200c9a66";
-const le16 = value => [value & 255, value >>> 8 & 255];
-const le32 = value => [...le16(value), ...le16(value >>> 16)];
-function crc(bytes) { let value = 0; for (const byte of bytes) { value ^= byte; for (let bit = 0; bit < 8; bit++) value = value >>> 1 ^ (value & 1 ? 0xa001 : 0); } return value; }
 function frame(kind, payload) {
   const raw = [...le16(payload.length + 6), ...le16(kind), ...payload]; raw.push(...le16(crc(raw)));
   const encoded = [0]; let marker = 0, count = 1;
@@ -31,9 +29,9 @@ function fit() {
   const records = [0x40,0,0,12,0,1,0,1,0,0,53, 0x41,0,0,20,0,3,253,4,0x86,92,4,0x86,13,1,1, 1,...le32(0x40bda520),...le32(12345),18];
   const bytes = [12,0x20,0x54,8,...le32(records.length),46,70,73,84,...records]; return [...bytes,...le16(crc(bytes))];
 }
-function simulated({ reliable = false, channel = 0, shared = false, status = 0 } = {}) {
+function simulated({ reliable = false, channel = 0, shared = false, status = 0, apnea = false } = {}) {
   const notify = new Characteristic(), write = shared ? notify : new Characteristic(); write.properties = { write: true };
-  const data = fit(), requests = [], writes = [], host = [], management = [], handle = reliable ? 0x83 : 0x21;
+  const data = apnea ? Array.from(apneaFit()) : fit(), requests = [], writes = [], host = [], management = [], handle = reliable ? 0x83 : 0x21;
   let received = 0, sent = 0;
   const identity = [2,0,0,0,0,0,0,0,1,0,0,64,0,0,0];
   function header(sequence = 0) { return [0xb0 | received >>> 2, (received & 3) << 6 | sequence]; }
@@ -108,4 +106,14 @@ test("Garmin multilink permissions, authentication rejection and callback cleanu
   const fake = simulated({ reliable: true });
   await expect(downloadDevice(fake.device, "garmin-descent", null, () => { throw new Error("consumer failed"); })).rejects.toThrow("consumer failed");
   expect(fake.management).toEqual([0,2]); expect(fake.notify.listeners).toBe(0); expect(fake.device.gatt.connected).toBe(false);
+});
+
+test("Garmin apnea download keeps one raw activity and exposes both recordings", async () => {
+  const fake = simulated({ reliable: true, apnea: true });
+  const result = await downloadDevice(fake.device, "garmin-descent", null, null);
+  expect(result.dives).toHaveLength(1);
+  expect(result.dives[0].recordings).toHaveLength(2);
+  expect(result.dives[0].recordings.map(dive => dive.number)).toEqual([41,42]);
+  expect(JSON.parse(exportDeviceDiveJson([result.dives[0].data], result)).dives).toHaveLength(2);
+  expect(fake.management).toEqual([0,2]); expect(fake.notify.listeners).toBe(0);
 });

@@ -475,8 +475,10 @@ multiplying by 180 / 2³¹. Zero is a valid coordinate; `7FFFFFFF` is absent.
 Latitude outside −90 to 90 degrees is rejected. End positions remain separate
 metadata and do not replace the recorded start location.
 
-**lap (19):** 2 start_time, 3/4 start and 5/6 end position. One host uses lap start_time
-as the dive start.
+**lap (19):** 254 message_index (uint16), 2 start_time (FIT time), 253 timestamp
+(end FIT time), 7 total_elapsed_time (uint32, milliseconds), 3/4 start and 5/6 end
+position (signed semicircles). These field definitions are **verified** by the public
+FIT SDK profile. One host uses lap start_time as the dive start.
 
 **dive_settings (258):**
 
@@ -636,9 +638,27 @@ Codes 24–27 change the active CCR setpoint: low/high values come from dive_set
 The dive starts on the low setpoint. (**verified** for the codes; **likely** for the
 setpoint interpretation.)
 
-**Several dives in one file:** apnea sessions record many dives in one activity. Each dive
-is closed by a `dive_summary`. Records that follow a `dive_summary` belong to the next dive.
-One host splits the file there. Another reports the file as one dive. **likely**
+**Several dives in one file:** apnea sessions can record many dives in one activity.
+An indexed `dive_summary` with reference_mesg 19 associates its reference_index with a
+lap message_index. A summary referring to session 18 describes the aggregate activity.
+The public profile verifies these reference fields; actual apnea lap production still
+requires captured-device confirmation.
+
+The multi-dive parser uses only explicit indexed lap intervals and their matching
+summaries. It sorts selected laps by start time, rejects missing, duplicate, reversed
+or overlapping intervals and rebases selected samples and events to each lap start.
+Mixed indexed and unindexed dive summaries are rejected to avoid partial results.
+Intervals include their endpoints; when two intervals touch, their shared timestamp
+belongs to the later lap. Surface-gap samples and events are omitted. Lap start GPS
+and elapsed duration are used when present; a matching summary supplies dive number,
+depths and bottom time. Session summary values and tank-summary endpoint pressures
+are not copied into individual dives. Tank endpoints come from selected pressure samples.
+
+The activity parser continues to return one aggregate dive. Unindexed apnea summaries
+also remain aggregated in the multi-dive parser when there are no indexed lap summaries.
+One factual reference reports that a summary closes a dive and the next record starts
+another; the exact unindexed boundary rule is **uncertain**, so the parser does not
+infer boundaries from message order or depth thresholds.
 
 ### Date and time
 
@@ -753,7 +773,8 @@ file payloads are separate protocols and are not established by this carriage.
    the V1 flow described here.
 7. Whether compressed (flag bit 0) download transfers are offered by dive watches, and
    their format.
-8. Exact rule for splitting multi-dive (apnea) activities.
+8. Exact boundary rule for unindexed multi-dive apnea summaries and confirmation of
+   indexed lap intervals in captured Descent activities.
 
 ## References
 
@@ -762,7 +783,8 @@ file payloads are separate protocols and are not established by this carriage.
   is in Garmin's public SDK repositories, e.g.
   https://github.com/garmin/fit-javascript-sdk, profile version 21.222).
 - Garmin Python FIT SDK profile at commit `055f54749df93bf73179eadcf4c3505dc1305192`,
-  device-settings field types, array selector and time origins,
+  device-settings field types, array selector and time origins; lap indices, start/end
+  times, elapsed milliseconds, start GPS and dive-summary reference fields,
   https://github.com/garmin/fit-python-sdk/blob/055f54749df93bf73179eadcf4c3505dc1305192/garmin_fit_sdk/profile.py
 - libdivecomputer, Subsurface fork (LGPL-2.1), https://github.com/subsurface/libdc. Used as
   a factual reference only; no code copied.

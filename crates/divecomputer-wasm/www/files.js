@@ -68,7 +68,12 @@ export function readSavedDives(text, parse) {
       throw new Error("Invalid Pelagic fingerprint: expected a complete 8, 16 or 32 byte logbook entry.");
     }
     try {
-      return { data, fingerprint, dive: parse(data, metadata) };
+      const parsed = parse(data, metadata);
+      if (Array.isArray(parsed)) {
+        if (!parsed.length) throw new Error("The raw record contains no dive recordings.");
+        return { data, fingerprint, dive: parsed[0], recordings: parsed };
+      }
+      return { data, fingerprint, dive: parsed };
     } catch (error) {
       return { data, fingerprint, parseError: error.message };
     }

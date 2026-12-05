@@ -62,6 +62,9 @@ pub fn exercise(family: &str, input: &[u8]) {
     if data.len() > 65536 {
         return;
     }
+    if family == "garmin-descent" {
+        let _ = protocol::garmin_descent::parse_dives(data, 64);
+    }
     if family == "pelagic-atom2" {
         let _ = protocol::pelagic_atom2::parse_i450t_freedive(data);
     }

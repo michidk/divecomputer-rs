@@ -518,3 +518,12 @@ for an abandoned fragment before validating the scoped management response.
 Browser discovery tries documented GATT pairs and registers GFDI before transfer.
 Synthetic replays and a state-machine fuzz target cover these paths; Descent
 firmware compatibility, authentication and compressed transfers remain open.
+
+
+Garmin's `parse_dives` expands explicitly indexed apnea lap intervals with matching
+summaries while retaining `parse` as the aggregate activity API. It validates
+compressed and full lap-end timestamps, ignores unselected lap fields, partitions
+samples/events once and rebases them to recorded lap starts. The browser emits a
+`recordings` array per raw activity. Backup import displays those recordings, and
+DiveJSON/UDDF export expands each raw activity once. Raw backups retain one copy
+of each unchanged FIT file. Unindexed apnea activities remain aggregated.

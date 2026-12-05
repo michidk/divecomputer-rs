@@ -39,6 +39,23 @@ pub fn parse_device_dive(data: &[u8], metadata: JsValue) -> Result<JsValue, JsEr
     serialize_dive(&metadata, data)
 }
 
+/// Parses all recordings in a raw record. Indexed Garmin apnea laps become
+/// individual dives; other records produce one recording.
+///
+/// # Errors
+/// Invalid metadata, malformed records or ambiguous apnea lap references.
+#[wasm_bindgen(js_name = parseDeviceDives)]
+pub fn parse_device_dives(data: &[u8], metadata: JsValue) -> Result<JsValue, JsError> {
+    let metadata: RawMetadata = serde_wasm_bindgen::from_value(metadata)?;
+    serialize_recordings(&metadata, data)
+}
+
+fn serialize_recordings(metadata: &RawMetadata, data: &[u8]) -> Result<JsValue, JsError> {
+    Ok(metadata
+        .parse_many(data)?
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())?)
+}
+
 fn serialize_dive(metadata: &RawMetadata, data: &[u8]) -> Result<JsValue, JsError> {
     Ok(metadata
         .parse(data)?
@@ -194,13 +211,18 @@ fn emit(
 ) -> ControlFlow<()> {
     let result = (|| -> Result<JsValue, JsValue> {
         let object = Object::new();
-        let (parsed, error) = match serialize_dive(metadata, raw.data()) {
+        let (recordings, error) = match serialize_recordings(metadata, raw.data()) {
             Ok(dive) => (dive, JsValue::UNDEFINED),
             Err(error) => (
                 JsValue::UNDEFINED,
                 Reflect::get(&JsValue::from(error), &"message".into())
                     .unwrap_or_else(|_| "Raw dive parse failed".into()),
             ),
+        };
+        let parsed = if recordings.is_undefined() {
+            JsValue::UNDEFINED
+        } else {
+            Array::from(&recordings).get(0)
         };
         for (key, value) in [
             (
@@ -212,6 +234,7 @@ fn emit(
             ("fingerprint", Uint8Array::from(raw.fingerprint()).into()),
             ("data", Uint8Array::from(raw.data()).into()),
             ("dive", parsed),
+            ("recordings", recordings),
             ("parseError", error),
         ] {
             Reflect::set(&object, &key.into(), &value)?;

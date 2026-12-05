@@ -140,22 +140,21 @@ fn device_document(
             "This protocol requires the saved device serial to distinguish exported recordings",
         ));
     }
-    let dives = dives
-        .iter()
-        .enumerate()
-        .map(|(index, data)| {
+    let mut recordings = Vec::new();
+    for (index, data) in dives.iter().enumerate() {
+        recordings.extend(
             metadata
-                .parse(&data.to_vec())
-                .map_err(|error| JsError::new(&format!("dive {index}: {error}")))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+                .parse_many(&data.to_vec())
+                .map_err(|error| JsError::new(&format!("dive {index}: {error}")))?,
+        );
+    }
     let exported_at = String::from(Date::new_0().to_iso_string())
         .parse()
         .map_err(|error| JsError::new(&format!("exported_at: {error}")))?;
     let mut generator = divejson::Generator::new("divecomputer-rs");
     generator.version = Some(env!("CARGO_PKG_VERSION").into());
     Ok(divecomputer_export::to_divejson(
-        &dives,
+        &recordings,
         exported_at,
         generator,
     )?)
