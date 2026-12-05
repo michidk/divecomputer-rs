@@ -138,24 +138,7 @@ fn metadata(
     fields: &[Field<'_>],
 ) -> Result<()> {
     match kind {
-        0 | 23 => {
-            if kind == 23 && number(fields, 0) != Some(0) {
-                return Ok(());
-            }
-            if let Some(serial) = number(fields, 3) {
-                dive.device.serial = Some(format!("{serial}"));
-            }
-            if let Some(product) = number(fields, if kind == 0 { 2 } else { 4 }) {
-                dive.device.model = Some(format!("Product {product}"));
-            }
-            if kind == 23 {
-                if let Some(version) = number(fields, 5) {
-                    let version = u16::try_from(version)
-                        .map_err(|_| invalid("FIT software version range"))?;
-                    dive.device.firmware = Some(format!("{}.{:02}", version / 100, version % 100));
-                }
-            }
-        }
+        0 | 23 => device_metadata(dive, kind, fields)?,
         12 => dive.mode = number(fields, 1).and_then(mode).or(dive.mode),
         18 => {
             if let Some(position) = start_position(fields)? {
@@ -250,6 +233,25 @@ fn metadata(
                 .or(dive.number);
         }
         _ => {}
+    }
+    Ok(())
+}
+fn device_metadata(dive: &mut Dive, kind: u16, fields: &[Field<'_>]) -> Result<()> {
+    if kind == 23 && number(fields, 0) != Some(0) {
+        return Ok(());
+    }
+    if let Some(serial) = number(fields, 3) {
+        dive.device.serial = Some(format!("{serial}"));
+    }
+    if let Some(product) = number(fields, if kind == 0 { 2 } else { 4 }) {
+        dive.device.model = Some(format!("Product {product}"));
+    }
+    if kind == 23 {
+        if let Some(version) = number(fields, 5) {
+            let version =
+                u16::try_from(version).map_err(|_| invalid("FIT software version range"))?;
+            dive.device.firmware = Some(format!("{}.{:02}", version / 100, version % 100));
+        }
     }
     Ok(())
 }
