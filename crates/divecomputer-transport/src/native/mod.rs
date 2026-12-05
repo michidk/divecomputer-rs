@@ -52,3 +52,14 @@ impl MonotonicClock for NativeClock {
         Ok(EPOCH.get_or_init(std::time::Instant::now).elapsed())
     }
 }
+
+#[cfg(all(
+    feature = "rfcomm-native",
+    any(target_os = "linux", target_os = "windows")
+))]
+mod rfcomm;
+#[cfg(all(
+    feature = "rfcomm-native",
+    any(target_os = "linux", target_os = "windows")
+))]
+pub use rfcomm::{BluetoothAddress, NativeRfcomm, RfcommChannel};

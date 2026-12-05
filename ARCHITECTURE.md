@@ -527,3 +527,13 @@ samples/events once and rebases them to recorded lap starts. The browser emits a
 `recordings` array per raw activity. Backup import displays those recordings, and
 DiveJSON/UDDF export expands each raw activity once. Raw backups retain one copy
 of each unchanged FIT file. Unindexed apnea activities remain aggregated.
+
+
+Native Linux/Windows RFCOMM uses a caller-selected Bluetooth address and channel,
+without an OS serial-port mapping. `NativeRfcomm` implements the shared byte-stream
+trait with worker-based socket I/O, explicit deadlines, retained canceled reads,
+poisoned failed writes and awaited close. `socket2` and `async-io` keep it independent
+of a caller runtime. Platform socket-address construction is the single private
+unsafe exception; other crates retain crate-level `forbid(unsafe_code)`. OS pairing
+and SDP discovery remain host responsibilities. Loopback OS socket tests and ABI
+checks are synthetic transport evidence, with Bluetooth hardware validation open.

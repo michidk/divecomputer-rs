@@ -23,6 +23,9 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 nusb = "0.2.9"
 hidapi = { version = "2.6.7", default-features = false, features = ["linux-native-basic-udev", "windows-native"] }
 serial2 = "0.2.39"
+socket2 = "0.6.1"
+async-io = "2.6.0"
+windows-sys = { version = "0.61", features = ["Win32_Devices_Bluetooth"] }
 crc = { version = "3.4", default-features = false }
 divecomputer-core = { version = "0.1.0", path = "crates/divecomputer-core" }
 divecomputer-export = { version = "0.1.0", path = "crates/divecomputer-export" }
@@ -42,7 +45,8 @@ wasm-bindgen-futures = "=0.4.79"
 web-sys = "=0.3.106"
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Platform address construction has one private, documented unsafe exception.
+unsafe_code = "deny"
 missing_docs = "warn"
 unreachable_pub = "warn"
 unused_qualifications = "warn"

@@ -6,6 +6,7 @@
 //! `alloc` and reads only the core dive model.
 
 #![no_std]
+#![forbid(unsafe_code)]
 
 extern crate alloc;
 

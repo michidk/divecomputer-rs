@@ -67,9 +67,37 @@ links.
 
 **Confidence:** likely.
 
+## 5. Direct native sockets
+
+Linux exposes RFCOMM as `AF_BLUETOOTH`, `SOCK_STREAM`, `BTPROTO_RFCOMM`.
+The destination `sockaddr_rc` contains a Bluetooth address and a server channel.
+Windows exposes `AF_BTH`, `SOCK_STREAM`, `BTHPROTO_RFCOMM`; its `SOCKADDR_BTH`
+accepts a Bluetooth address and a server channel in `port`. A zero service-class
+UUID together with an explicit channel selects that channel without a service
+lookup. RFCOMM server channels range from 1 through 30.
+
+**Confidence:** verified for the platform interfaces, from the OS documentation
+and published SDK declarations. Device-specific channel assignments still require
+SDP or an independently documented assignment. The availability of a native
+socket API does not establish support for any particular dive computer.
+
+The Rust transport's `rfcomm-native` feature implements these Linux and Windows
+socket paths. The caller supplies both fields, handles OS pairing and selects the
+family protocol. It does not perform inquiry, SDP or authentication policy changes.
+Connect and each read are deadline-bounded; each complete write uses one deadline.
+Canceled reads retain late bytes and unread tails. Failed or canceled writes
+require reconnecting. Awaited close waits for workers and releases the socket.
+The implementation and its loopback lifecycle tests have no captured Bluetooth
+device evidence. Direct macOS RFCOMM and automatic family routing remain open.
+
 ## References
 
 - libdivecomputer (LGPL-2.1), used as a factual reference; no code copied. https://www.libdivecomputer.org/
 - Bluetooth Core Specification (inquiry, SDP) and Serial Port Profile 1.2, https://www.bluetooth.com/specifications/specs/
 - Bluetooth SIG Assigned Numbers (service class `0x1101`), https://www.bluetooth.com/specifications/assigned-numbers/
 - Web Serial API, https://wicg.github.io/serial/
+
+- Linux Bluetooth RFCOMM manual, https://manpages.debian.org/bookworm/libbluetooth-dev/rfcomm.7.en.html
+- Microsoft Bluetooth `SOCKADDR_BTH` structure, https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-bind
+- Microsoft Bluetooth and `socket`, https://learn.microsoft.com/en-us/windows/win32/bluetooth/bluetooth-and-socket
+- Windows SDK Rust declarations, https://microsoft.github.io/windows-docs-rs/doc/windows/Win32/Devices/Bluetooth/struct.SOCKADDR_BTH.html

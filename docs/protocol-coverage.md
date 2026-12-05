@@ -108,7 +108,8 @@ complete dives from the circular log. `Shearwater::connect_predator` identifies 
 devices from the cached dump without requiring Petrel data-item commands. Synthetic
 tests exercise wrapping, incremental fingerprints, cancellation and overwritten data.
 The serial byte order follows the existing block parser and remains unconfirmed on
-hardware. No concrete native RFCOMM backend or captured Predator replay is supplied. Petrel-family
+hardware. A direct Linux/Windows RFCOMM backend now composes with the byte-stream session;
+captured Predator replay is still absent. Petrel-family
 session tests simulate a Perdix 2 identity, generate dive bytes, and exercise byte
 stream and BLE framing variants. They are simulations, not recorded device replays.
 They do not attest every recognized model or firmware. A simulated RFCOMM-shaped
@@ -201,7 +202,7 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    mounted files, SCSI/BOT, FAT and standard PTP/MTP. Experimental IrDA link and
    dongle paths also exist. Remaining work includes
    automatic device/interface dispatch and hardware validation. OS-exposed
-   SPP is distinct from a direct RFCOMM backend. Verify timeouts, cancellation,
+   SPP and the direct Linux/Windows RFCOMM backend are separate paths. Verify timeouts, cancellation,
    disconnects and partial reads on actual devices.
 3. **P1: finish model-specific behavior in shared groups.** Pelagic Atom2,
    DiveSystem/Ratio, Uwatec Smart, Suunto and Mares have partial implementations.
