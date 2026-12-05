@@ -809,7 +809,7 @@ fn indexed_apnea_laps_rebase_profiles_and_keep_only_matching_metadata() -> Resul
     for (index, dive) in dives.iter().enumerate() {
         assert_eq!(dive.number, Some(41 + u32::try_from(index).unwrap_or(0)));
         assert_eq!(
-            dive.max_depth.map(|v| v.metres()),
+            dive.max_depth.map(divecomputer_core::units::Depth::metres),
             Some(if index == 0 { 12.0 } else { 17.0 })
         );
         assert_eq!(dive.avg_depth, None);
@@ -841,11 +841,15 @@ fn indexed_apnea_laps_rebase_profiles_and_keep_only_matching_metadata() -> Resul
             vec![0, 5, 10]
         );
         assert_eq!(
-            dive.tanks[0].begin_pressure.map(|p| p.bar()),
+            dive.tanks[0]
+                .begin_pressure
+                .map(divecomputer_core::units::Pressure::bar),
             Some(if index == 0 { 190.0 } else { 170.0 })
         );
         assert_eq!(
-            dive.tanks[0].end_pressure.map(|p| p.bar()),
+            dive.tanks[0]
+                .end_pressure
+                .map(divecomputer_core::units::Pressure::bar),
             Some(if index == 0 { 180.0 } else { 160.0 })
         );
         assert_eq!(dive.samples[1].pressures[0].tank, 0);
