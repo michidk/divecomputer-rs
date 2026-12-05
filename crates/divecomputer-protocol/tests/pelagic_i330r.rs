@@ -390,9 +390,9 @@ fn freedive_depth_and_time_include_surface_and_final_four_byte_sample() {
             assert_eq!(dive.start.unwrap().year(), 2024);
             assert_eq!(dive.duration, Some(Duration::from_secs(4)));
             assert_eq!(dive.samples.len(), 4);
-            assert!(dive.gas_mixes.is_empty());
-            assert!(dive.tanks.is_empty());
-            assert!(dive.events.is_empty());
+            assert_eq!(dive.gas_mixes, [] as [divecomputer_core::dive::GasMix; 0]);
+            assert_eq!(dive.tanks, [] as [divecomputer_core::dive::Tank; 0]);
+            assert_eq!(dive.events, [] as [divecomputer_core::dive::Event; 0]);
             assert!(dive.min_temperature.is_none());
             assert!(dive.max_temperature.is_none());
             assert!((dive.max_depth.unwrap().metres() - 30.48).abs() < 1e-9);
@@ -406,7 +406,10 @@ fn freedive_depth_and_time_include_surface_and_final_four_byte_sample() {
                 assert_eq!(sample.time, Duration::from_secs(index as u64 + 1));
                 assert!((sample.depth.unwrap().metres() - metres).abs() < 1e-9);
                 assert!(sample.temperature.is_none());
-                assert!(sample.pressures.is_empty());
+                assert_eq!(
+                    sample.pressures,
+                    [] as [divecomputer_core::dive::TankPressure; 0]
+                );
                 assert!(sample.deco.is_none());
                 assert!(sample.ppo2.is_none());
                 assert!(sample.cns.is_none());
@@ -425,7 +428,7 @@ fn freedive_zero_samples_advance_time_and_erased_samples_do_not() {
     for samples in [&[][..], &[[255; 4]][..]] {
         let empty = parse(&freedive_record(samples), Model::I330r).unwrap();
         assert_eq!(empty.duration, Some(Duration::ZERO));
-        assert!(empty.samples.is_empty());
+        assert_eq!(empty.samples, [] as [divecomputer_core::dive::Sample; 0]);
     }
 }
 
