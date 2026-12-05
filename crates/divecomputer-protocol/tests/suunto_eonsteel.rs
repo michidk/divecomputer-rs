@@ -723,7 +723,7 @@ fn gas_edit_events_preserve_operation_and_index_without_mutating_header_gases() 
         "Samples.Sample.Events+GasEdit.InsertGasNumber",
         "uint32",
     );
-    field(&mut file, 20, &65536u32.to_le_bytes());
+    field(&mut file, 20, &65_536u32.to_le_bytes());
     assert!(parse(&raw(&file)).is_err());
     Ok(())
 }
@@ -746,17 +746,17 @@ fn custom_setpoint_configuration_waits_for_explicit_selection() -> Result<()> {
         "Samples.Sample.Events.Events.SetPoint.PO2",
         "uint32",
     );
-    field(&mut file, 20, &70000u32.to_le_bytes());
-    field(&mut file, 21, &130000u32.to_le_bytes());
+    field(&mut file, 20, &70_000u32.to_le_bytes());
+    field(&mut file, 21, &130_000u32.to_le_bytes());
     field(&mut file, 22, &[7]);
-    field(&mut file, 23, &110000u32.to_le_bytes());
+    field(&mut file, 23, &110_000u32.to_le_bytes());
     assert_eq!(
         parse(&raw(&file))?.samples[1].setpoint.map(Pressure::bar),
         Some(1.3)
     );
     field(&mut file, 6, &1000u16.to_le_bytes());
     field(&mut file, 22, &[9]);
-    field(&mut file, 23, &120000u32.to_le_bytes());
+    field(&mut file, 23, &120_000u32.to_le_bytes());
     field(&mut file, 22, &[10]);
     assert_eq!(
         parse(&raw(&file))?.samples[2].setpoint.map(Pressure::bar),

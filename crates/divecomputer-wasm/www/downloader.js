@@ -140,7 +140,7 @@ try {
   }
   function addRow(raw) {
     for (const parsed of raw.recordings ?? [raw.dive]) {
-      addRecordingRow({ ...raw, dive: parsed }, rows.rows.length);
+      addRecordingRow({ ...raw, dive: parsed }, rows.children.length);
     }
   }
   function addRecordingRow(dive, index) {
