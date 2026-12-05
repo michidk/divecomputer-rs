@@ -21,8 +21,8 @@ units and required caller policies. Native serial, HID and raw USB library backe
 Linux BlueZ BLE has synthetic D-Bus replay coverage. Windows/macOS BLE UART
 backends now have source and synthetic role/limit tests; native CI validates the OS
 API integration. Ordered native dual-channel connections and the shared OSTC
-credit adapter are implemented. Automatic native family dispatch and additional
-auxiliary control routes remain open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
+credit adapter are implemented. Native auxiliary data/control routes are also implemented for Solar Link/Z1.
+Automatic native family dispatch remains open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
 mounted-file access. Experimental IrDA link and USB dongle adapters need hardware
 validation; traits alone do not establish device compatibility.
 
@@ -199,7 +199,7 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    selected families. Library backends now cover OS serial including exposed SPP ports,
    HID, raw USB, BLE UART, FTDI/CP210x/Legacy-HX-HXN PL2303/CDC adapters and read-only
    mounted files, SCSI/BOT, FAT and standard PTP/MTP. Experimental IrDA link and
-   dongle paths also exist. Remaining work includes additional auxiliary BLE control routes,
+   dongle paths also exist. Remaining work includes
    automatic device/interface dispatch and hardware validation. OS-exposed
    SPP is distinct from a direct RFCOMM backend. Verify timeouts, cancellation,
    disconnects and partial reads on actual devices.

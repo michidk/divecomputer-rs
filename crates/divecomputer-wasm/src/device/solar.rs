@@ -1,36 +1,14 @@
 //! Provisional Solar Link BLE control and response channels with saved layout choices.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use core::time::Duration;
-use divecomputer_core::{Error, Result, transport::PacketLink};
+use divecomputer_core::Error;
 use divecomputer_protocol::{
     registry::BleRoles,
-    tusa_dc_solar_link::{ControlLink, Session},
+    tusa_dc_solar_link::{AuxiliaryLink, Session},
 };
 use divecomputer_transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
-
-struct Link(WebBluetoothLink);
-impl PacketLink for Link {
-    fn max_packet_len(&self) -> usize {
-        self.0.max_packet_len()
-    }
-    async fn send(&mut self, packet: &[u8]) -> Result<()> {
-        self.0.send(packet).await
-    }
-    async fn purge(&mut self) -> Result<()> {
-        self.0.purge().await
-    }
-    async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
-        self.0.receive(timeout).await
-    }
-}
-impl ControlLink for Link {
-    async fn control(&mut self, value: u8) -> Result<()> {
-        self.0.send_auxiliary_without_response(&[value]).await
-    }
-}
 
 /// Downloads IQ1204 or Z1 logs using their provisional BLE specification.
 /// `metadata.parserContext` must explicitly select model, marker handling and
@@ -84,7 +62,7 @@ pub async fn download_solar_device(
     let mut link = WebBluetoothLink::connect(&device, profile.service, write, notify).await?;
     link.subscribe_auxiliary(profile.service, control).await?;
     let mut session = Session::connect(
-        Link(link),
+        AuxiliaryLink::new(link),
         WebClock,
         model.protocol(),
         usize::from(index_offset),

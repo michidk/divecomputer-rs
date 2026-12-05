@@ -104,6 +104,72 @@ pub(super) async fn receive_packet(
     }
     packet.ok_or(Error::Disconnected)
 }
+/// Ordered notifications from a single OS stream, collected before subscriptions.
+pub(super) struct NotificationInbox {
+    incoming: mpsc::Receiver<Vec<u8>>,
+    overflow: std::sync::Arc<AtomicBool>,
+    listener: tokio::task::JoinHandle<()>,
+}
+impl NotificationInbox {
+    pub(super) fn collect(
+        stream: impl futures_util::Stream<Item = Result<Vec<u8>>> + Send + 'static,
+    ) -> Self {
+        use futures_util::StreamExt;
+        let (sender, incoming) = mpsc::channel(256);
+        let overflow = std::sync::Arc::new(AtomicBool::new(false));
+        let failed = std::sync::Arc::clone(&overflow);
+        let listener = tokio::spawn(async move {
+            let mut stream = core::pin::pin!(stream);
+            while let Some(packet) = stream.next().await {
+                let Ok(packet) = packet else {
+                    failed.store(true, Ordering::Release);
+                    break;
+                };
+                if packet.is_empty() || packet.len() > 65536 || sender.try_send(packet).is_err() {
+                    failed.store(true, Ordering::Release);
+                    break;
+                }
+            }
+        });
+        Self {
+            incoming,
+            overflow,
+            listener,
+        }
+    }
+    pub(super) fn ready(&self) -> Result<()> {
+        if self.overflow.load(Ordering::Acquire) {
+            return Err(Error::Transport(
+                "BLE merged notification queue failed".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub(super) async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
+        receive_packet(&mut self.incoming, &self.overflow, timeout).await
+    }
+    pub(super) fn purge(&mut self) -> Result<()> {
+        for _ in 0..256 {
+            if self.incoming.try_recv().is_err() {
+                break;
+            }
+        }
+        if self.overflow.load(Ordering::Acquire) || !self.incoming.is_empty() {
+            return Err(Error::Transport(
+                "BLE merged notification queue failed".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub(super) fn stop(&self) {
+        self.listener.abort();
+    }
+}
+impl Drop for NotificationInbox {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
 pub(super) fn select_roles(
     characteristics: &[Characteristic],
     mode: BleWriteMode,

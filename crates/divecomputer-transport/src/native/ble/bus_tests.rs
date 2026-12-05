@@ -224,6 +224,7 @@ struct PairState {
     events: std::sync::Mutex<Vec<String>>,
     fail_data: AtomicBool,
     fail_stop: AtomicBool,
+    initial_packets: AtomicBool,
 }
 struct PairCharacteristic {
     state: Arc<PairState>,
@@ -252,16 +253,37 @@ impl PairCharacteristic {
             "notify",
         ]
     }
-    fn start_notify(&self) -> zbus::fdo::Result<()> {
-        let mut events = self.state.events.lock().unwrap();
-        if self.role == "data" && !events.iter().any(|e| e == "start credit") {
-            return Err(zbus::fdo::Error::Failed(
-                "credits must subscribe first".into(),
-            ));
+    async fn start_notify(
+        &self,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<()> {
+        {
+            let mut events = self.state.events.lock().unwrap();
+            if self.role == "data" && !events.iter().any(|e| e == "start credit") {
+                return Err(zbus::fdo::Error::Failed(
+                    "credits must subscribe first".into(),
+                ));
+            }
+            events.push(format!("start {}", self.role));
         }
-        events.push(format!("start {}", self.role));
         if self.role == "data" && self.state.fail_data.load(Ordering::Acquire) {
             return Err(zbus::fdo::Error::Failed("data subscription failed".into()));
+        }
+        if self.role == "data" && self.state.initial_packets.load(Ordering::Acquire) {
+            emit_at(
+                connection,
+                "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5",
+                vec![1],
+            )
+            .await
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+            emit_at(
+                connection,
+                "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char4",
+                vec![2],
+            )
+            .await
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
         }
         Ok(())
     }
@@ -374,7 +396,7 @@ async fn exercise_pair(
     state.events.lock().unwrap().clear();
     assert!(
         NativeBle::connect_channels_on(
-            client,
+            client.clone(),
             DEVICE_PATH.into(),
             first,
             second,
@@ -400,6 +422,9 @@ async fn exercise_pair(
             .iter()
             .any(|e| e == "stop data")
     );
+    state.fail_data.store(false, Ordering::Release);
+    state.initial_packets.store(true, Ordering::Release);
+    exercise_auxiliary(server, client, connected, &state, first, second).await?;
     Ok(())
 }
 
@@ -429,5 +454,70 @@ async fn install_pair(server: &Connection, state: &Arc<PairState>) -> zbus::Resu
             )
             .await?;
     }
+    Ok(())
+}
+
+async fn emit_at(connection: &Connection, path: &str, bytes: Vec<u8>) -> zbus::Result<()> {
+    let changed: HashMap<&str, Value<'_>> = HashMap::from([("Value", Value::from(bytes))]);
+    connection
+        .emit_signal(
+            None::<&str>,
+            path,
+            PROPERTIES,
+            "PropertiesChanged",
+            &(CHARACTERISTIC, changed, Vec::<String>::new()),
+        )
+        .await
+}
+async fn exercise_auxiliary(
+    server: &Connection,
+    client: Connection,
+    connected: &AtomicBool,
+    state: &Arc<PairState>,
+    mut data: BleChannelConfig,
+    mut control: BleChannelConfig,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    use divecomputer_core::transport::AuxiliaryPacketLink;
+    state.events.lock().unwrap().clear();
+    data.write_limit = 20;
+    control.write_limit = 1;
+    let mut link = NativeBle::connect_auxiliary_on(
+        client,
+        DEVICE_PATH.into(),
+        data,
+        control,
+        Duration::from_secs(2),
+    )
+    .await?;
+    assert!(link.channels().is_err());
+    // Control then data were emitted during subscription, before construction returned.
+    assert_eq!(link.receive(Duration::from_secs(2)).await?, [1]);
+    assert_eq!(link.receive(Duration::from_secs(2)).await?, [2]);
+    {
+        let mut future = core::pin::pin!(link.receive(Duration::from_secs(2)));
+        assert!(
+            future
+                .as_mut()
+                .poll(&mut core::task::Context::from_waker(
+                    core::task::Waker::noop()
+                ))
+                .is_pending()
+        );
+    }
+    link.send_auxiliary(&[3]).await?;
+    link.send(&[4, 5]).await?;
+    assert_eq!(link.receive(Duration::from_secs(2)).await?, [3]);
+    assert_eq!(link.receive(Duration::from_secs(2)).await?, [4, 5]);
+    assert!(link.send_auxiliary(&[0; 2]).await.is_err());
+    emit_at(
+        server,
+        "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5",
+        Vec::new(),
+    )
+    .await?;
+    assert!(link.receive(Duration::from_secs(2)).await.is_err());
+    assert!(link.send(&[1]).await.is_err());
+    link.close().await?;
+    assert!(!connected.load(Ordering::Acquire));
     Ok(())
 }

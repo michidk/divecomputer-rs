@@ -468,7 +468,7 @@ Bounded scans retain each adapter with its peripheral handle through connection 
 cleanup. UART role selection and cancellation-safe notification reads are shared
 with Linux. Writes obey both the requested payload limit and the reported ATT MTU.
 All native BLE backends require Tokio; protocol crates remain runtime-independent.
-Hardware replay and auxiliary control-characteristic routes remain open.
+Hardware replay remains open.
 
 The shared sample model retains nonzero heart rates in beats per minute. Garmin FIT,
 Uwatec Smart byte-prefix absolute/delta records and Sporasub SP2 populate this field.
@@ -492,3 +492,17 @@ must select acknowledged credit writes and data writes without response, and mus
 subscribe credits before data. Automatic profile selection and hardware validation
 remain open. Linux tests exercise two synthetic GATT channels over actual private
 D-Bus traffic; they do not establish device compatibility.
+
+
+`AuxiliaryPacketLink` describes a separate unacknowledged control writer whose
+notifications join the data inbox in transport arrival order. Native Solar Link/Z1
+hosts select exact data/control UUIDs with `connect_auxiliary_channels` on Linux or
+`connect_device_auxiliary` on Windows/macOS. A single OS signal/notification stream
+is captured before connection and subscriptions; independent per-channel listeners
+are then discarded. The two channels retain one connection owner, bounded inboxes,
+cancellation-safe reads and awaited stop/disconnect cleanup. The browser implements
+the same core capability. `tusa_dc_solar_link::AuxiliaryLink` adapts either backend
+to the existing protocol session. Generation, index offset and marker policy remain
+explicit because their device layouts are provisional. Linux coverage uses actual
+private D-Bus messages from a synthetic service, including interleaved notifications
+emitted during subscription; hardware replay remains open.

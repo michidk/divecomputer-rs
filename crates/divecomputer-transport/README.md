@@ -274,3 +274,13 @@ and the data channel with `BleWriteMode::WithoutResponse`. Release the borrowed
 stream before awaiting the owning connection's `close()`, including after errors.
 The host selects documented service/characteristic UUIDs; automatic family
 selection and hardware validation remain open.
+
+
+For data and control characteristics that form one incoming byte stream, use
+`NativeBle::connect_auxiliary_channels` on Linux or
+`NativeBle::connect_device_auxiliary` on Windows/macOS. The second channel requires
+`BleWriteMode::WithoutResponse`. Both notification characteristics feed the same
+ordered inbox, including packets arriving during subscription. Pass a borrowed
+connection through `tusa_dc_solar_link::AuxiliaryLink` for Solar Link/Z1 sessions,
+then await the owning connection's `close()` after success or failure. Unlike the
+credit-channel constructor, this route does not expose separate channel reads.

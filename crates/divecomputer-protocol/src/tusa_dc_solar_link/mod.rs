@@ -23,6 +23,40 @@ pub trait ControlLink: PacketLink {
     /// Propagates control-characteristic or transport errors.
     async fn control(&mut self, value: u8) -> Result<()>;
 }
+/// Solar session adapter over a transport with a shared-inbox control channel.
+/// Pass a borrowed transport to retain ownership for awaited cleanup on errors.
+pub struct AuxiliaryLink<L>(L);
+impl<L> AuxiliaryLink<L> {
+    /// Wraps an already subscribed transport. This does not start a session.
+    #[must_use]
+    pub const fn new(link: L) -> Self {
+        Self(link)
+    }
+    /// Returns the transport for host cleanup.
+    #[must_use]
+    pub fn into_inner(self) -> L {
+        self.0
+    }
+}
+impl<L: divecomputer_core::transport::AuxiliaryPacketLink> PacketLink for AuxiliaryLink<L> {
+    fn max_packet_len(&self) -> usize {
+        self.0.max_packet_len()
+    }
+    async fn send(&mut self, packet: &[u8]) -> Result<()> {
+        self.0.send(packet).await
+    }
+    async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
+        self.0.receive(timeout).await
+    }
+    async fn purge(&mut self) -> Result<()> {
+        self.0.purge().await
+    }
+}
+impl<L: divecomputer_core::transport::AuxiliaryPacketLink> ControlLink for AuxiliaryLink<L> {
+    async fn control(&mut self, value: u8) -> Result<()> {
+        self.0.send_auxiliary(&[value]).await
+    }
+}
 /// Model-specific index and record prefixes.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]

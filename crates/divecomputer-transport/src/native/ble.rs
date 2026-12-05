@@ -1,7 +1,7 @@
 //! Linux BLE UART carriage through `BlueZ`'s D-Bus GATT API, without libdbus.
 use super::ble_shared::{
-    BleChannelConfig, BleUartCharacteristics, BleWriteMode, Characteristic, Roles, receive_packet,
-    select_explicit_roles, select_roles,
+    BleChannelConfig, BleUartCharacteristics, BleWriteMode, Characteristic, NotificationInbox,
+    Roles, receive_packet, select_explicit_roles, select_roles,
 };
 use core::{future::Future, time::Duration};
 use divecomputer_core::{Error, Result, transport::PacketLink};
@@ -45,6 +45,7 @@ pub struct NativeBle {
     device: Proxy<'static>,
     primary: NativeBleChannel,
     secondary: Option<NativeBleChannel>,
+    merged: Option<NotificationInbox>,
     timeout: Duration,
     closed: bool,
 }
@@ -185,6 +186,7 @@ impl NativeBle {
             device,
             primary,
             secondary: None,
+            merged: None,
             timeout,
             closed: false,
         };
@@ -256,11 +258,118 @@ impl NativeBle {
             }
         }
     }
+    /// Connects data/control channels whose notifications share one ordered inbox.
+    /// `control` must require writes without response. The OS signal stream is
+    /// captured before connection and either subscription, preserving initial data.
+    /// Use the returned link's `PacketLink` and `AuxiliaryPacketLink` capabilities;
+    /// separate channel borrowing is disabled. Pairing remains with the OS.
+    ///
+    /// # Errors
+    /// Invalid roles, capacity, connection, subscription or notification-stream errors.
+    pub async fn connect_auxiliary_channels(
+        path: String,
+        data: BleChannelConfig,
+        control: BleChannelConfig,
+        timeout: Duration,
+    ) -> Result<Self> {
+        let connection = Connection::system()
+            .await
+            .map_err(|error| bus_error(&error))?;
+        Self::connect_auxiliary_on(connection, path, data, control, timeout).await
+    }
+    async fn connect_auxiliary_on(
+        connection: Connection,
+        path: String,
+        data: BleChannelConfig,
+        control: BleChannelConfig,
+        timeout: Duration,
+    ) -> Result<Self> {
+        if !matches!(control.mode, BleWriteMode::WithoutResponse) {
+            return Err(Error::Unsupported(
+                "BLE auxiliary writes must be without response",
+            ));
+        }
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender("org.bluez")
+            .map_err(|e| Error::Transport(e.to_string()))?
+            .interface(PROPERTIES)
+            .map_err(|e| Error::Transport(e.to_string()))?
+            .member("PropertiesChanged")
+            .map_err(|e| Error::Transport(e.to_string()))?
+            .path_namespace(path.as_str())
+            .map_err(|e| Error::Transport(e.to_string()))?
+            .build();
+        let source = zbus::MessageStream::for_match_rule(rule, &connection, Some(512))
+            .await
+            .map_err(|error| bus_error(&error))?;
+        let mut link =
+            Self::connect_channels_on(connection.clone(), path.clone(), data, control, timeout)
+                .await?;
+        let routes = async {
+            let objects = objects(&connection).await?;
+            let data = discover(
+                &objects,
+                &path,
+                Some(data.endpoints.service),
+                data.mode,
+                Some(data.endpoints),
+            )?;
+            let control = discover(
+                &objects,
+                &path,
+                Some(control.endpoints.service),
+                control.mode,
+                Some(control.endpoints),
+            )?;
+            Ok::<_, Error>([data.notify, control.notify])
+        }
+        .await;
+        let paths = match routes {
+            Ok(paths) => paths,
+            Err(error) => {
+                let _ = link.close().await;
+                return Err(error);
+            }
+        };
+        link.primary.listener.abort();
+        if let Some(channel) = &link.secondary {
+            channel.listener.abort();
+        }
+        let packets = source.filter_map(move |message| {
+            core::future::ready(match message {
+                Ok(message) => match auxiliary_notification(message, &paths) {
+                    Ok(packet) => packet.map(Ok),
+                    Err(error) => Some(Err(error)),
+                },
+                Err(error) => Some(Err(bus_error(&error))),
+            })
+        });
+        link.merged = Some(NotificationInbox::collect(packets));
+        Ok(link)
+    }
+    fn ready(&self) -> Result<()> {
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
+        self.primary.ready()?;
+        if let Some(inbox) = &self.merged {
+            inbox.ready()?;
+            self.secondary
+                .as_ref()
+                .ok_or(Error::Disconnected)?
+                .ready()?;
+        }
+        Ok(())
+    }
     /// Borrows both channels in subscription order, retaining connection ownership.
     ///
     /// # Errors
     /// Returns `Unsupported` for a single-channel connection, or `Disconnected` after close.
     pub fn channels(&mut self) -> Result<(&mut NativeBleChannel, &mut NativeBleChannel)> {
+        if self.merged.is_some() {
+            return Err(Error::Unsupported("auxiliary BLE channels share one inbox"));
+        }
         if self.closed {
             return Err(Error::Disconnected);
         }
@@ -277,6 +386,9 @@ impl NativeBle {
     pub async fn close(&mut self) -> Result<()> {
         if self.closed {
             return Ok(());
+        }
+        if let Some(inbox) = &self.merged {
+            inbox.stop();
         }
         let first = self.primary.stop().await;
         let second = if let Some(channel) = &mut self.secondary {
@@ -436,22 +548,37 @@ impl PacketLink for NativeBle {
         self.primary.max_packet_len()
     }
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
-        if self.closed {
-            return Err(Error::Disconnected);
-        }
+        self.ready()?;
         self.primary.send(packet).await
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
-        if self.closed {
-            return Err(Error::Disconnected);
+        self.ready()?;
+        if let Some(inbox) = &mut self.merged {
+            inbox.receive(timeout).await
+        } else {
+            self.primary.receive(timeout).await
         }
-        self.primary.receive(timeout).await
     }
     async fn purge(&mut self) -> Result<()> {
-        if self.closed {
-            return Err(Error::Disconnected);
+        self.ready()?;
+        if let Some(inbox) = &mut self.merged {
+            inbox.purge()
+        } else {
+            self.primary.purge().await
         }
-        self.primary.purge().await
+    }
+}
+impl divecomputer_core::transport::AuxiliaryPacketLink for NativeBle {
+    async fn send_auxiliary(&mut self, packet: &[u8]) -> Result<()> {
+        self.ready()?;
+        if self.merged.is_none() {
+            return Err(Error::Unsupported("BLE auxiliary inbox not configured"));
+        }
+        self.secondary
+            .as_mut()
+            .ok_or(Error::Disconnected)?
+            .send(packet)
+            .await
     }
 }
 impl Drop for NativeBleChannel {
@@ -465,6 +592,28 @@ impl Drop for NativeBle {
             drop(Lease(Some(self.device.clone())));
         }
     }
+}
+fn auxiliary_notification(message: zbus::Message, paths: &[String; 2]) -> Result<Option<Vec<u8>>> {
+    if !message
+        .header()
+        .path()
+        .is_some_and(|path| paths.iter().any(|selected| selected == path.as_str()))
+    {
+        return Ok(None);
+    }
+    let (interface, mut changed, _) = message
+        .body()
+        .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+        .map_err(|error| bus_error(&error))?;
+    if interface != CHARACTERISTIC {
+        return Ok(None);
+    }
+    changed
+        .remove("Value")
+        .map(|value| {
+            Vec::<u8>::try_from(value).map_err(|error| Error::Transport(error.to_string()))
+        })
+        .transpose()
 }
 struct Lease(Option<Proxy<'static>>);
 impl Drop for Lease {

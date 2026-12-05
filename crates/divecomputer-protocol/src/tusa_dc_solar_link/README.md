@@ -7,3 +7,11 @@ The specification is provisional. Index offset is required from the caller; head
 The integration tests in `../../tests/tusa_dc_solar_link.rs` use specification-derived synthetic fixtures. They are not recorded device traffic. Native compilation and synthetic tests are exercised during integration; no hardware verification or complete model/transport parity is claimed.
 
 Protocol facts come from the corresponding family specification in `docs/spec/families/`. The Rust source was written independently from those facts.
+
+
+`AuxiliaryLink` accepts the core `AuxiliaryPacketLink` capability. Native BLE and
+Web Bluetooth provide this capability with a single ordered data/control inbox.
+Hosts must subscribe both characteristics before starting a session and retain
+the connection for awaited cleanup. Native Linux replay tests use a synthetic
+D-Bus service and preserve notifications emitted while subscriptions are starting;
+no hardware verification is implied.
