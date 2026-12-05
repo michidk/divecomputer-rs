@@ -146,12 +146,14 @@ Enable `usb-serial` for `UsbSerial`, which implements the shared `ByteStream` an
 `SerialControl` traits over bulk input/output and control transfers. `Bridge`
 selects FT232B/R-compatible FTDI, CP210x or CDC ACM explicitly. The host chooses
 USB identity, interface and endpoints from descriptors. No chip fallback or driver
-detachment happens automatically. Pre-HXN PL2303 uses a separate `Pl2303::open` constructor with explicit
+detachment happens automatically. PL2303 uses a separate `Pl2303::open` constructor with explicit
 legacy/HX generation and full bulk endpoint addresses. The backend must implement
 `EndpointReset`, which clears both host and device toggles through the USB API. It performs checked vendor
 initialization, variant-specific pipe reset, common CDC line coding and read-modify-write
 flow-control disabling. It supports a documented subset of standard baud rates.
-HXN, multi-port PL2303 and other FTDI generations remain open.
+Select `Pl2303Generation::Hxn` only for an independently identified HXN chip.
+Its distinct vendor register/reset conventions are implemented and covered by
+synthetic replay tests. Multi-port PL2303 and other FTDI generations remain open.
 
 For native USB, open `NativeUsbBulk::open_duplex` with the full IN address and OUT
 address, obtain its `packet_size()`, and pass a borrowed link plus `NativeClock` to

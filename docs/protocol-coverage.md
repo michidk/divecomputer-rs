@@ -197,10 +197,10 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    session evidence and reviewed model coverage.
 2. **P0: provide the concrete transport routes.** Browser BLE is implemented for
    selected families. Library backends now cover OS serial including exposed SPP ports,
-   HID, raw USB, BLE UART, FTDI/CP210x/pre-HXN PL2303/CDC adapters and read-only
+   HID, raw USB, BLE UART, FTDI/CP210x/Legacy-HX-HXN PL2303/CDC adapters and read-only
    mounted files, SCSI/BOT, FAT and standard PTP/MTP. Experimental IrDA link and
    dongle paths also exist. Remaining work includes additional auxiliary BLE control routes,
-   automatic device/interface dispatch, HXN and hardware validation. OS-exposed
+   automatic device/interface dispatch and hardware validation. OS-exposed
    SPP is distinct from a direct RFCOMM backend. Verify timeouts, cancellation,
    disconnects and partial reads on actual devices.
 3. **P1: finish model-specific behavior in shared groups.** Pelagic Atom2,

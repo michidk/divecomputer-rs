@@ -190,7 +190,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | Kind | Native backend | Browser backend | Notes |
 |------|----------------|-----------------|-------|
 | Raw USB | `nusb` workers | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
-| USB-serial chips | Direct FT232B/R, CP210x and CDC ACM adapters over duplex nusb | Web Serial through the OS driver; explicit duplex WebUSB for FTDI/CP210x | Pre-HXN PL2303 has an explicit generation adapter; HXN and browser CDC purge remain open |
+| USB-serial chips | Direct FT232B/R, CP210x and CDC ACM adapters over duplex nusb | Web Serial through the OS driver; explicit duplex WebUSB for FTDI/CP210x | PL2303 has an explicit Legacy/HX/HXN generation adapter; browser CDC purge remains open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native `NativeHid` shares those conventions |
 | BLE | Linux BlueZ through `zbus`; Windows/macOS through `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
@@ -446,8 +446,9 @@ The PL2303 wrapper reuses the common CDC byte stream and serial controls. Its
 constructor performs specification-driven vendor reads/writes, validates every
 one-byte reply and selects legacy endpoint halt clearing or HX pipe reset.
 Automatic flow control is disabled while preserving unrelated low register bits.
-Only explicit standard rates are accepted. HXN, multi-port devices and interrupt
-status reporting remain open.
+Only explicit standard rates are accepted. HXN uses separate vendor requests,
+a combined pipe reset and a masked flow-register update. Multi-port devices and
+interrupt status reporting remain open.
 
 Endpoint halt clearing uses a separate `EndpointReset` capability. Native USB calls
 the opened endpoint's `clear_halt`, and WebUSB calls `clearHalt`; both reset host
