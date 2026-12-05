@@ -63,16 +63,10 @@ impl<C, D> SubscribedChannels<C, D> {
     }
 }
 impl<C: PacketLink, D: PacketLink> CreditLink for SubscribedChannels<C, D> {
-    fn subscribe_credits(
-        &mut self,
-        _: RadioProfile,
-    ) -> impl core::future::Future<Output = Result<()>> {
+    fn subscribe_credits(&mut self, _: RadioProfile) -> impl Future<Output = Result<()>> {
         core::future::ready(Ok(()))
     }
-    fn subscribe_data(
-        &mut self,
-        _: RadioProfile,
-    ) -> impl core::future::Future<Output = Result<()>> {
+    fn subscribe_data(&mut self, _: RadioProfile) -> impl Future<Output = Result<()>> {
         core::future::ready(Ok(()))
     }
     async fn grant_credits(&mut self, count: u8) -> Result<()> {

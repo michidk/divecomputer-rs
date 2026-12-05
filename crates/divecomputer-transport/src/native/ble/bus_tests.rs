@@ -311,31 +311,7 @@ async fn exercise_pair(
     connected: &AtomicBool,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(PairState::default());
-    for (path, uuid, role) in [
-        (
-            "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char4",
-            "00000000-0000-0000-0000-000000000004",
-            "credit",
-        ),
-        (
-            "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5",
-            "00000000-0000-0000-0000-000000000005",
-            "data",
-        ),
-    ] {
-        server
-            .object_server()
-            .at(
-                path,
-                PairCharacteristic {
-                    state: Arc::clone(&state),
-                    path,
-                    uuid,
-                    role,
-                },
-            )
-            .await?;
-    }
+    install_pair(server, &state).await?;
     let config = |id, mode, limit| {
         BleChannelConfig::new(
             BleUartCharacteristics::new(
@@ -424,5 +400,34 @@ async fn exercise_pair(
             .iter()
             .any(|e| e == "stop data")
     );
+    Ok(())
+}
+
+async fn install_pair(server: &Connection, state: &Arc<PairState>) -> zbus::Result<()> {
+    for (path, uuid, role) in [
+        (
+            "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char4",
+            "00000000-0000-0000-0000-000000000004",
+            "credit",
+        ),
+        (
+            "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5",
+            "00000000-0000-0000-0000-000000000005",
+            "data",
+        ),
+    ] {
+        server
+            .object_server()
+            .at(
+                path,
+                PairCharacteristic {
+                    state: Arc::clone(state),
+                    path,
+                    uuid,
+                    role,
+                },
+            )
+            .await?;
+    }
     Ok(())
 }
