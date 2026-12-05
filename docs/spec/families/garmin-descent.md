@@ -469,6 +469,12 @@ position lat/long, 38/39 end position lat/long (sint32 semicircles), 5 sport, 6 
 145 start_n2, 146 end_n2 (uint16 %), 150 min_temperature (sint8 °C), 155 o2_toxicity
 (uint16 OTU), 156 dive_number (uint32).
 
+The parser retains the session start position as the dive location only when both
+coordinates are valid in the same message. Semicircles convert to degrees by
+multiplying by 180 / 2³¹. Zero is a valid coordinate; `7FFFFFFF` is absent.
+Latitude outside −90 to 90 degrees is rejected. End positions remain separate
+metadata and do not replace the recorded start location.
+
 **lap (19):** 2 start_time, 3/4 start and 5/6 end position. One host uses lap start_time
 as the dive start.
 

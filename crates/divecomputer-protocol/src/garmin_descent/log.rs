@@ -1,12 +1,15 @@
 use super::{
     Result,
-    fit::{self, Field, number, signed},
+    fit::{self, Field, float32, number, signed},
     invalid,
 };
 use alloc::{collections::BTreeMap, format};
 use core::time::Duration;
 use divecomputer_core::{
-    dive::{Deco, DecoModel, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Salinity, Sample},
+    dive::{
+        Deco, DecoModel, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Location, Salinity,
+        Sample,
+    },
     units::{Depth, GasFraction, HeartRate, Pressure, Temperature},
 };
 mod extras;
@@ -145,9 +148,19 @@ fn metadata(
             if let Some(product) = number(fields, if kind == 0 { 2 } else { 4 }) {
                 dive.device.model = Some(format!("Product {product}"));
             }
+            if kind == 23 {
+                if let Some(version) = number(fields, 5) {
+                    let version = u16::try_from(version)
+                        .map_err(|_| invalid("FIT software version range"))?;
+                    dive.device.firmware = Some(format!("{}.{:02}", version / 100, version % 100));
+                }
+            }
         }
         12 => dive.mode = number(fields, 1).and_then(mode).or(dive.mode),
         18 => {
+            if let Some(position) = start_position(fields)? {
+                dive.location = Some(position);
+            }
             dive.mode = number(fields, 6).and_then(mode).or(dive.mode);
             if let Some(duration) = number(fields, 7) {
                 dive.duration = Some(Duration::from_millis(duration));
@@ -162,6 +175,12 @@ fn metadata(
                 .or(dive.number);
         }
         258 => {
+            if let Some(density) = float32(fields, 5)? {
+                if !density.is_finite() || density <= 0.0 {
+                    return Err(invalid("FIT water density must be finite and positive"));
+                }
+                dive.water_density = Some(f64::from(density));
+            }
             dive.salinity = match number(fields, 4) {
                 Some(0) => Some(Salinity::Fresh),
                 Some(1) => Some(Salinity::Salt),
@@ -233,6 +252,24 @@ fn metadata(
         _ => {}
     }
     Ok(())
+}
+// Session fields 3/4 are the recorded start position in signed semicircles.
+// A missing coordinate cannot be combined with a coordinate from another message.
+fn start_position(fields: &[Field<'_>]) -> Result<Option<Location>> {
+    let (Some(latitude), Some(longitude)) = (signed(fields, 3), signed(fields, 4)) else {
+        return Ok(None);
+    };
+    let degrees = |value| {
+        i32::try_from(value)
+            .map(|value| f64::from(value) * (180.0 / 2_147_483_648.0))
+            .map_err(|_| invalid("FIT position exceeds sint32"))
+    };
+    let latitude = degrees(latitude)?;
+    let longitude = degrees(longitude)?;
+    if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
+        return Err(invalid("FIT session start position range"));
+    }
+    Ok(Some(Location::new(latitude, longitude)))
 }
 fn as_f64(value: u64) -> Result<f64> {
     Ok(f64::from(

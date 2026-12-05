@@ -66,6 +66,23 @@ pub(super) fn number(fields: &[Field<'_>], id: u8) -> Option<u64> {
 pub(super) fn signed(fields: &[Field<'_>], id: u8) -> Option<i64> {
     fields.iter().find(|field| field.number == id)?.signed()
 }
+/// Reads a float32 scalar with the definition's byte order and all-ones nil value.
+pub(super) fn float32(fields: &[Field<'_>], id: u8) -> Result<Option<f32>> {
+    let Some(field) = fields.iter().find(|field| field.number == id) else {
+        return Ok(None);
+    };
+    if field.base != 8 || field.data.len() != 4 {
+        return Err(invalid("FIT float32 scalar type or length"));
+    }
+    field
+        .unsigned()
+        .map(|bits| {
+            u32::try_from(bits)
+                .map(f32::from_bits)
+                .map_err(|_| invalid("FIT float32 bits"))
+        })
+        .transpose()
+}
 /// Selects one uint32 array entry using the definition's byte order and nil value.
 pub(super) fn u32_at(fields: &[Field<'_>], id: u8, index: usize) -> Result<Option<u32>> {
     let Some(field) = fields.iter().find(|field| field.number == id) else {
@@ -255,8 +272,28 @@ fn definition(r: Reader<'_>, mut offset: usize, head: u8) -> Result<(Definition,
 }
 
 #[cfg(test)]
-mod array_tests {
+mod field_tests {
     use super::*;
+    #[test]
+    fn float32_scalar_honors_byte_order_and_nil() -> Result<()> {
+        for big in [false, true] {
+            for (bits, expected) in [(1023.5f32.to_bits(), Some(1023.5)), (u32::MAX, None)] {
+                let data = if big {
+                    bits.to_be_bytes()
+                } else {
+                    bits.to_le_bytes()
+                };
+                let fields = [Field {
+                    number: 5,
+                    base: 8,
+                    data: &data,
+                    big,
+                }];
+                assert_eq!(float32(&fields, 5)?, expected);
+            }
+        }
+        Ok(())
+    }
     #[test]
     fn uint32_array_slots_honor_byte_order_and_nil_without_scalar_truncation() -> Result<()> {
         for big in [false, true] {

@@ -551,3 +551,99 @@ fn fit_device_clock_ignores_missing_or_nil_slots_and_rejects_malformed_arrays() 
     }
     Ok(())
 }
+
+#[test]
+fn fit_session_start_position_preserves_signed_semicircles_and_zero() -> Result<()> {
+    let start = 0x40bd_a520;
+    for (latitude, longitude, expected) in [
+        (-536_870_912i32, 1_073_741_824i32, (-45.0, 90.0)),
+        (0, 0, (0.0, 0.0)),
+        (1_073_741_824, i32::MIN, (90.0, -180.0)),
+    ] {
+        let bytes = fit_messages(&[(
+            18,
+            vec![
+                fit_u32(2, start),
+                (5, 0, vec![53]),
+                (3, 0x85, latitude.to_le_bytes().to_vec()),
+                (4, 0x85, longitude.to_le_bytes().to_vec()),
+                // The end position must not replace the start position.
+                (38, 0x85, 0i32.to_le_bytes().to_vec()),
+                (39, 0x85, 0i32.to_le_bytes().to_vec()),
+            ],
+        )]);
+        let position = parse(&bytes)?.location.ok_or(Error::Disconnected)?;
+        assert_eq!((position.latitude, position.longitude), expected);
+    }
+    Ok(())
+}
+#[test]
+fn fit_session_start_position_requires_a_complete_valid_pair() -> Result<()> {
+    let session = |fields: FitFields| {
+        let mut header = vec![fit_u32(2, 0x40bd_a520), (5, 0, vec![53])];
+        header.extend(fields);
+        (18, header)
+    };
+    for fields in [
+        vec![(3, 0x85, 0i32.to_le_bytes().to_vec())],
+        vec![
+            (3, 0x85, 0i32.to_le_bytes().to_vec()),
+            (4, 0x85, i32::MAX.to_le_bytes().to_vec()),
+        ],
+        vec![
+            (3, 0x85, i32::MAX.to_le_bytes().to_vec()),
+            (4, 0x85, 0i32.to_le_bytes().to_vec()),
+        ],
+    ] {
+        assert!(parse(&fit_messages(&[session(fields)]))?.location.is_none());
+    }
+    // Never combine a latitude and longitude from separate sessions.
+    let bytes = fit_messages(&[
+        session(vec![(3, 0x85, 0i32.to_le_bytes().to_vec())]),
+        session(vec![(4, 0x85, 0i32.to_le_bytes().to_vec())]),
+    ]);
+    assert!(parse(&bytes)?.location.is_none());
+    for latitude in [1_073_741_825i32, -1_073_741_825i32] {
+        let bytes = fit_messages(&[session(vec![
+            (3, 0x85, latitude.to_le_bytes().to_vec()),
+            (4, 0x85, 0i32.to_le_bytes().to_vec()),
+        ])]);
+        assert!(parse(&bytes).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn fit_watch_firmware_and_custom_water_density_are_retained() -> Result<()> {
+    let bytes = fit_messages(&[
+        (18, vec![fit_u32(2, 0x40bd_a520), (5, 0, vec![53])]),
+        (23, vec![(0, 2, vec![0]), fit_u16(5, 1207)]),
+        // A tank pod firmware version must not replace the watch's version.
+        (23, vec![(0, 2, vec![1]), fit_u16(5, 9999)]),
+        (258, vec![(5, 0x88, 1023.5f32.to_le_bytes().to_vec())]),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(dive.device.firmware.as_deref(), Some("12.07"));
+    assert_eq!(dive.water_density, Some(1023.5));
+    Ok(())
+}
+#[test]
+fn fit_water_density_validates_type_shape_and_float_value() -> Result<()> {
+    let file = |base, bytes| {
+        fit_messages(&[
+            (18, vec![fit_u32(2, 0x40bd_a520), (5, 0, vec![53])]),
+            (258, vec![(5, base, bytes)]),
+        ])
+    };
+    assert!(
+        parse(&file(0x88, u32::MAX.to_le_bytes().to_vec()))?
+            .water_density
+            .is_none()
+    );
+    for value in [0.0f32, -1.0, f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        assert!(parse(&file(0x88, value.to_le_bytes().to_vec())).is_err());
+    }
+    assert!(parse(&file(0x86, 1025u32.to_le_bytes().to_vec())).is_err());
+    assert!(parse(&file(0x88, vec![0; 8])).is_err());
+    Ok(())
+}
