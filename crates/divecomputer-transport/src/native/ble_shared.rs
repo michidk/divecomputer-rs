@@ -375,6 +375,50 @@ mod tests {
         );
     }
     #[test]
+    fn ordered_inbox_drains_small_os_buffer_during_subscription() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            // Match an OS notification stream with a small broadcast queue whose
+            // adapter hides lag errors. The collector must run during setup.
+            let (sender, receiver) = tokio::sync::broadcast::channel(16);
+            let source = futures_util::stream::unfold(receiver, |mut receiver| async {
+                receiver
+                    .recv()
+                    .await
+                    .ok()
+                    .map(|packet| (Ok(packet), receiver))
+            });
+            let mut inbox = NotificationInbox::collect(source);
+            for value in 0..64u8 {
+                sender.send(vec![value]).unwrap();
+                tokio::task::yield_now().await;
+            }
+            for value in 0..64u8 {
+                assert_eq!(
+                    inbox.receive(Duration::from_secs(1)).await.unwrap(),
+                    [value]
+                );
+            }
+        });
+    }
+    #[test]
+    fn ordered_inbox_reports_overflow_before_delivering_a_partial_response() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let source = futures_util::stream::iter((0..257).map(|_| Ok(vec![1])));
+            let mut inbox = NotificationInbox::collect(source);
+            tokio::task::yield_now().await;
+            assert!(inbox.ready().is_err());
+            assert!(inbox.receive(Duration::from_secs(1)).await.is_err());
+        });
+    }
+    #[test]
     fn notification_receive_cancellation_retains_packet_boundaries() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()

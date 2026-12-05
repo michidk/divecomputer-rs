@@ -270,20 +270,16 @@ impl PairCharacteristic {
             return Err(zbus::fdo::Error::Failed("data subscription failed".into()));
         }
         if self.role == "data" && self.state.initial_packets.load(Ordering::Acquire) {
-            emit_at(
-                connection,
-                "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5",
-                vec![1],
-            )
-            .await
-            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-            emit_at(
-                connection,
-                "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char4",
-                vec![2],
-            )
-            .await
-            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+            for value in 1..=64u8 {
+                let path = if value % 2 == 1 {
+                    "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5"
+                } else {
+                    "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char4"
+                };
+                emit_at(connection, path, vec![value])
+                    .await
+                    .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+            }
         }
         Ok(())
     }
@@ -490,9 +486,10 @@ async fn exercise_auxiliary(
     )
     .await?;
     assert!(link.channels().is_err());
-    // Control then data were emitted during subscription, before construction returned.
-    assert_eq!(link.receive(Duration::from_secs(2)).await?, [1]);
-    assert_eq!(link.receive(Duration::from_secs(2)).await?, [2]);
+    // Alternating channels emitted more than 16 packets before setup returned.
+    for value in 1..=64u8 {
+        assert_eq!(link.receive(Duration::from_secs(2)).await?, [value]);
+    }
     {
         let mut future = core::pin::pin!(link.receive(Duration::from_secs(2)));
         assert!(

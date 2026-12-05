@@ -332,9 +332,9 @@ impl NativeBle {
                 return Err(error);
             }
         };
-        link.primary.listener.abort();
-        if let Some(channel) = &link.secondary {
-            channel.listener.abort();
+        link.primary.detach_notifications().await;
+        if let Some(channel) = &mut link.secondary {
+            channel.detach_notifications().await;
         }
         let packets = source.filter_map(move |message| {
             core::future::ready(match message {
@@ -494,6 +494,15 @@ impl NativeBleChannel {
             return Err(Error::Transport("BLE purge exceeded 256 packets".into()));
         }
         self.ready()
+    }
+    // Only the merged inbox owns reads after auxiliary setup. Join the old
+    // collector before clearing its state, so it cannot set overflow afterward.
+    async fn detach_notifications(&mut self) {
+        self.listener.abort();
+        let _ = (&mut self.listener).await;
+        self.incoming.close();
+        while self.incoming.try_recv().is_ok() {}
+        self.overflow.store(false, Ordering::Release);
     }
     async fn stop(&mut self) -> Result<()> {
         self.listener.abort();

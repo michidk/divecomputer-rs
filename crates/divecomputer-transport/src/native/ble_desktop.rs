@@ -272,18 +272,21 @@ impl NativeBle {
         let source = bounded(device.peripheral.notifications(), timeout).await?;
         let data_uuid = data.endpoints.notify;
         let control_uuid = control.endpoints.notify;
-        let mut link = Self::connect_device_channels(device, data, control, timeout).await?;
-        link.primary.listener.abort();
-        if let Some(channel) = &link.secondary {
-            channel.listener.abort();
-        }
         let packets = source.filter_map(move |packet| {
             core::future::ready(
                 (packet.uuid == data_uuid || packet.uuid == control_uuid)
                     .then_some(Ok(packet.value)),
             )
         });
-        link.merged = Some(NotificationInbox::collect(packets));
+        // Pump the OS stream before subscriptions can emit a response. Merely
+        // owning the btleplug stream does not drain its small broadcast receiver.
+        let inbox = NotificationInbox::collect(packets);
+        let mut link = Self::connect_device_channels(device, data, control, timeout).await?;
+        link.primary.detach_notifications().await;
+        if let Some(channel) = &mut link.secondary {
+            channel.detach_notifications().await;
+        }
+        link.merged = Some(inbox);
         Ok(link)
     }
     fn ready(&self) -> Result<()> {
@@ -402,6 +405,15 @@ impl NativeBleChannel {
         } else {
             Ok(())
         }
+    }
+    // Only the merged inbox owns reads after auxiliary setup. Join the old
+    // collector before clearing its state, so it cannot set overflow afterward.
+    async fn detach_notifications(&mut self) {
+        self.listener.abort();
+        let _ = (&mut self.listener).await;
+        self.incoming.close();
+        while self.incoming.try_recv().is_ok() {}
+        self.overflow.store(false, Ordering::Release);
     }
     async fn stop(&mut self) -> Result<()> {
         self.listener.abort();
