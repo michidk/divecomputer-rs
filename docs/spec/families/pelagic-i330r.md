@@ -266,14 +266,14 @@ A dive record is `[logbook entry (L bytes)][profile]` with L = 64 (i330R) or 512
 | Profile header | 80 | 256 |
 | Samples start (Hdr) | 144 | 768 |
 | Footer | 48 | 64 |
-| Sample size | 16 | 32 |
+| Sample size | 16 for normal/gauge; 4 for freedive | 32 |
 
 ### Header
 
 | Field | i330R | DSX | Type, unit | Conversion |
 |-------|-------|-----|------------|------------|
 | Dive mode | b2 | b45 | u8 | see below |
-| Sample interval | b(L + 0x24) | b(L + 0x24) | u8, seconds | |
+| Sample interval | normal/gauge: b(L + 0x24); freedive: fixed 1 | b(L + 0x24) | u8, seconds | Freedive ignores the header interval byte |
 | Gas O2 | b(L + 0x10 + i), i = 0..2 | b(L + 0x89 + 16·mode + i), i = 0..5 | u8, % | 0 → 21 %. i330R: 20 also means air (→ 21 %); 21 is 21 % nitrox |
 | Gas He | - | see variants | u8, % | |
 | Settings word | u32le at L + 0x0C | - | bit field | bit 16 set = fresh water, clear = salt water |
@@ -286,7 +286,9 @@ A dive record is `[logbook entry (L bytes)][profile]` with L = 64 (i330R) or 512
 
 Dive modes:
 
-- i330R: 0 = normal (open circuit), 1 = gauge, 2 = freedive, as in the atom2 protocol.
+- i330R and i330R Console: 0 = normal (open circuit), 1 = gauge, 2 = freedive.
+  Freedive retains the 64-byte logbook entry, sample start at byte 144 and 48-byte footer.
+  No gas mixes are defined in freedive mode.
 - DSX: 0 = closed circuit (CCR), 1 = open circuit, 2 = sidemount (open circuit),
   3 = sidemount gauge, 4 = gauge. In modes 3 and 4 no gas mixes are defined. Modes 0..2 each have
   their own set of 6 mixes, 16 bytes apart.
@@ -302,8 +304,10 @@ Variants:
 
 ### Samples
 
-Samples run from Hdr to the footer. Skip samples that are all `00` or all `FF`. Each sample is
-one interval after the previous one.
+Samples run from Hdr to the footer. The sample area must contain a whole number of records.
+For normal/gauge i330R and all DSX modes, skip samples that are all `00` or all `FF`. Each
+remaining sample is one header interval after the previous one. The following table describes
+these 16-byte i330R and 32-byte DSX samples.
 
 | Field | Offset | Type, unit | Models | Conversion |
 |-------|--------|------------|--------|------------|
@@ -320,6 +324,22 @@ one interval after the previous one.
 | Time to surface | s19 | minutes | DSX | |
 
 The i330R records no tank pressure.
+
+### Freedive samples
+
+The i330R and i330R Console use four-byte freedive samples. The first two bytes are depth as
+`u16le`, in 1/10 ft, with metres = v / 10 × 0.3048. Bytes 2 and 3 have no documented
+interpretation and remain in the raw record. Do not interpret the first byte as a sample type.
+The final four-byte sample immediately before the footer is part of the profile.
+
+Skip an all-`FF` sample without advancing time. Every other sample advances time by one second,
+including an all-`00` surface sample. The first emitted sample is at one second. The header
+interval byte has no effect, including when it is zero. Freedive samples contain no documented
+temperature, gas, decompression or tank-pressure fields. Duration is the number of emitted
+samples in seconds. Footer maximum and average depth keep the 1/10 ft scale above.
+
+Confidence: **likely**. The layout and sample rules come from one implementation and still
+need device captures.
 
 ### Date and time
 
@@ -353,14 +373,16 @@ Confidence: **likely** for fields shared by both sources (date, depth, interval,
 - The i330R logbook is read forwards from the ring start up to `last + 1`. It is not confirmed
   whether newer entries are at lower addresses or whether the ring simply has not wrapped on
   known devices.
-- Whether freedive mode on the i330R uses the generic 4-byte freedive samples of the atom2 format.
+- Device-capture confirmation of the i330R freedive sample rules and the meaning of freedive
+  sample bytes 2 and 3.
 - The parameters of commands `25`, `29` and `31`.
 - Meaning of other response codes besides 1, 2 and 13.
 
 ## References
 
 - libdivecomputer (LGPL-2.1), <https://github.com/libdivecomputer/libdivecomputer>, used as a
-  factual reference; no code copied.
+  factual reference; no code copied. Freedive facts were checked against revision
+  `0194f09d91c8`.
 - Subsurface's libdivecomputer fork (LGPL-2.1), <https://github.com/subsurface/libdc>, used to
   cross-check variants; no code copied.
 - Greg Cook, "Catalogue of parametrised CRC algorithms" (RevEng),
