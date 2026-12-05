@@ -23,7 +23,7 @@ pub async fn download_solar_device(
     metadata: JsValue,
     fingerprint: Option<Vec<u8>>,
     on_dive: Option<Function>,
-) -> std::result::Result<JsValue, JsError> {
+) -> Result<JsValue, JsError> {
     let mut metadata: RawMetadata = serde_wasm_bindgen::from_value(metadata)?;
     if metadata.family != "tusa-dc-solar-link" {
         return Err(JsError::new(

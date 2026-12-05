@@ -338,7 +338,7 @@ impl NativeBle {
         }
         let packets = source.filter_map(move |message| {
             core::future::ready(match message {
-                Ok(message) => match auxiliary_notification(message, &paths) {
+                Ok(message) => match auxiliary_notification(&message, &paths) {
                     Ok(packet) => packet.map(Ok),
                     Err(error) => Some(Err(error)),
                 },
@@ -593,7 +593,7 @@ impl Drop for NativeBle {
         }
     }
 }
-fn auxiliary_notification(message: zbus::Message, paths: &[String; 2]) -> Result<Option<Vec<u8>>> {
+fn auxiliary_notification(message: &zbus::Message, paths: &[String; 2]) -> Result<Option<Vec<u8>>> {
     if !message
         .header()
         .path()
