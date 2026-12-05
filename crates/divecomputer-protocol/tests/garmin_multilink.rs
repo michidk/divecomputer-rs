@@ -17,14 +17,16 @@ use std::{
     time::Duration,
 };
 
-fn run<F: Future>(future: F) -> F::Output {
+fn run<T>(future: impl Future<Output = Result<T>>) -> Result<T> {
     let mut future = pin!(future);
     match future
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
     {
         Poll::Ready(value) => value,
-        Poll::Pending => panic!("synthetic replay unexpectedly blocked"),
+        Poll::Pending => Err(Error::Protocol(
+            "synthetic replay unexpectedly blocked".into(),
+        )),
     }
 }
 struct Link {
@@ -47,7 +49,7 @@ impl PacketLink for Link {
         self.input.pop_front().unwrap_or(Err(Error::Timeout))
     }
     async fn purge(&mut self) -> Result<()> {
-        panic!("must process reliable sequence state");
+        Err(Error::Unsupported("must process reliable sequence state"))
     }
 }
 fn management(operation: u8) -> Vec<u8> {
@@ -74,7 +76,7 @@ fn connect(input: impl IntoIterator<Item = Result<Vec<u8>>>) -> Result<Multilink
             writes: vec![],
             block_write: false,
         },
-        NonZeroU64::new(2).unwrap(),
+        NonZeroU64::new(2).ok_or(Error::Disconnected)?,
         Reliability::Reliable,
         Duration::from_secs(1),
         300,
