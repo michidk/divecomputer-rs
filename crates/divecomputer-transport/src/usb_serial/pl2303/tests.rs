@@ -316,11 +316,11 @@ fn hxn_uses_distinct_registers_and_preserves_unrelated_flow_flags() -> Result<()
             ControlRequest::new(0x40, 0x80, 10, 0xbf),
         ]
     );
-    assert!(port.serial.link.resets.is_empty());
+    assert_eq!(port.serial.link.resets, []);
     port.serial.pending = vec![1, 2];
     port.serial.link.requests.clear();
     run(port.purge())?;
-    assert!(port.serial.pending.is_empty());
+    assert_eq!(port.serial.pending, []);
     assert_eq!(
         port.serial.link.requests,
         [ControlRequest::new(0x40, 0x80, 7, 3)]

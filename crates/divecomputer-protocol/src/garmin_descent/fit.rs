@@ -66,6 +66,34 @@ pub(super) fn number(fields: &[Field<'_>], id: u8) -> Option<u64> {
 pub(super) fn signed(fields: &[Field<'_>], id: u8) -> Option<i64> {
     fields.iter().find(|field| field.number == id)?.signed()
 }
+/// Selects one uint32 array entry using the definition's byte order and nil value.
+pub(super) fn u32_at(fields: &[Field<'_>], id: u8, index: usize) -> Result<Option<u32>> {
+    let Some(field) = fields.iter().find(|field| field.number == id) else {
+        return Ok(None);
+    };
+    if field.base != 6 || !field.data.len().is_multiple_of(4) {
+        return Err(invalid("FIT uint32 array type or length"));
+    }
+    let offset = index
+        .checked_mul(4)
+        .ok_or_else(|| invalid("FIT array index"))?;
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| invalid("FIT array end"))?;
+    let Some(data) = field.data.get(offset..end) else {
+        return Ok(None);
+    };
+    let element = Field {
+        number: id,
+        base: field.base,
+        data,
+        big: field.big,
+    };
+    element
+        .unsigned()
+        .map(|value| u32::try_from(value).map_err(|_| invalid("FIT uint32 value")))
+        .transpose()
+}
 /// Reads a NUL-terminated FIT UTF-8 string without exposing field storage.
 pub(super) fn text<'a>(fields: &[Field<'a>], id: u8) -> Result<Option<&'a str>> {
     let Some(field) = fields
@@ -224,4 +252,36 @@ fn definition(r: Reader<'_>, mut offset: usize, head: u8) -> Result<(Definition,
         },
         offset,
     ))
+}
+
+#[cfg(test)]
+mod array_tests {
+    use super::*;
+    #[test]
+    fn uint32_array_slots_honor_byte_order_and_nil_without_scalar_truncation() -> Result<()> {
+        for big in [false, true] {
+            let data = [3600u32, 7200, u32::MAX]
+                .into_iter()
+                .flat_map(|value| {
+                    if big {
+                        value.to_be_bytes()
+                    } else {
+                        value.to_le_bytes()
+                    }
+                })
+                .collect::<Vec<_>>();
+            let fields = [Field {
+                number: 2,
+                base: 6,
+                data: &data,
+                big,
+            }];
+            assert_eq!(number(&fields, 2), None);
+            assert_eq!(u32_at(&fields, 2, 0)?, Some(3600));
+            assert_eq!(u32_at(&fields, 2, 1)?, Some(7200));
+            assert_eq!(u32_at(&fields, 2, 2)?, None);
+            assert_eq!(u32_at(&fields, 2, 3)?, None);
+        }
+        Ok(())
+    }
 }

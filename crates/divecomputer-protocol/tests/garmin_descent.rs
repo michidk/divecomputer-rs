@@ -482,3 +482,72 @@ fn fit_heart_rate_preserves_bpm_and_clears_zero_or_invalid_readings() -> Result<
     );
     Ok(())
 }
+
+#[test]
+fn fit_device_clock_selects_active_array_slot_and_preserves_utc_elapsed_time() -> Result<()> {
+    let start = 0x40bd_a520;
+    let local_offsets = [10000u32, 2800]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    let settings = (
+        2,
+        vec![(0, 2, vec![1]), fit_u32(1, 10000), (2, 0x86, local_offsets)],
+    );
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        settings.clone(),
+        (20, vec![fit_u32(253, start)]),
+        (20, vec![fit_u32(253, start + 7)]),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(dive.utc_offset, Some(-7200));
+    assert_eq!(dive.samples[1].time, Duration::from_secs(7));
+    let utc = jiff::Timestamp::from_second(i64::from(start) + 631_065_600)
+        .map_err(|_| Error::Disconnected)?;
+    assert_eq!(
+        dive.start,
+        Some(
+            jiff::tz::Offset::from_seconds(-7200)
+                .map_err(|_| Error::Disconnected)?
+                .to_datetime(utc)
+        )
+    );
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        (20, vec![fit_u32(253, start)]),
+        (34, vec![fit_u32(253, start), fit_u32(5, start + 3600)]),
+        settings,
+    ]);
+    assert_eq!(parse(&bytes)?.utc_offset, Some(3600));
+    Ok(())
+}
+#[test]
+fn fit_device_clock_ignores_missing_or_nil_slots_and_rejects_malformed_arrays() -> Result<()> {
+    let start = 0x40bd_a520;
+    for (active, array) in [
+        (Some(2), 0u32.to_le_bytes().to_vec()),
+        (Some(0), u32::MAX.to_le_bytes().to_vec()),
+        (None, 3600u32.to_le_bytes().to_vec()),
+    ] {
+        let mut fields = vec![fit_u32(1, 0), (2, 0x86, array)];
+        if let Some(active) = active {
+            fields.push((0, 2, vec![active]));
+        }
+        let bytes = fit_messages(&[
+            (12, vec![(0, 0, vec![53])]),
+            (20, vec![fit_u32(253, start)]),
+            (2, fields),
+        ]);
+        assert_eq!(parse(&bytes)?.utc_offset, Some(0));
+    }
+    for array in [vec![0; 3], 100_000u32.to_le_bytes().to_vec()] {
+        let bytes = fit_messages(&[
+            (12, vec![(0, 0, vec![53])]),
+            (20, vec![fit_u32(253, start)]),
+            (2, vec![(0, 2, vec![0]), fit_u32(1, 0), (2, 0x86, array)]),
+        ]);
+        assert!(parse(&bytes).is_err());
+    }
+    Ok(())
+}

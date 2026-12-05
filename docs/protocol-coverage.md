@@ -211,7 +211,8 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    unresolved field semantics and unsupported variants.
 4. **P1: complete the less common routes.** Garmin has FIT parsing, mounted-file
    protocol support and a GFDI BLE implementation; authenticated, multilink and
-   compressed GFDI variants and device-settings clock arrays remain incomplete.
+   compressed GFDI variants remain incomplete. Device-settings clock arrays now
+   supply a lower-priority zone using the explicit active slot.
    FIT pod mappings, local timestamp correlations and CCR setpoint alerts are
    implemented. Divesoft has BLE, DLF and file downloads, including tank geometry,
    transmitter pressure mapping and the documented firmware gas-ID repair. XDeep/Genz storage and Tusa/Z1 BLE require explicit policies

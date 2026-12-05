@@ -645,8 +645,17 @@ One host splits the file there. Another reports the file as one dive. **likely**
   - `activity` (34) field 5 `local_timestamp` (type `local_date_time`): offset = local −
     the message's own timestamp.
   - `timestamp_correlation` (162) field 3 `local_timestamp`: same rule.
-  - `device_settings` (2): field 1 utc_offset and field 2 time_offset (uint32, used as
-    signed seconds). Field 2 may be 0 even when local time differs.
+  - `device_settings` (2): field 0 selects an index into time-zone arrays. Field 1
+    is the system-to-UTC offset as uint32. Field 2 is an array of uint32 offsets
+    from the same system-time origin to local time. Subtract field 1 from the
+    selected field 2 value modulo 2³² and interpret the result as signed seconds.
+    Require a valid selected entry and UTC offset; do not infer an active slot.
+    For example, UTC offset 10000 and selected local offset 2800 give −7200 s.
+    Array words follow their FIT definition's byte order. All-FF words are absent.
+    The field numbers, array shape and shared time origin are **verified** by the
+    official SDK profile; the modular signed interpretation is **likely**.
+    Field 2 may be 0 even when local time differs, so activity/correlation values
+    continue to take precedence.
 - One host accepts the resulting zone offset only if it is a multiple of 900 s between
   −12 h and +14 h. **likely**
 
@@ -683,6 +692,9 @@ One host splits the file there. Another reports the file as one dive. **likely**
   (protocol, file types and the `Profile.xlsx` message/type definitions; the same profile
   is in Garmin's public SDK repositories, e.g.
   https://github.com/garmin/fit-javascript-sdk, profile version 21.222).
+- Garmin Python FIT SDK profile at commit `055f54749df93bf73179eadcf4c3505dc1305192`,
+  device-settings field types, array selector and time origins,
+  https://github.com/garmin/fit-python-sdk/blob/055f54749df93bf73179eadcf4c3505dc1305192/garmin_fit_sdk/profile.py
 - libdivecomputer, Subsurface fork (LGPL-2.1), https://github.com/subsurface/libdc. Used as
   a factual reference only; no code copied.
 - Gadgetbridge (AGPL-3.0), https://codeberg.org/Freeyourgadget/Gadgetbridge. Its Garmin
