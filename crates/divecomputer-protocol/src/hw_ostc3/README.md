@@ -10,4 +10,12 @@ Clean-room implementation of the [hwOS factual specification](https://michidk.gi
 
 `parse` and `parse_with_options` accept an explicit `LogFamily`, covering versions 20 through 24, gas tables and changes, divisor-driven extended fields, old/new event ordering, depths, temperature, deco/NDL, GF, CNS, ppO2 sensors, setpoint, pressure, compass, GNSS and scrubber raw events. A caller must choose a date policy for end-time formats and pressure units when an active pressure field occurs. The documented Sport pressure scaling and optional affected-firmware ppO2 workaround are supported. OSTC 4/5's older invalid deco samples are suppressed. Unknown divisor types and remaining length-delimited bytes remain in the original raw dive. Unknown event bits with unknown payload layouts fail. No local timezone, tissue model interpretation, deco-plan level mapping, battery units or synthesized surface samples are inferred.
 
-Synthetic tests exercise compact/full fallback, unsupported-command fallback, hwOS/OSTC4 downloads and exits, invalid-profile retention, date policies, gas/event ordering, unknown divisor fields, unit choices, malformed prefixes, and BLE subscription/credit/refill/fragmentation rules on both radio profiles. Legacy tests cover versions 20/21/22 and Frog. No hardware captures were available and no physical-device compatibility is claimed. The `hw-ostc3` module/feature need registration; `hw-ostc-legacy` enables it for shared parsing.
+Synthetic tests exercise compact/full fallback, unsupported-command fallback, hwOS/OSTC4 downloads and exits, invalid-profile retention, date policies, gas/event ordering, unknown divisor fields, unit choices, malformed prefixes, and BLE subscription/credit/refill/fragmentation rules on both radio profiles. Legacy tests cover versions 20/21/22 and Frog. No hardware captures were available and no physical-device compatibility is claimed. The registered `hw-ostc-legacy` feature enables this module for shared parsing.
+
+`CreditStream::from_subscribed_channels` accepts two borrowed `PacketLink`s from
+one native BLE connection or two browser links. The host subscribes credit first,
+then data, requires acknowledged credit writes, and selects data writes without
+response. Native dual-channel ownership keeps both links alive until awaited
+cleanup stops both subscriptions and disconnects. The browser uses this same
+credit adapter. Native D-Bus tests use a synthetic service; hardware evidence
+remains required.

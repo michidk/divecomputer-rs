@@ -12,14 +12,17 @@ A registered module is not proof of every model or advertised transport route.
 
 Current integration includes native workspace tests, strict Clippy, browser Wasm
 compilation and simulated device sessions. A user reports a completed i770R browser
-download, with two BCD parser failures visible in the summary. A later retry lost its
-Bluetooth connection. No raw session capture or firmware-specific attestation has
-been supplied, and the failed records have not yet been reproduced. Individual module READMEs describe unsupported layouts, unresolved
+download. A supplied incomplete raw backup reproduces nine i770R parser failures.
+The parser now decodes that device's binary surface-interval seconds, and actual
+rebuilt Wasm parses all 38 received records. The private backup is not a public
+fixture or a complete wire-session trace. The later Bluetooth disconnect remains
+unexplained. No firmware-specific hardware attestation is claimed. Individual module READMEs describe unsupported layouts, unresolved
 units and required caller policies. Native serial, HID and raw USB library backends compile on Linux, macOS and Windows.
 Linux BlueZ BLE has synthetic D-Bus replay coverage. Windows/macOS BLE UART
 backends now have source and synthetic role/limit tests; native CI validates the OS
-API integration. Automatic native family dispatch and multi-channel BLE integration
-remain open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
+API integration. Ordered native dual-channel connections and the shared OSTC
+credit adapter are implemented. Automatic native family dispatch and additional
+auxiliary control routes remain open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
 mounted-file access. Experimental IrDA link and USB dongle adapters need hardware
 validation; traits alone do not establish device compatibility.
 
@@ -196,7 +199,7 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    selected families. Library backends now cover OS serial including exposed SPP ports,
    HID, raw USB, BLE UART, FTDI/CP210x/pre-HXN PL2303/CDC adapters and read-only
    mounted files, SCSI/BOT, FAT and standard PTP/MTP. Experimental IrDA link and
-   dongle paths also exist. Remaining work includes native multi-channel BLE,
+   dongle paths also exist. Remaining work includes additional auxiliary BLE control routes,
    automatic device/interface dispatch, HXN and hardware validation. OS-exposed
    SPP is distinct from a direct RFCOMM backend. Verify timeouts, cancellation,
    disconnects and partial reads on actual devices.
