@@ -321,39 +321,71 @@ struct Channel {
 }
 impl Channel {
     fn new(packets: Vec<Vec<u8>>, capacity: usize) -> Self {
-        Self { packets: packets.into(), writes: Vec::new(), capacity }
+        Self {
+            packets: packets.into(),
+            writes: Vec::new(),
+            capacity,
+        }
     }
 }
 impl divecomputer_core::transport::PacketLink for Channel {
-    fn max_packet_len(&self) -> usize { self.capacity }
+    fn max_packet_len(&self) -> usize {
+        self.capacity
+    }
     async fn send(&mut self, data: &[u8]) -> Result<()> {
         self.writes.push(data.to_vec());
         Ok(())
     }
     async fn receive(&mut self, _: Duration) -> Result<Vec<u8>> {
-        if let Some(packet) = self.packets.pop_front() { Ok(packet) }
-        else { core::future::pending().await }
+        if let Some(packet) = self.packets.pop_front() {
+            Ok(packet)
+        } else {
+            core::future::pending().await
+        }
     }
-    async fn purge(&mut self) -> Result<()> { self.packets.clear(); Ok(()) }
+    async fn purge(&mut self) -> Result<()> {
+        self.packets.clear();
+        Ok(())
+    }
 }
 #[test]
 fn subscribed_channels_share_credit_engine_and_preserve_unselected_packets() {
     let mut credits = Channel::new(vec![vec![2]], 1);
-    let mut data = Channel::new(vec![vec![9,8,7]], 20);
+    let mut data = Channel::new(vec![vec![9, 8, 7]], 20);
     {
-        let mut stream = run(CreditStream::from_subscribed_channels(&mut credits, &mut data)).unwrap();
-        run(stream.write(&[7;25])).unwrap();
-        let mut buffer = [0;2];
-        assert_eq!(run(stream.read(&mut buffer, Duration::from_secs(1))).unwrap(), 2);
-        assert_eq!(buffer, [9,8]);
-        assert_eq!(run(stream.read(&mut buffer, Duration::from_secs(1))).unwrap(), 1);
-        assert_eq!(buffer[0],7);
+        let mut stream = run(CreditStream::from_subscribed_channels(
+            &mut credits,
+            &mut data,
+        ))
+        .unwrap();
+        run(stream.write(&[7; 25])).unwrap();
+        let mut buffer = [0; 2];
+        assert_eq!(
+            run(stream.read(&mut buffer, Duration::from_secs(1))).unwrap(),
+            2
+        );
+        assert_eq!(buffer, [9, 8]);
+        assert_eq!(
+            run(stream.read(&mut buffer, Duration::from_secs(1))).unwrap(),
+            1
+        );
+        assert_eq!(buffer[0], 7);
     }
     assert_eq!(credits.writes, [vec![254]]);
-    assert_eq!(data.writes, [vec![7;20],vec![7;5]]);
-    let mut credits = Channel::new(vec![vec![1,2]],1);
-    let mut data = Channel::new(vec![],20);
-    let mut stream = run(CreditStream::from_subscribed_channels(&mut credits,&mut data)).unwrap();
+    assert_eq!(data.writes, [vec![7; 20], vec![7; 5]]);
+    let mut credits = Channel::new(vec![vec![1, 2]], 1);
+    let mut data = Channel::new(vec![], 20);
+    let mut stream = run(CreditStream::from_subscribed_channels(
+        &mut credits,
+        &mut data,
+    ))
+    .unwrap();
     assert!(run(stream.write(&[1])).is_err());
-    assert!(run(CreditStream::from_subscribed_channels(Channel::new(vec![],1),Channel::new(vec![],19))).is_err());
+    assert!(
+        run(CreditStream::from_subscribed_channels(
+            Channel::new(vec![], 1),
+            Channel::new(vec![], 19)
+        ))
+        .is_err()
+    );
 }

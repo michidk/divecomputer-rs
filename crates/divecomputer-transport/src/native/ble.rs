@@ -220,17 +220,31 @@ impl NativeBle {
         first.validate()?;
         second.validate()?;
         if first.endpoints.notify == second.endpoints.notify {
-            return Err(Error::Unsupported("BLE channels require distinct notification UUIDs"));
+            return Err(Error::Unsupported(
+                "BLE channels require distinct notification UUIDs",
+            ));
         }
         let mut link = Self::connect_selected_on(
-            connection.clone(), path.clone(), Some(first.endpoints.service), first.mode,
-            first.write_limit, timeout, Some(first.endpoints),
-        ).await?;
+            connection.clone(),
+            path.clone(),
+            Some(first.endpoints.service),
+            first.mode,
+            first.write_limit,
+            timeout,
+            Some(first.endpoints),
+        )
+        .await?;
         let result = async {
-            let roles = discover(&objects(&connection).await?, &path,
-                Some(second.endpoints.service), second.mode, Some(second.endpoints))?;
+            let roles = discover(
+                &objects(&connection).await?,
+                &path,
+                Some(second.endpoints.service),
+                second.mode,
+                Some(second.endpoints),
+            )?;
             NativeBleChannel::subscribe(&connection, roles, second.write_limit, timeout).await
-        }.await;
+        }
+        .await;
         match result {
             Ok(channel) => {
                 link.secondary = Some(channel);
@@ -250,7 +264,9 @@ impl NativeBle {
         if self.closed {
             return Err(Error::Disconnected);
         }
-        let secondary = self.secondary.as_mut()
+        let secondary = self
+            .secondary
+            .as_mut()
             .ok_or(Error::Unsupported("BLE connection has only one channel"))?;
         Ok((&mut self.primary, secondary))
     }
@@ -265,10 +281,14 @@ impl NativeBle {
         let first = self.primary.stop().await;
         let second = if let Some(channel) = &mut self.secondary {
             channel.stop().await
-        } else { Ok(()) };
+        } else {
+            Ok(())
+        };
         let disconnected = bounded(
-            self.device.call::<_, _, ()>("Disconnect", &()), self.timeout,
-        ).await;
+            self.device.call::<_, _, ()>("Disconnect", &()),
+            self.timeout,
+        )
+        .await;
         if disconnected.is_ok() {
             self.closed = true;
         }
@@ -365,8 +385,14 @@ impl NativeBleChannel {
     }
     async fn stop(&mut self) -> Result<()> {
         self.listener.abort();
-        if self.closed { return Ok(()); }
-        bounded(self.notify.call::<_, _, ()>("StopNotify", &()), self.timeout).await?;
+        if self.closed {
+            return Ok(());
+        }
+        bounded(
+            self.notify.call::<_, _, ()>("StopNotify", &()),
+            self.timeout,
+        )
+        .await?;
         self.closed = true;
         Ok(())
     }
@@ -406,22 +432,32 @@ impl PacketLink for NativeBleChannel {
     }
 }
 impl PacketLink for NativeBle {
-    fn max_packet_len(&self) -> usize { self.primary.max_packet_len() }
+    fn max_packet_len(&self) -> usize {
+        self.primary.max_packet_len()
+    }
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
-        if self.closed { return Err(Error::Disconnected); }
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
         self.primary.send(packet).await
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
-        if self.closed { return Err(Error::Disconnected); }
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
         self.primary.receive(timeout).await
     }
     async fn purge(&mut self) -> Result<()> {
-        if self.closed { return Err(Error::Disconnected); }
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
         self.primary.purge().await
     }
 }
 impl Drop for NativeBleChannel {
-    fn drop(&mut self) { self.listener.abort(); }
+    fn drop(&mut self) {
+        self.listener.abort();
+    }
 }
 impl Drop for NativeBle {
     fn drop(&mut self) {
