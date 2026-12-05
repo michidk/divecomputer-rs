@@ -173,6 +173,7 @@ fn actual_bus_discovery_subscription_packets_and_disconnect()
         assert!(!connected.load(Ordering::Acquire));
         assert!(!subscribed.load(Ordering::Acquire));
         exercise_exact(client.clone()).await?;
+        exercise_pair(&server, client.clone(), &connected).await?;
         // A missing requested service fails after connect and schedules disconnect.
         assert!(
             NativeBle::connect_on(
@@ -215,5 +216,213 @@ async fn exercise_exact(client: Connection) -> std::result::Result<(), Box<dyn s
     exact.send(b"exact").await?;
     assert_eq!(exact.receive(Duration::from_secs(2)).await?, b"exact");
     exact.close().await?;
+    Ok(())
+}
+
+#[derive(Default)]
+struct PairState {
+    events: std::sync::Mutex<Vec<String>>,
+    fail_data: AtomicBool,
+    fail_stop: AtomicBool,
+}
+struct PairCharacteristic {
+    state: Arc<PairState>,
+    path: &'static str,
+    uuid: &'static str,
+    role: &'static str,
+}
+#[zbus::interface(name = "org.bluez.GattCharacteristic1")]
+impl PairCharacteristic {
+    #[zbus(property)]
+    fn service(&self) -> ObjectPath<'static> {
+        ObjectPath::try_from(SERVICE_PATH).unwrap()
+    }
+    #[zbus(property, name = "UUID")]
+    fn uuid(&self) -> &str {
+        self.uuid
+    }
+    #[zbus(property)]
+    fn flags(&self) -> Vec<&str> {
+        vec![
+            if self.role == "credit" {
+                "write"
+            } else {
+                "write-without-response"
+            },
+            "notify",
+        ]
+    }
+    fn start_notify(&self) -> zbus::fdo::Result<()> {
+        let mut events = self.state.events.lock().unwrap();
+        if self.role == "data" && !events.iter().any(|e| e == "start credit") {
+            return Err(zbus::fdo::Error::Failed(
+                "credits must subscribe first".into(),
+            ));
+        }
+        events.push(format!("start {}", self.role));
+        if self.role == "data" && self.state.fail_data.load(Ordering::Acquire) {
+            return Err(zbus::fdo::Error::Failed("data subscription failed".into()));
+        }
+        Ok(())
+    }
+    fn stop_notify(&self) -> zbus::fdo::Result<()> {
+        self.state
+            .events
+            .lock()
+            .unwrap()
+            .push(format!("stop {}", self.role));
+        if self.role == "credit" && self.state.fail_stop.load(Ordering::Acquire) {
+            return Err(zbus::fdo::Error::Failed("credit stop failed".into()));
+        }
+        Ok(())
+    }
+    async fn write_value(
+        &self,
+        bytes: Vec<u8>,
+        options: HashMap<String, OwnedValue>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<()> {
+        let expected = if self.role == "credit" {
+            "request"
+        } else {
+            "command"
+        };
+        if options.get("type").and_then(|v| <&str>::try_from(v).ok()) != Some(expected) {
+            return Err(zbus::fdo::Error::Failed(
+                "incorrect channel write mode".into(),
+            ));
+        }
+        let changed: HashMap<&str, Value<'_>> = HashMap::from([("Value", Value::from(bytes))]);
+        connection
+            .emit_signal(
+                None::<&str>,
+                self.path,
+                PROPERTIES,
+                "PropertiesChanged",
+                &(CHARACTERISTIC, changed, Vec::<String>::new()),
+            )
+            .await
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
+    }
+}
+async fn exercise_pair(
+    server: &Connection,
+    client: Connection,
+    connected: &AtomicBool,
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let state = Arc::new(PairState::default());
+    for (path, uuid, role) in [
+        (
+            "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char4",
+            "00000000-0000-0000-0000-000000000004",
+            "credit",
+        ),
+        (
+            "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char5",
+            "00000000-0000-0000-0000-000000000005",
+            "data",
+        ),
+    ] {
+        server
+            .object_server()
+            .at(
+                path,
+                PairCharacteristic {
+                    state: Arc::clone(&state),
+                    path,
+                    uuid,
+                    role,
+                },
+            )
+            .await?;
+    }
+    let config = |id, mode, limit| {
+        BleChannelConfig::new(
+            BleUartCharacteristics::new(
+                Uuid::parse_str(SERVICE_UUID).unwrap(),
+                Uuid::from_u128(id),
+                Uuid::from_u128(id),
+            ),
+            mode,
+            limit,
+        )
+    };
+    let first = config(4, BleWriteMode::RequireResponse, 1);
+    let second = config(5, BleWriteMode::WithoutResponse, 20);
+    let mut link = NativeBle::connect_channels_on(
+        client.clone(),
+        DEVICE_PATH.into(),
+        first,
+        second,
+        Duration::from_secs(2),
+    )
+    .await?;
+    assert_eq!(
+        *state.events.lock().unwrap(),
+        ["start credit", "start data"]
+    );
+    {
+        let (credits, data) = link.channels()?;
+        // Both notifications remain available after abandoning a pending dual read.
+        {
+            let mut receive = core::pin::pin!(credits.receive(Duration::from_secs(2)));
+            assert!(
+                receive
+                    .as_mut()
+                    .poll(&mut core::task::Context::from_waker(
+                        core::task::Waker::noop()
+                    ))
+                    .is_pending()
+            );
+        }
+        credits.send(&[2]).await?;
+        data.send(b"profile").await?;
+        assert_eq!(credits.receive(Duration::from_secs(2)).await?, [2]);
+        assert_eq!(data.receive(Duration::from_secs(2)).await?, b"profile");
+    }
+    // Even a credit unsubscribe failure must stop data and disconnect.
+    state.fail_stop.store(true, Ordering::Release);
+    assert!(link.close().await.is_err());
+    assert!(!connected.load(Ordering::Acquire));
+    assert!(link.channels().is_err());
+    assert!(matches!(link.send(&[1]).await, Err(Error::Disconnected)));
+    assert!(
+        state
+            .events
+            .lock()
+            .unwrap()
+            .ends_with(&["stop credit".into(), "stop data".into()])
+    );
+    state.fail_stop.store(false, Ordering::Release);
+    state.fail_data.store(true, Ordering::Release);
+    state.events.lock().unwrap().clear();
+    assert!(
+        NativeBle::connect_channels_on(
+            client,
+            DEVICE_PATH.into(),
+            first,
+            second,
+            Duration::from_secs(2)
+        )
+        .await
+        .is_err()
+    );
+    assert!(!connected.load(Ordering::Acquire));
+    assert!(
+        state
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e == "stop credit")
+    );
+    assert!(
+        state
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e == "stop data")
+    );
     Ok(())
 }

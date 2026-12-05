@@ -261,3 +261,14 @@ Windows/macOS. Both selected characteristics must belong to the selected service
 the writer must support the requested write mode and the reader must notify or
 indicate. Other characteristics do not create discovery ambiguity. Duplicate UUIDs
 fail. This single UART route does not implement credit/control channels.
+
+Native BLE can also open two exact GATT channels on the same connection. Use
+`NativeBle::connect_channels` on Linux or `NativeBle::connect_device_channels` on
+Windows/macOS with two `BleChannelConfig` values. Subscriptions complete in the
+supplied order. Borrow them with `channels()` and pass the credit/data links to
+`divecomputer_protocol::hw_ostc3::ble::CreditStream::from_subscribed_channels` for
+an OSTC radio. Configure the credit channel with `BleWriteMode::RequireResponse`
+and the data channel with `BleWriteMode::WithoutResponse`. Release the borrowed
+stream before awaiting the owning connection's `close()`, including after errors.
+The host selects documented service/characteristic UUIDs; automatic family
+selection and hardware validation remain open.

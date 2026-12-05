@@ -1,103 +1,17 @@
 //! Credit-controlled OSTC Bluetooth downloads with explicit record interpretation.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use core::{future::poll_fn, pin::pin, task::Poll, time::Duration};
-use divecomputer_core::{Error, Result, transport::PacketLink};
+use divecomputer_core::{Error, Result};
 use divecomputer_protocol::{
     hw_ostc3::{
         self,
-        ble::{CreditLink, CreditStream, Notification, RadioProfile},
+        ble::{CreditStream, SubscribedChannels},
     },
-    registry::{BleProfile, BleRoles},
+    registry::BleRoles,
 };
 use divecomputer_transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
-
-struct Radio {
-    device: BluetoothDevice,
-    profile: &'static BleProfile,
-    credits: Option<WebBluetoothLink>,
-    data: Option<WebBluetoothLink>,
-}
-impl Radio {
-    fn roles(&self) -> Result<(&'static str, &'static str, &'static str, &'static str)> {
-        match self.profile.roles {
-            BleRoles::Credits {
-                data_write,
-                data_notify,
-                credit_write,
-                credit_notify,
-            } => Ok((data_write, data_notify, credit_write, credit_notify)),
-            _ => Err(Error::Unsupported(
-                "OSTC requires credit-controlled GATT roles",
-            )),
-        }
-    }
-}
-impl CreditLink for Radio {
-    async fn subscribe_credits(&mut self, _profile: RadioProfile) -> Result<()> {
-        let (_, _, write, notify) = self.roles()?;
-        self.credits = Some(
-            WebBluetoothLink::connect(&self.device, self.profile.service, write, notify).await?,
-        );
-        Ok(())
-    }
-    async fn subscribe_data(&mut self, _profile: RadioProfile) -> Result<()> {
-        let (write, notify, _, _) = self.roles()?;
-        self.data = Some(
-            WebBluetoothLink::connect_without_response(
-                &self.device,
-                self.profile.service,
-                write,
-                notify,
-            )
-            .await?,
-        );
-        Ok(())
-    }
-    async fn grant_credits(&mut self, count: u8) -> Result<()> {
-        self.credits
-            .as_mut()
-            .ok_or(Error::Unsupported("OSTC credits not subscribed"))?
-            .send(&[count])
-            .await
-    }
-    async fn write_data(&mut self, data: &[u8]) -> Result<()> {
-        self.data
-            .as_mut()
-            .ok_or(Error::Unsupported("OSTC data not subscribed"))?
-            .send(data)
-            .await
-    }
-    async fn receive(&mut self, timeout: Duration) -> Result<Notification> {
-        let credits = self
-            .credits
-            .as_mut()
-            .ok_or(Error::Unsupported("OSTC credits not subscribed"))?;
-        let data = self
-            .data
-            .as_mut()
-            .ok_or(Error::Unsupported("OSTC data not subscribed"))?;
-        let mut credit = pin!(credits.receive(timeout));
-        let mut packet = pin!(data.receive(timeout));
-        poll_fn(|cx| {
-            if let Poll::Ready(result) = credit.as_mut().poll(cx) {
-                return Poll::Ready(result.and_then(|bytes| match bytes.as_slice() {
-                    [count] => Ok(Notification::Credits(*count)),
-                    _ => Err(Error::Protocol(
-                        "OSTC credit indication must contain one byte".into(),
-                    )),
-                }));
-            }
-            packet
-                .as_mut()
-                .poll(cx)
-                .map(|result| result.map(Notification::Data))
-        })
-        .await
-    }
-}
 
 /// Downloads over an OSTC Terminal I/O or u-blox credit-controlled radio.
 /// `metadata` must select family `hw-ostc3` and an explicit generation in
@@ -176,7 +90,9 @@ pub async fn download_ostc_device(
     )
 }
 
-async fn connect(device: &BluetoothDevice) -> Result<CreditStream<Radio>> {
+async fn connect(
+    device: &BluetoothDevice,
+) -> Result<CreditStream<SubscribedChannels<WebBluetoothLink, WebBluetoothLink>>> {
     let server = device
         .gatt()
         .ok_or(Error::Unsupported("OSTC device has no GATT server"))?;
@@ -185,28 +101,35 @@ async fn connect(device: &BluetoothDevice) -> Result<CreditStream<Radio>> {
     } else {
         server.connect().await.map_err(browser_error)?
     };
-    for (index, profile) in divecomputer_protocol::registry::BLE_PROFILES
+    for profile in divecomputer_protocol::registry::BLE_PROFILES
         .iter()
         .filter(|profile| profile.family.id() == "hw-ostc3")
-        .enumerate()
     {
         match server.get_primary_service_with_str(profile.service).await {
             Ok(_) => {
-                let radio = Radio {
-                    device: device.clone(),
-                    profile,
-                    credits: None,
-                    data: None,
+                let BleRoles::Credits {
+                    data_write,
+                    data_notify,
+                    credit_write,
+                    credit_notify,
+                } = profile.roles
+                else {
+                    server.disconnect();
+                    return Err(Error::Unsupported(
+                        "OSTC requires credit-controlled GATT roles",
+                    ));
                 };
-                return CreditStream::open(
-                    radio,
-                    if index == 0 {
-                        RadioProfile::TerminalIo
-                    } else {
-                        RadioProfile::Ublox
-                    },
+                let credits =
+                    WebBluetoothLink::connect(device, profile.service, credit_write, credit_notify)
+                        .await?;
+                let data = WebBluetoothLink::connect_without_response(
+                    device,
+                    profile.service,
+                    data_write,
+                    data_notify,
                 )
-                .await;
+                .await?;
+                return CreditStream::from_subscribed_channels(credits, data).await;
             }
             Err(error) => {
                 let name = js_sys::Reflect::get(&error, &"name".into())

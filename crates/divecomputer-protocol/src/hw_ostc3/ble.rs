@@ -1,8 +1,11 @@
 //! Credit-controlled serial emulation for Terminal I/O and u-blox SPS radios.
 use super::invalid;
 use alloc::{collections::VecDeque, vec::Vec};
-use core::time::Duration;
-use divecomputer_core::{Error, Result, transport::ByteStream};
+use core::{future::poll_fn, pin::pin, task::Poll, time::Duration};
+use divecomputer_core::{
+    Error, Result,
+    transport::{ByteStream, PacketLink},
+};
 /// BLE UART profile, determining the subscription/characteristic roles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RadioProfile {
@@ -43,6 +46,78 @@ pub trait CreditLink {
     /// # Errors
     /// Returns timeout/disconnect/backend errors.
     async fn receive(&mut self, timeout: Duration) -> Result<Notification>;
+}
+/// Two already subscribed packet channels on one caller-owned BLE connection.
+/// The host must subscribe credits before data, use acknowledged credit writes,
+/// and use writes without response for data. Both links must preserve pending
+/// packets when a receive future is dropped, since reads poll both channels.
+pub struct SubscribedChannels<C, D> {
+    credits: C,
+    data: D,
+}
+impl<C, D> SubscribedChannels<C, D> {
+    /// Returns both channels in subscription order for host cleanup.
+    #[must_use]
+    pub fn into_channels(self) -> (C, D) {
+        (self.credits, self.data)
+    }
+}
+impl<C: PacketLink, D: PacketLink> CreditLink for SubscribedChannels<C, D> {
+    fn subscribe_credits(
+        &mut self,
+        _: RadioProfile,
+    ) -> impl core::future::Future<Output = Result<()>> {
+        core::future::ready(Ok(()))
+    }
+    fn subscribe_data(
+        &mut self,
+        _: RadioProfile,
+    ) -> impl core::future::Future<Output = Result<()>> {
+        core::future::ready(Ok(()))
+    }
+    async fn grant_credits(&mut self, count: u8) -> Result<()> {
+        self.credits.send(&[count]).await
+    }
+    async fn write_data(&mut self, data: &[u8]) -> Result<()> {
+        self.data.send(data).await
+    }
+    async fn receive(&mut self, timeout: Duration) -> Result<Notification> {
+        let mut credit = pin!(self.credits.receive(timeout));
+        let mut data = pin!(self.data.receive(timeout));
+        poll_fn(|cx| {
+            if let Poll::Ready(result) = credit.as_mut().poll(cx) {
+                return Poll::Ready(result.and_then(|bytes| match bytes.as_slice() {
+                    [count] => Ok(Notification::Credits(*count)),
+                    _ => Err(invalid("BLE credit indication must contain one byte")),
+                }));
+            }
+            data.as_mut()
+                .poll(cx)
+                .map(|result| result.map(Notification::Data))
+        })
+        .await
+    }
+}
+impl<C: PacketLink, D: PacketLink> CreditStream<SubscribedChannels<C, D>> {
+    /// Opens a credit UART over channels already subscribed in credit/data order.
+    /// Hosts retain the connection and should pass borrowed links for awaited cleanup.
+    /// See [`SubscribedChannels`] for required write modes and cancellation behavior.
+    ///
+    /// # Errors
+    /// Returns insufficient packet capacity or initial credit-write errors.
+    pub async fn from_subscribed_channels(credits: C, data: D) -> Result<Self> {
+        if credits.max_packet_len() < 1 || data.max_packet_len() < 20 {
+            return Err(invalid("BLE credit/data channel write capacity"));
+        }
+        let mut link = SubscribedChannels { credits, data };
+        link.grant_credits(254).await?;
+        Ok(Self {
+            link,
+            tx_credits: 0,
+            rx_credits: 254,
+            pending: VecDeque::new(),
+        })
+    }
 }
 /// Credit-aware `ByteStream`, usable directly with the OSTC download session.
 /// The radio remains caller-owned; [`Self::into_inner`] returns it for disconnect.

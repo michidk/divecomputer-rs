@@ -1,7 +1,7 @@
 //! Windows and macOS GATT UART carriage through the OS Bluetooth APIs.
 use super::ble_shared::{
-    BleUartCharacteristics, BleWriteMode, Characteristic, receive_packet, select_explicit_roles,
-    select_roles,
+    BleChannelConfig, BleUartCharacteristics, BleWriteMode, Characteristic, receive_packet,
+    select_explicit_roles, select_roles,
 };
 use btleplug::{
     api::{Central, CharPropFlags, Manager as _, Peripheral as _, ScanFilter, WriteType},
@@ -36,6 +36,16 @@ pub struct BleDeviceInfo {
 pub struct NativeBle {
     peripheral: Peripheral,
     adapter: Adapter,
+    primary: NativeBleChannel,
+    secondary: Option<NativeBleChannel>,
+    timeout: Duration,
+    closed: bool,
+}
+/// A subscribed GATT channel borrowed from its owning [`NativeBle`] connection.
+/// Canceled reads retain packets. Failed or canceled writes poison this channel.
+/// The connection owns subscription cleanup and disconnection.
+pub struct NativeBleChannel {
+    peripheral: Peripheral,
     write: btleplug::api::Characteristic,
     notify: btleplug::api::Characteristic,
     incoming: mpsc::Receiver<Vec<u8>>,
@@ -159,6 +169,131 @@ impl NativeBle {
         let (write, notify, command) =
             discover_roles(&peripheral.services(), service, mode, endpoints)?;
         let write_limit = payload_limit(write_limit, peripheral.mtu())?;
+        let primary = NativeBleChannel::subscribe(
+            peripheral.clone(),
+            write,
+            notify,
+            command,
+            write_limit,
+            timeout,
+        )
+        .await?;
+        let link = Self {
+            peripheral,
+            adapter: device.adapter,
+            primary,
+            secondary: None,
+            timeout,
+            closed: false,
+        };
+        lease.0 = None;
+        Ok(link)
+    }
+    /// Connects two exact GATT channels with ordered, awaited subscriptions.
+    /// `first` is fully subscribed before `second`. Both channels share one owned
+    /// peripheral connection and must have distinct notification UUIDs.
+    ///
+    /// # Errors
+    /// Invalid limits, shared notification UUIDs, discovery or subscription failure.
+    /// Second-channel failure stops the first subscription and disconnects.
+    pub async fn connect_device_channels(
+        device: BleDeviceInfo,
+        first: BleChannelConfig,
+        second: BleChannelConfig,
+        timeout: Duration,
+    ) -> Result<Self> {
+        first.validate()?;
+        second.validate()?;
+        if first.endpoints.notify == second.endpoints.notify {
+            return Err(Error::Unsupported(
+                "BLE channels require distinct notification UUIDs",
+            ));
+        }
+        let mut link = Self::connect_selected(
+            device,
+            Some(first.endpoints.service),
+            first.mode,
+            first.write_limit,
+            timeout,
+            Some(first.endpoints),
+        )
+        .await?;
+        let result = async {
+            let (write, notify, command) = discover_roles(
+                &link.peripheral.services(),
+                Some(second.endpoints.service),
+                second.mode,
+                Some(second.endpoints),
+            )?;
+            let write_limit = payload_limit(second.write_limit, link.peripheral.mtu())?;
+            NativeBleChannel::subscribe(
+                link.peripheral.clone(),
+                write,
+                notify,
+                command,
+                write_limit,
+                timeout,
+            )
+            .await
+        }
+        .await;
+        match result {
+            Ok(channel) => {
+                link.secondary = Some(channel);
+                Ok(link)
+            }
+            Err(error) => {
+                let _ = link.close().await;
+                Err(error)
+            }
+        }
+    }
+    /// Borrows both channels in subscription order, retaining connection ownership.
+    ///
+    /// # Errors
+    /// Returns `Unsupported` for a single-channel connection, or `Disconnected` after close.
+    pub fn channels(&mut self) -> Result<(&mut NativeBleChannel, &mut NativeBleChannel)> {
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
+        let secondary = self
+            .secondary
+            .as_mut()
+            .ok_or(Error::Unsupported("BLE connection has only one channel"))?;
+        Ok((&mut self.primary, secondary))
+    }
+    /// Stops every subscription and disconnects, attempting all operations after errors.
+    ///
+    /// # Errors
+    /// Returns the first stop/disconnect failure. Drop retries disconnection if canceled.
+    pub async fn close(&mut self) -> Result<()> {
+        if self.closed {
+            return Ok(());
+        }
+        let first = self.primary.stop().await;
+        let second = if let Some(channel) = &mut self.secondary {
+            channel.stop().await
+        } else {
+            Ok(())
+        };
+        let disconnected = bounded(self.peripheral.disconnect(), self.timeout).await;
+        if disconnected.is_ok() {
+            self.closed = true;
+        }
+        first?;
+        second?;
+        disconnected
+    }
+}
+impl NativeBleChannel {
+    async fn subscribe(
+        peripheral: Peripheral,
+        write: btleplug::api::Characteristic,
+        notify: btleplug::api::Characteristic,
+        command: bool,
+        write_limit: usize,
+        timeout: Duration,
+    ) -> Result<Self> {
         let mut notifications = bounded(peripheral.notifications(), timeout).await?;
         let (sender, incoming) = mpsc::channel(256);
         let overflow = Arc::new(AtomicBool::new(false));
@@ -178,7 +313,6 @@ impl NativeBle {
         });
         let mut link = Self {
             peripheral,
-            adapter: device.adapter,
             write,
             notify,
             incoming,
@@ -194,9 +328,8 @@ impl NativeBle {
             poisoned: false,
             closed: false,
         };
-        lease.0 = None;
         if let Err(error) = bounded(link.peripheral.subscribe(&link.notify), timeout).await {
-            let _ = link.close().await;
+            let _ = link.stop().await;
             return Err(error);
         }
         Ok(link)
@@ -212,25 +345,17 @@ impl NativeBle {
             Ok(())
         }
     }
-    /// Stops notifications and disconnects, attempting both even if unsubscribe fails.
-    ///
-    /// # Errors
-    /// OS failure or timeout. Drop retries disconnection after an interrupted close.
-    pub async fn close(&mut self) -> Result<()> {
+    async fn stop(&mut self) -> Result<()> {
+        self.listener.abort();
         if self.closed {
             return Ok(());
         }
-        self.listener.abort();
-        let stopped = bounded(self.peripheral.unsubscribe(&self.notify), self.timeout).await;
-        let disconnected = bounded(self.peripheral.disconnect(), self.timeout).await;
-        if disconnected.is_ok() {
-            self.closed = true;
-        }
-        stopped?;
-        disconnected
+        bounded(self.peripheral.unsubscribe(&self.notify), self.timeout).await?;
+        self.closed = true;
+        Ok(())
     }
 }
-impl PacketLink for NativeBle {
+impl PacketLink for NativeBleChannel {
     fn max_packet_len(&self) -> usize {
         self.write_limit
     }
@@ -269,9 +394,36 @@ impl PacketLink for NativeBle {
         self.ready()
     }
 }
-impl Drop for NativeBle {
+impl PacketLink for NativeBle {
+    fn max_packet_len(&self) -> usize {
+        self.primary.max_packet_len()
+    }
+    async fn send(&mut self, packet: &[u8]) -> Result<()> {
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
+        self.primary.send(packet).await
+    }
+    async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
+        self.primary.receive(timeout).await
+    }
+    async fn purge(&mut self) -> Result<()> {
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
+        self.primary.purge().await
+    }
+}
+impl Drop for NativeBleChannel {
     fn drop(&mut self) {
         self.listener.abort();
+    }
+}
+impl Drop for NativeBle {
+    fn drop(&mut self) {
         if !self.closed {
             drop(ConnectionLease(Some((
                 self.peripheral.clone(),

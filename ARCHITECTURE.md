@@ -406,8 +406,7 @@ exact OS device path, an optional service restriction and a bounded host-selecte
 write size. Discovery rejects ambiguous UART services or roles. Notification
 subscription precedes commands; packet boundaries and canceled receives are
 preserved through a bounded channel. Acknowledged writes are preferred unless
-explicitly disabled. Cleanup stops notifications and disconnects. Multi-channel
-credit protocols and automatic family dispatch remain
+explicitly disabled. Cleanup stops notifications and disconnects. Automatic family dispatch remains
 separate integration work. No Bluetooth UUID is invented for unknown mappings.
 
 Direct USB UART adapters implement serial traits over shared USB control and bulk
@@ -468,7 +467,7 @@ Bounded scans retain each adapter with its peripheral handle through connection 
 cleanup. UART role selection and cancellation-safe notification reads are shared
 with Linux. Writes obey both the requested payload limit and the reported ATT MTU.
 All native BLE backends require Tokio; protocol crates remain runtime-independent.
-Hardware replay and multi-channel native carriages remain open.
+Hardware replay and auxiliary control-characteristic routes remain open.
 
 The shared sample model retains nonzero heart rates in beats per minute. Garmin FIT,
 Uwatec Smart byte-prefix absolute/delta records and Sporasub SP2 populate this field.
@@ -480,3 +479,15 @@ are documented. This validates exact UUIDs and properties, permitting services w
 other writable characteristics. Property discovery remains available for unknown
 roles. Linux D-Bus tests exercise exact selection and a complete send/receive/close;
 shared synthetic tests reject absent, duplicate and incompatible endpoints.
+
+Native BLE connections can own two exact GATT channels with ordered subscriptions.
+Linux uses `connect_channels`; Windows and macOS use `connect_device_channels`.
+Both take `BleChannelConfig` values and expose borrowed `NativeBleChannel` links,
+so neither channel can outlive its connection. Closing attempts both subscription
+stops before disconnecting once, including after a stop failure. The protocol's
+`CreditStream::from_subscribed_channels` accepts these borrowed credit/data links
+for OSTC Terminal I/O and u-blox radios. The browser uses the same adapter. Hosts
+must select acknowledged credit writes and data writes without response, and must
+subscribe credits before data. Automatic profile selection and hardware validation
+remain open. Linux tests exercise two synthetic GATT channels over actual private
+D-Bus traffic; they do not establish device compatibility.

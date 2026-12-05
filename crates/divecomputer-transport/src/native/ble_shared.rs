@@ -26,6 +26,40 @@ impl BleUartCharacteristics {
         }
     }
 }
+/// One exact GATT channel in an ordered multi-channel connection.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct BleChannelConfig {
+    /// Exact service and characteristic UUIDs.
+    pub endpoints: BleUartCharacteristics,
+    /// Required write policy.
+    pub mode: BleWriteMode,
+    /// Host-selected maximum write payload in bytes, from 1 through 512.
+    pub write_limit: usize,
+}
+impl BleChannelConfig {
+    /// Describes a channel. Connection validates capacity and characteristic properties.
+    #[must_use]
+    pub const fn new(
+        endpoints: BleUartCharacteristics,
+        mode: BleWriteMode,
+        write_limit: usize,
+    ) -> Self {
+        Self {
+            endpoints,
+            mode,
+            write_limit,
+        }
+    }
+    pub(super) fn validate(self) -> Result<()> {
+        if !(1..=512).contains(&self.write_limit) {
+            return Err(Error::Unsupported(
+                "BLE write limit must be between 1 and 512",
+            ));
+        }
+        Ok(())
+    }
+}
 /// GATT write policy for a selected UART carriage.
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
@@ -33,6 +67,8 @@ pub enum BleWriteMode {
     /// Prefer acknowledged writes; allow unacknowledged writes when that is all the characteristic supports.
     #[default]
     PreferResponse,
+    /// Require acknowledged writes, for credit/control channels that forbid commands.
+    RequireResponse,
     /// Require writes without response, for protocols that specify this behavior.
     WithoutResponse,
 }
@@ -78,6 +114,7 @@ pub(super) fn select_roles(
             BleWriteMode::PreferResponse => {
                 value.has("write") || value.has("write-without-response")
             }
+            BleWriteMode::RequireResponse => value.has("write"),
             BleWriteMode::WithoutResponse => value.has("write-without-response"),
         })
         .collect();
@@ -122,7 +159,12 @@ pub(super) fn select_explicit_roles(
     let write = find(endpoints.write)?;
     let notify = find(endpoints.notify)?;
     let command = match mode {
-        BleWriteMode::PreferResponse if write.has("write") => false,
+        BleWriteMode::PreferResponse | BleWriteMode::RequireResponse if write.has("write") => false,
+        BleWriteMode::RequireResponse => {
+            return Err(Error::Unsupported(
+                "BLE selected writer requires acknowledged writes",
+            ));
+        }
         _ if write.has("write-without-response") => true,
         _ => {
             return Err(Error::Unsupported(
@@ -236,6 +278,35 @@ mod tests {
         assert!(select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_err());
         values.get_mut(1).unwrap().uuid = None;
         assert!(select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_err());
+    }
+    #[test]
+    fn required_response_never_falls_back_to_commands() {
+        let endpoints = BleUartCharacteristics::new(
+            uuid::Uuid::nil(),
+            uuid::Uuid::from_u128(2),
+            uuid::Uuid::from_u128(2),
+        );
+        let mut value = characteristic("/credit", &["write-without-response", "notify"]);
+        value.uuid = Some(endpoints.write);
+        assert!(
+            select_roles(core::slice::from_ref(&value), BleWriteMode::RequireResponse)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            select_explicit_roles(
+                core::slice::from_ref(&value),
+                endpoints,
+                BleWriteMode::RequireResponse
+            )
+            .is_err()
+        );
+        value.flags.push("write".into());
+        assert!(
+            !select_explicit_roles(&[value], endpoints, BleWriteMode::RequireResponse)
+                .unwrap()
+                .command
+        );
     }
     #[test]
     fn notification_receive_cancellation_retains_packet_boundaries() {

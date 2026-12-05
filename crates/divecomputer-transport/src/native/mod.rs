@@ -4,11 +4,11 @@
 #[cfg(all(feature = "ble-native", target_os = "linux"))]
 mod ble;
 #[cfg(all(feature = "ble-native", target_os = "linux"))]
-pub use ble::{BleDeviceInfo, NativeBle};
+pub use ble::{BleDeviceInfo, NativeBle, NativeBleChannel};
 #[cfg(feature = "ble-native")]
 mod ble_shared;
 #[cfg(feature = "ble-native")]
-pub use ble_shared::{BleUartCharacteristics, BleWriteMode};
+pub use ble_shared::{BleChannelConfig, BleUartCharacteristics, BleWriteMode};
 #[cfg(all(
     feature = "ble-native",
     any(target_os = "windows", target_os = "macos")
@@ -18,7 +18,7 @@ mod ble_desktop;
     feature = "ble-native",
     any(target_os = "windows", target_os = "macos")
 ))]
-pub use ble_desktop::{BleDeviceInfo, NativeBle};
+pub use ble_desktop::{BleDeviceInfo, NativeBle, NativeBleChannel};
 #[cfg(feature = "hid-native")]
 mod hid;
 #[cfg(feature = "serial-native")]
