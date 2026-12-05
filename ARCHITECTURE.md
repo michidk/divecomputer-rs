@@ -205,7 +205,7 @@ WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
 
 - Defined once in `divecomputer-core`, informed by `docs/spec/common/data-model.md`.
 - SI units with lightweight newtypes (`Depth` m, `Temperature` °C, `Pressure` bar,
-  `GasFraction` percent, `Volume` litres) so conversions happen once, at the parser boundary. Elapsed times
+  `GasFraction` percent, `Volume` litres, nonzero `HeartRate` beats per minute) so conversions happen once, at the parser boundary. Elapsed times
   are `core::time::Duration`, serialized as milliseconds.
 - One `Dive` is one device's recording of a dive, mirroring a DiveJSON recording: header
   values, gas mixes and tanks (referenced by index), samples, and events on the same
@@ -238,7 +238,7 @@ recording:
   to them.
 - Not mapped (no DiveJSON member, or not recorded as such): setpoint, sensor ppO₂, deco
   stop depth and time, remaining gas time, vendor events, `max_temperature`,
-  `water_density`, tank names and transmitter serials, bookmark headings.
+  `water_density`, heart rate, tank names and transmitter serials, bookmark headings.
 
 `divejson` and, through its `uddf` feature, `uddf` use their published crates.io
 releases. No Git or sibling-path dependency is needed.
@@ -469,3 +469,8 @@ cleanup. UART role selection and cancellation-safe notification reads are shared
 with Linux. Writes obey both the requested payload limit and the reported ATT MTU.
 All native BLE backends require Tokio; protocol crates remain runtime-independent.
 Hardware replay and multi-channel native carriages remain open.
+
+The shared sample model retains nonzero heart rates in beats per minute. Garmin FIT,
+Uwatec Smart byte-prefix absolute/delta records and Sporasub SP2 populate this field.
+Zero readings stay absent. DiveJSON 0.1.0 has no heart-rate channel, so this value
+remains in core samples and raw backups until an exchange format can represent it.

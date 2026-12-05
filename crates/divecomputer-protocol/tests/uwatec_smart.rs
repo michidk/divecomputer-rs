@@ -781,3 +781,30 @@ fn serial_bulk_completion_allows_coalescing_and_rejects_excess_payload() {
         assert!(session.close().close().exchanges.is_empty());
     }
 }
+
+#[test]
+fn byte_heart_rate_absolute_and_signed_deltas_reach_common_samples() {
+    let bytes = dive(152, 0, &[0xf7, 75, 0, 0xd1, 0, 0xdf, 0, 0xf7, 0, 0]);
+    let parsed = parse(&bytes, 0x15);
+    let rates: Vec<_> = parsed
+        .dive
+        .samples
+        .iter()
+        .map(|sample| {
+            sample
+                .heart_rate
+                .map(divecomputer_core::units::HeartRate::beats_per_minute)
+        })
+        .collect();
+    assert_eq!(rates, [Some(75), Some(76), Some(75), None]);
+    for samples in [&[0xdf, 0][..], &[0xf7, 255, 0xd1, 0][..]] {
+        assert!(
+            smart::parse(
+                &dive(152, 0, samples),
+                Model::from_code(0x15).unwrap(),
+                ParseOptions::default()
+            )
+            .is_err()
+        );
+    }
+}

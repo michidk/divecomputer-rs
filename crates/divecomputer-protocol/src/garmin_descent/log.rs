@@ -7,7 +7,7 @@ use alloc::{collections::BTreeMap, format};
 use core::time::Duration;
 use divecomputer_core::{
     dive::{Deco, DecoModel, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Salinity, Sample},
-    units::{Depth, GasFraction, Pressure, Temperature},
+    units::{Depth, GasFraction, HeartRate, Pressure, Temperature},
 };
 mod extras;
 
@@ -247,6 +247,16 @@ fn sample(sample: &mut Sample, fields: &[Field<'_>]) -> Result<()> {
         sample.temperature = Some(Temperature::from_celsius(f64::from(
             i32::try_from(value).map_err(|_| invalid("temperature"))?,
         )));
+    }
+    if fields.iter().any(|field| field.number == 3) {
+        sample.heart_rate = number(fields, 3)
+            .map(|value| {
+                u8::try_from(value)
+                    .map(u16::from)
+                    .map_err(|_| invalid("heart rate range"))
+            })
+            .transpose()?
+            .and_then(HeartRate::from_beats_per_minute);
     }
     if let Some(value) = number(fields, 129) {
         sample.ppo2 = Some(Pressure::from_bar(as_f64(value)? / 100.0));

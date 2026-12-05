@@ -84,6 +84,19 @@ fn parser_retains_heart_rate_and_omits_disputed_header_temperatures() {
     assert_eq!(parsed.dive.samples[0].depth.unwrap().metres(), 12.34);
     assert_eq!(parsed.dive.samples[0].temperature.unwrap().celsius(), 25.0);
     assert_eq!(parsed.heart_rates[0].beats_per_minute, 75);
+    assert_eq!(
+        parsed.dive.samples[0]
+            .heart_rate
+            .map(divecomputer_core::units::HeartRate::beats_per_minute),
+        Some(75)
+    );
+    let mut missing = record(29);
+    missing[35] = 0;
+    assert!(
+        parse(&missing).unwrap().dive.samples[0]
+            .heart_rate
+            .is_none()
+    );
     assert!(parsed.dive.min_temperature.is_none());
     for length in 0..36 {
         assert!(parse(&record(29)[..length]).is_err());

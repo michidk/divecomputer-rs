@@ -53,12 +53,13 @@ These are partial model implementations, not complete device-support claims.
 All documented layouts and prefix tables are implemented. Converted common-model
 fields include recorded duration, maximum depth, temperatures, salinity/density,
 known mode settings, gas mixes, tanks, depth/temperature/pressure samples,
-remaining bottom time when a record supplies it, gas switches and bookmarks.
+remaining bottom time when a record supplies it, heart-rate absolute/delta state, gas switches and bookmarks.
 Models with no confidently documented settings word leave mode absent.
 
 Unknown model codes are rejected. There is no fallback to another model layout.
-Names sharing one code cannot be distinguished. No concrete IrDA, HID, serial or
-native BLE backend, bonding automation, authentication or device capture is supplied.
+Names sharing one code cannot be distinguished. The transport crate supplies native
+HID, serial and BLE UART backends plus experimental IrDA adapters. Per-device
+route validation, bonding automation, authentication and captured traffic remain open.
 The browser now connects the documented GATT characteristics, uses BLE packet framing
 and skips the IrDA handshake. Raw backups preserve the host/device clock correlation
 for legacy UTC reconstruction. Existing OS/browser bonding must satisfy devices that
@@ -72,12 +73,11 @@ precision is retained. Offsets outside the range supported by `jiff::tz::Offset`
 are rejected, including explicit legacy clock options. The Galileo mask and disputed Aladin 2G freedive bit are
 independent options. Sample expansion is bounded by `max_samples`.
 
-Heart-rate deltas, bearing units, apnea summaries and uncertain extended fields
+Bearing units, apnea summaries and uncertain extended fields
 remain raw instead of becoming guessed common-model fields. Alarm bytes remain
 raw; documented bookmark and gas-slot bits become core events. Uncertain extra
 header fields such as average depth and maximum ppO2 are retained without being
-interpreted. There are no fuzz targets in this owned directory; parent integration
-must add them in the appropriate repository-owned location.
+interpreted. The repository fuzz harness covers this parser; captured replay evidence remains open.
 
 ## Synthetic fixture provenance and validation
 

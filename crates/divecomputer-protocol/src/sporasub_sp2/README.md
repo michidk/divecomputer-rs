@@ -16,8 +16,8 @@ both an unpadded first-free byte and the next aligned record boundary. The state
 until an actual sentinel convention is established.
 
 `parse` returns `ParsedDive`, with core depth, duration, date, water type and sample
-temperatures, plus the exact header and separate heart-rate readings in beats per
-minute. The common model has no heart-rate member. Header temperatures remain
+temperatures and heart rate in beats per minute, plus the exact header and a
+separate timestamped heart-rate list for existing callers. Header temperatures remain
 raw because both their polarity and their offset are disputed; the parser does
 not fill core minimum/maximum temperatures with guessed values. Unknown header
 bytes remain intact. Pure parsing has no device serial; use the identified session

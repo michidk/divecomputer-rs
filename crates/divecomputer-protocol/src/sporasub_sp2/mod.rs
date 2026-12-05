@@ -306,7 +306,7 @@ pub fn extract(memory: &[u8], fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>
     Ok(dives)
 }
 
-/// A heart-rate reading preserved outside the common model, in beats per minute.
+/// A timestamped heart-rate reading in beats per minute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct HeartRate {
@@ -324,7 +324,7 @@ pub struct ParsedDive {
     pub dive: Dive,
     /// Original 32-byte header, retaining unknown and disputed values.
     pub raw_header: [u8; HEADER_SIZE],
-    /// Nonzero heart-rate readings.
+    /// Nonzero heart-rate readings, also available in the common samples.
     pub heart_rates: Vec<HeartRate>,
 }
 
@@ -398,6 +398,8 @@ pub fn parse(data: &[u8]) -> Result<ParsedDive> {
             f64::from((packed >> 14) & 0x3ff) / 10.0 - 20.0,
         ));
         let heart_rate = u8::try_from(packed >> 24).map_err(|_| invalid("heart rate"))?;
+        sample.heart_rate =
+            divecomputer_core::units::HeartRate::from_beats_per_minute(u16::from(heart_rate));
         if heart_rate != 0 {
             heart_rates.push(HeartRate {
                 time: sample.time,

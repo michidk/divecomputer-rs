@@ -460,3 +460,25 @@ fn fit_rejects_bad_correlations_names_and_missing_pressure_identity() -> Result<
     assert_eq!(dive.samples[1].pressures[0].pressure.bar(), 200.0);
     Ok(())
 }
+
+#[test]
+fn fit_heart_rate_preserves_bpm_and_clears_zero_or_invalid_readings() -> Result<()> {
+    let start = 0x40bd_a520;
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        (20, vec![fit_u32(253, start), (3, 2, vec![75])]),
+        (20, vec![fit_u32(253, start + 1), (3, 2, vec![0])]),
+        (20, vec![fit_u32(253, start + 2), (3, 2, vec![255])]),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(
+        dive.samples
+            .iter()
+            .map(|sample| sample
+                .heart_rate
+                .map(divecomputer_core::units::HeartRate::beats_per_minute))
+            .collect::<Vec<_>>(),
+        [Some(75), None, None]
+    );
+    Ok(())
+}

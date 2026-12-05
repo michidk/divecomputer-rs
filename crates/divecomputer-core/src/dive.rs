@@ -7,7 +7,7 @@
 use alloc::{string::String, vec::Vec};
 use core::time::Duration;
 
-use crate::units::{Depth, GasFraction, Pressure, Temperature, Volume};
+use crate::units::{Depth, GasFraction, HeartRate, Pressure, Temperature, Volume};
 
 /// A dive as downloaded, before parsing: the bytes exactly as the device sent them, and
 /// the fingerprint that identifies the dive for incremental downloads.
@@ -271,6 +271,8 @@ pub struct Sample {
     pub depth: Option<Depth>,
     /// Water temperature.
     pub temperature: Option<Temperature>,
+    /// Recorded heart rate in beats per minute; absent when no usable reading exists.
+    pub heart_rate: Option<HeartRate>,
     /// Tank pressures, one entry per tank that reported.
     pub pressures: Vec<TankPressure>,
     /// The ppO₂ the device computed or voted from its sensors.

@@ -2,7 +2,7 @@ use super::{Duration, MARKER, Model, Result, Vec, format, invalid, le32};
 use alloc::{string::ToString, vec};
 use divecomputer_core::{
     dive::{Dive, DiveMode, Event, EventKind, GasMix, Salinity, Sample, Tank, TankPressure},
-    units::{Depth, GasFraction, Pressure, Temperature},
+    units::{Depth, GasFraction, HeartRate, Pressure, Temperature},
 };
 
 /// Host/device correlation captured when command `1A` completes.
@@ -63,7 +63,7 @@ impl Default for ParseOptions {
     }
 }
 /// Sample record preserved with its exact bytes and elapsed time.
-/// This includes heart rate, alarms, bearing, apnea and unknown MISC fields.
+/// This includes alarms, bearing, apnea and unknown MISC fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RawRecord {
@@ -299,6 +299,7 @@ pub fn parse(data: &[u8], model: Model, options: ParseOptions) -> Result<ParsedD
     let slots = header_slots(header, l, &mut dive, freedive)?;
     let mut state = State {
         depth: 0,
+        heart_rate: 0,
         reference: None,
         temperature: None,
         pressure: None,
@@ -313,15 +314,7 @@ pub fn parse(data: &[u8], model: Model, options: ParseOptions) -> Result<ParsedD
         tank_slots: slots.tanks,
         active_gas: None,
     };
-    // MISC gas definitions may follow the samples that refer to their slots.
-    // Discover slot metadata first, without emitting samples or advancing time.
-    let mut metadata_cursor = l.size;
-    while metadata_cursor < data.len() {
-        let record = decode(data, &mut metadata_cursor, l.group)?;
-        if matches!(record.kind, Kind::Misc) {
-            state.apply(record, &mut dive, l.group, freedive)?;
-        }
-    }
+    state.collect_metadata(data, l, &mut dive, freedive)?;
     let mut records = Vec::new();
     let mut cursor = l.size;
     while cursor < data.len() {
@@ -618,6 +611,7 @@ fn add(current: i32, delta: i32) -> Result<i32> {
 }
 struct State {
     depth: i32,
+    heart_rate: u8,
     reference: Option<i32>,
     temperature: Option<i32>,
     pressure: Option<i32>,
@@ -633,12 +627,42 @@ struct State {
     active_gas: Option<usize>,
 }
 impl State {
+    fn collect_metadata(
+        &mut self,
+        data: &[u8],
+        layout: Layout,
+        dive: &mut Dive,
+        freedive: bool,
+    ) -> Result<()> {
+        // MISC definitions can follow samples referring to their gas/tank slots.
+        let mut cursor = layout.size;
+        while cursor < data.len() {
+            let record = decode(data, &mut cursor, layout.group)?;
+            if matches!(record.kind, Kind::Misc) {
+                self.apply(record, dive, layout.group, freedive)?;
+            }
+        }
+        Ok(())
+    }
+    fn heart(&mut self, record: &Record<'_>) -> Result<()> {
+        let value = if matches!(record.kind, Kind::HeartDelta) {
+            add(
+                i32::from(self.heart_rate),
+                signed(record.value, record.bits)?,
+            )?
+        } else {
+            i32::try_from(record.value).map_err(|_| invalid("heart rate range"))?
+        };
+        self.heart_rate = u8::try_from(value).map_err(|_| invalid("heart rate range"))?;
+        Ok(())
+    }
     fn emit(&mut self, dive: &mut Dive) -> Result<()> {
         if dive.samples.len() >= self.max_samples {
             return Err(invalid("sample count limit"));
         }
         let mut sample = Sample::default();
         sample.time = Duration::from_secs(self.time);
+        sample.heart_rate = HeartRate::from_beats_per_minute(u16::from(self.heart_rate));
         let relative = self
             .depth
             .checked_sub(self.reference.unwrap_or(0))
@@ -855,7 +879,8 @@ impl State {
                 }
             }
             Misc => self.apply_misc(r.payload, dive, freedive)?,
-            HeartDelta | HeartAbsolute | Bearing | Apnea => {} // Exact values retained in RawRecord; no invented common-model units.
+            HeartDelta | HeartAbsolute => self.heart(&r)?,
+            Bearing | Apnea => {} // Exact values retained in RawRecord; no invented common-model units.
         }
         Ok(())
     }
