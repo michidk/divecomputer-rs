@@ -91,7 +91,7 @@ A robust host searches all storages and both paths.
 | Write characteristic (H→D) | `6a4e4c80-667b-11e3-949a-0800200c9a66` |
 | Notify characteristic (D→H) | `6a4ecd28-667b-11e3-949a-0800200c9a66` |
 | Older "V0" service | `9b012401-bc30-ce9a-e111-0f67e491abde`, write `df334c80-e6a7-d082-274d-78fc66f85e16`, notify `4acbcd28-7425-868e-f447-915c8f00d0cb` |
-| Newer multi-link service | `6a4e2800-667b-11e3-949a-0800200c9a66` (RX `6a4e2810`…`2814`, same suffix). Not covered here. |
+| Newer multi-link service | `6a4e2800-667b-11e3-949a-0800200c9a66` (notify `6a4e2810`…`2814`, write `6a4e2820`…`2824`, same suffix). See [Multi-link carriage](#multi-link-carriage). |
 | Write type | Write with response |
 | Write size | Frames are split into ATT-sized pieces: 20 bytes at the default MTU, larger after an MTU exchange. The receiver reassembles them by looking for the `0x00` delimiters. |
 | Encryption | None on the V0/V1 service (beyond BLE bonding) |
@@ -469,8 +469,16 @@ position lat/long, 38/39 end position lat/long (sint32 semicircles), 5 sport, 6 
 145 start_n2, 146 end_n2 (uint16 %), 150 min_temperature (sint8 °C), 155 o2_toxicity
 (uint16 OTU), 156 dive_number (uint32).
 
-**lap (19):** 2 start_time, 3/4 start and 5/6 end position. One host uses lap start_time
-as the dive start.
+The parser retains the session start position as the dive location only when both
+coordinates are valid in the same message. Semicircles convert to degrees by
+multiplying by 180 / 2³¹. Zero is a valid coordinate; `7FFFFFFF` is absent.
+Latitude outside −90 to 90 degrees is rejected. End positions remain separate
+metadata and do not replace the recorded start location.
+
+**lap (19):** 254 message_index (uint16), 2 start_time (FIT time), 253 timestamp
+(end FIT time), 7 total_elapsed_time (uint32, milliseconds), 3/4 start and 5/6 end
+position (signed semicircles). These field definitions are **verified** by the public
+FIT SDK profile. One host uses lap start_time as the dive start.
 
 **dive_settings (258):**
 
@@ -630,9 +638,27 @@ Codes 24–27 change the active CCR setpoint: low/high values come from dive_set
 The dive starts on the low setpoint. (**verified** for the codes; **likely** for the
 setpoint interpretation.)
 
-**Several dives in one file:** apnea sessions record many dives in one activity. Each dive
-is closed by a `dive_summary`. Records that follow a `dive_summary` belong to the next dive.
-One host splits the file there. Another reports the file as one dive. **likely**
+**Several dives in one file:** apnea sessions can record many dives in one activity.
+An indexed `dive_summary` with reference_mesg 19 associates its reference_index with a
+lap message_index. A summary referring to session 18 describes the aggregate activity.
+The public profile verifies these reference fields; actual apnea lap production still
+requires captured-device confirmation.
+
+The multi-dive parser uses only explicit indexed lap intervals and their matching
+summaries. It sorts selected laps by start time, rejects missing, duplicate, reversed
+or overlapping intervals and rebases selected samples and events to each lap start.
+Mixed indexed and unindexed dive summaries are rejected to avoid partial results.
+Intervals include their endpoints; when two intervals touch, their shared timestamp
+belongs to the later lap. Surface-gap samples and events are omitted. Lap start GPS
+and elapsed duration are used when present; a matching summary supplies dive number,
+depths and bottom time. Session summary values and tank-summary endpoint pressures
+are not copied into individual dives. Tank endpoints come from selected pressure samples.
+
+The activity parser continues to return one aggregate dive. Unindexed apnea summaries
+also remain aggregated in the multi-dive parser when there are no indexed lap summaries.
+One factual reference reports that a summary closes a dive and the next record starts
+another; the exact unindexed boundary rule is **uncertain**, so the parser does not
+infer boundaries from message order or depth thresholds.
 
 ### Date and time
 
@@ -645,8 +671,17 @@ One host splits the file there. Another reports the file as one dive. **likely**
   - `activity` (34) field 5 `local_timestamp` (type `local_date_time`): offset = local −
     the message's own timestamp.
   - `timestamp_correlation` (162) field 3 `local_timestamp`: same rule.
-  - `device_settings` (2): field 1 utc_offset and field 2 time_offset (uint32, used as
-    signed seconds). Field 2 may be 0 even when local time differs.
+  - `device_settings` (2): field 0 selects an index into time-zone arrays. Field 1
+    is the system-to-UTC offset as uint32. Field 2 is an array of uint32 offsets
+    from the same system-time origin to local time. Subtract field 1 from the
+    selected field 2 value modulo 2³² and interpret the result as signed seconds.
+    Require a valid selected entry and UTC offset; do not infer an active slot.
+    For example, UTC offset 10000 and selected local offset 2800 give −7200 s.
+    Array words follow their FIT definition's byte order. All-FF words are absent.
+    The field numbers, array shape and shared time origin are **verified** by the
+    official SDK profile; the modular signed interpretation is **likely**.
+    Field 2 may be 0 even when local time differs, so activity/correlation values
+    continue to take precedence.
 - One host accepts the resulting zone offset only if it is a multiple of 900 s between
   −12 h and +14 h. **likely**
 
@@ -660,6 +695,67 @@ One host splits the file there. Another reports the file as one dive. **likely**
 - The fields present vary with firmware. Hosts MUST rely on FIT definitions, never on fixed
   offsets.
 
+## Multi-link carriage
+
+The multi-link service multiplexes logical services over a selected GATT pair.
+All integers below are little-endian. Service 1 carries GFDI. Management packets
+start with a zero byte and are not COBS encoded. The client supplies a stable,
+nonzero 64-bit identifier; it must own that identifier for this connection.
+
+| Operation | Packet bytes |
+| --- | --- |
+| Register GFDI | `00 00 client:u64 01 00 reliability:u8` |
+| Registration response | `00 01 client:u64 01 00 status:u8`, followed by response fields |
+| Close GFDI | `00 02 client:u64 01 00 handle:u8` |
+| Close response | `00 03 client:u64 01 00 handle:u8 status:u8` |
+
+Registration status 0 succeeds, 1 rejects the service, 2 requires authentication,
+3 means another client owns the service, and 4 rejects registration. A successful
+response has a nonzero handle, optionally a reliability byte and one additional
+registration-routing byte. An absent reliability byte means ordinary multi-link.
+The request uses reliability 0 for ordinary multi-link or 2 for reliable delivery;
+a nonzero response reliability byte selects reliable delivery. Reliable handles
+are `80` through `87`. Ordinary handles may also have their high bit set, so that
+bit alone cannot select the decoding mode.
+
+Ordinary data packets prepend the negotiated handle to each fragment of the
+existing zero-delimited COBS GFDI stream. With an ATT payload limit of 20 bytes,
+19 bytes remain for each stream fragment. Management packets must fit one ATT
+write. The selected characteristic pair must remain fixed for the connection.
+
+Reliable data packets have a two-byte header followed by a stream fragment:
+
+```
+byte 0: 1hhhrrrr
+byte 1: rrssssss
+```
+
+Here `hhh` is the negotiated handle's low three bits, `rrrrrr` acknowledges the
+next expected peer sequence, and `ssssss` is the outgoing sequence. Both sequence
+counters start at zero and wrap modulo 64. An acknowledgement covers every
+sequence preceding its request number. A packet containing only the header is an
+acknowledgement; its sequence bits are zero. Only the next expected data sequence
+is delivered. Duplicates and out-of-order data cause another acknowledgement of
+the expected sequence, without duplicate delivery. Acknowledgements should arrive
+within about 10–20 ms or after five fragments. Immediate acknowledgement also
+satisfies this bound.
+
+A host may keep only one fragment outstanding. It then accepts its current
+acknowledgement or the next acknowledgement, ignores stale acknowledgements, retries the same fragment and
+sequence after timeout, and buffers incoming fragments while awaiting its own
+acknowledgement. Retries and buffering must be bounded. A canceled or failed write
+requires reconnecting; a canceled wait for incoming data does not advance receive
+state. An overflow is an error, never a successful partial response.
+
+Worked reliable header: handle `83`, acknowledgement 5, sequence 2 produces
+`B1 42`. An acknowledgement-only packet for the same handle and acknowledgement
+is `B1 40`. These values follow directly from the bit fields above and require no
+additional checksum; the enclosed GFDI message retains its CRC.
+
+Confidence: **likely**. The public description includes ordinary multi-link
+captures from a Forerunner 245, not a Descent replay. Authentication and compressed
+file payloads are separate protocols and are not established by this carriage.
+
 ## Open questions
 
 1. Mass-storage PID rule (`0x2000 | model code`?) and the meaning of PID `0003`.
@@ -672,10 +768,13 @@ One host splits the file there. Another reports the file as one dive. **likely**
 5. Meaning of the 5030 system-event payload `00 01 00`, the 5007 filter value 3, and the
    host capability bitmap.
 6. Which firmware requires GFDI authentication (5101+) or the multi-link service
-   `6a4e2800…`. Whether a Descent Mk2 or later accepts the V1 flow described here.
+   `6a4e2800…`. The carriage is described below, but its use by individual Descent
+   models still requires device evidence. Whether a Descent Mk2 or later accepts
+   the V1 flow described here.
 7. Whether compressed (flag bit 0) download transfers are offered by dive watches, and
    their format.
-8. Exact rule for splitting multi-dive (apnea) activities.
+8. Exact boundary rule for unindexed multi-dive apnea summaries and confirmation of
+   indexed lap intervals in captured Descent activities.
 
 ## References
 
@@ -683,8 +782,17 @@ One host splits the file there. Another reports the file as one dive. **likely**
   (protocol, file types and the `Profile.xlsx` message/type definitions; the same profile
   is in Garmin's public SDK repositories, e.g.
   https://github.com/garmin/fit-javascript-sdk, profile version 21.222).
+- Garmin Python FIT SDK profile at commit `055f54749df93bf73179eadcf4c3505dc1305192`,
+  device-settings field types, array selector and time origins; lap indices, start/end
+  times, elapsed milliseconds, start GPS and dive-summary reference fields,
+  https://github.com/garmin/fit-python-sdk/blob/055f54749df93bf73179eadcf4c3505dc1305192/garmin_fit_sdk/profile.py
 - libdivecomputer, Subsurface fork (LGPL-2.1), https://github.com/subsurface/libdc. Used as
   a factual reference only; no code copied.
 - Gadgetbridge (AGPL-3.0), https://codeberg.org/Freeyourgadget/Gadgetbridge. Its Garmin
   GFDI support was used as a factual reference only; no code copied.
 - RevEng CRC catalogue, CRC-16/ARC, https://reveng.sourceforge.io/crc-catalogue/16.htm
+
+- Gadgetbridge public Garmin multi-link and reliable-carriage wire notes,
+  https://gadgetbridge.org/internals/specifics/garmin-protocol/
+- Gadgetbridge revision `87c7c32a6a4aa63b61d88aa817d1063eef656ea7`,
+  https://codeberg.org/Freeyourgadget/Gadgetbridge/src/commit/87c7c32a6a4aa63b61d88aa817d1063eef656ea7

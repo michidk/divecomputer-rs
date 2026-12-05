@@ -158,6 +158,7 @@ fn vendor_exchange_order_generation_and_flow_flags_are_preserved() -> Result<()>
         );
         match generation {
             Pl2303Generation::Legacy => assert_eq!(port.serial.link.resets, [0x83, 2]),
+            Pl2303Generation::Hxn => unreachable!("separate HXN replay"),
             Pl2303Generation::Hx => {
                 assert_eq!(requests.get(11), Some(&ControlRequest::new(0x40, 1, 8, 0)));
             }
@@ -217,6 +218,7 @@ fn purge_uses_variant_reset_and_discards_buffered_input() -> Result<()> {
                 assert_eq!(port.serial.link.resets, [0x83, 2]);
                 assert_eq!(port.serial.link.requests, []);
             }
+            Pl2303Generation::Hxn => unreachable!("separate HXN replay"),
             Pl2303Generation::Hx => {
                 assert_eq!(port.serial.link.resets, []);
                 assert_eq!(
@@ -298,5 +300,75 @@ fn interrupted_configuration_or_purge_requires_reconnection() -> Result<()> {
         port.serial.link.wait = false;
         assert!(run(port.write(&[1])).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn hxn_uses_distinct_registers_and_preserves_unrelated_flow_flags() -> Result<()> {
+    let mut port = port(Pl2303Generation::Hxn)?;
+    assert_eq!(
+        port.serial.link.requests,
+        [
+            ControlRequest::new(0x40, 0x80, 7, 3),
+            ControlRequest::new(0x21, 0x20, 0, 0),
+            ControlRequest::new(0x21, 0x22, 0, 0),
+            ControlRequest::new(0xc0, 0x81, 10, 0),
+            ControlRequest::new(0x40, 0x80, 10, 0xbf),
+        ]
+    );
+    assert_eq!(port.serial.link.resets, []);
+    port.serial.pending = vec![1, 2];
+    port.serial.link.requests.clear();
+    run(port.purge())?;
+    assert_eq!(port.serial.pending, []);
+    assert_eq!(
+        port.serial.link.requests,
+        [ControlRequest::new(0x40, 0x80, 7, 3)]
+    );
+    port.serial.link.input.push_back(vec![5, 6]);
+    let mut buffer = [0; 2];
+    assert_eq!(run(port.read(&mut buffer, Duration::from_secs(1)))?, 2);
+    assert_eq!(buffer, [5, 6]);
+    run(port.set_dtr(true))?;
+    assert_eq!(
+        port.serial.link.requests.last(),
+        Some(&ControlRequest::new(0x21, 0x22, 1, 0))
+    );
+    Ok(())
+}
+#[test]
+fn hxn_short_register_reply_and_interrupted_reset_prevent_further_io() -> Result<()> {
+    let mut link = Link {
+        read_size: 0,
+        ..Link::default()
+    };
+    assert!(
+        run(Pl2303::open(
+            &mut link,
+            Timer::default(),
+            Pl2303Generation::Hxn,
+            (0x83, 2),
+            64,
+            SerialSettings::new(9600)?
+        ))
+        .is_err()
+    );
+    assert_eq!(
+        link.requests.last(),
+        Some(&ControlRequest::new(0xc0, 0x81, 10, 0))
+    );
+    let mut port = port(Pl2303Generation::Hxn)?;
+    port.serial.link.wait = true;
+    {
+        let mut future = pin!(port.purge());
+        assert!(
+            future
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    port.serial.link.wait = false;
+    assert!(run(port.write(&[1])).is_err());
     Ok(())
 }

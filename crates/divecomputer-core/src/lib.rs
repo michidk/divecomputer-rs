@@ -10,6 +10,7 @@
 //! [Dive Computer Protocols](https://michidk.github.io/divecomputer-rs/) documentation.
 
 #![no_std]
+#![forbid(unsafe_code)]
 
 extern crate alloc;
 

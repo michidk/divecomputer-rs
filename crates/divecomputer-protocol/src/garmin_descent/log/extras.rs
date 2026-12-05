@@ -43,6 +43,11 @@ impl Context {
                     context.low = pressure(fields, 23)?.or(context.low);
                     context.high = pressure(fields, 26)?.or(context.high);
                 }
+                2 => {
+                    if let Some(offset) = device_zone(fields)? {
+                        set_zone(&mut zone, 1, offset)?;
+                    }
+                }
                 34 | 162 => {
                     if let (Some(local), Some(utc)) =
                         (number(fields, if kind == 34 { 5 } else { 3 }), time)
@@ -181,6 +186,23 @@ fn pressure(fields: &[Field<'_>], field: u8) -> Result<Option<Pressure>> {
     number(fields, field)
         .map(|value| super::as_f64(value).map(|value| Pressure::from_bar(value / 100.0)))
         .transpose()
+}
+fn device_zone(fields: &[Field<'_>]) -> Result<Option<i64>> {
+    let Some(active) = number(fields, 0) else {
+        return Ok(None);
+    };
+    let active = usize::try_from(active).map_err(|_| invalid("active time zone"))?;
+    let Some(utc) = number(fields, 1) else {
+        return Ok(None);
+    };
+    let utc = u32::try_from(utc).map_err(|_| invalid("system-to-UTC offset"))?;
+    let Some(local) = fit::u32_at(fields, 2, active)? else {
+        return Ok(None);
+    };
+    // Both offsets share the device's system-time origin. Retain the signed
+    // modular difference when a negative offset is encoded as uint32.
+    let seconds = i32::from_ne_bytes(local.wrapping_sub(utc).to_ne_bytes());
+    Ok(Some(i64::from(seconds)))
 }
 fn set_zone(zone: &mut Option<(u8, i32)>, rank: u8, seconds: i64) -> Result<()> {
     let offset = i32::try_from(seconds).map_err(|_| invalid("UTC offset"))?;

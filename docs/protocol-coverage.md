@@ -21,8 +21,8 @@ units and required caller policies. Native serial, HID and raw USB library backe
 Linux BlueZ BLE has synthetic D-Bus replay coverage. Windows/macOS BLE UART
 backends now have source and synthetic role/limit tests; native CI validates the OS
 API integration. Ordered native dual-channel connections and the shared OSTC
-credit adapter are implemented. Automatic native family dispatch and additional
-auxiliary control routes remain open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
+credit adapter are implemented. Native auxiliary data/control routes are also implemented for Solar Link/Z1.
+Automatic native family dispatch remains open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
 mounted-file access. Experimental IrDA link and USB dongle adapters need hardware
 validation; traits alone do not establish device compatibility.
 
@@ -108,7 +108,8 @@ complete dives from the circular log. `Shearwater::connect_predator` identifies 
 devices from the cached dump without requiring Petrel data-item commands. Synthetic
 tests exercise wrapping, incremental fingerprints, cancellation and overwritten data.
 The serial byte order follows the existing block parser and remains unconfirmed on
-hardware. No concrete native RFCOMM backend or captured Predator replay is supplied. Petrel-family
+hardware. A direct Linux/Windows RFCOMM backend now composes with the byte-stream session;
+captured Predator replay is still absent. Petrel-family
 session tests simulate a Perdix 2 identity, generate dive bytes, and exercise byte
 stream and BLE framing variants. They are simulations, not recorded device replays.
 They do not attest every recognized model or firmware. A simulated RFCOMM-shaped
@@ -197,11 +198,11 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    session evidence and reviewed model coverage.
 2. **P0: provide the concrete transport routes.** Browser BLE is implemented for
    selected families. Library backends now cover OS serial including exposed SPP ports,
-   HID, raw USB, BLE UART, FTDI/CP210x/pre-HXN PL2303/CDC adapters and read-only
+   HID, raw USB, BLE UART, FTDI/CP210x/Legacy-HX-HXN PL2303/CDC adapters and read-only
    mounted files, SCSI/BOT, FAT and standard PTP/MTP. Experimental IrDA link and
-   dongle paths also exist. Remaining work includes additional auxiliary BLE control routes,
-   automatic device/interface dispatch, HXN and hardware validation. OS-exposed
-   SPP is distinct from a direct RFCOMM backend. Verify timeouts, cancellation,
+   dongle paths also exist. Remaining work includes
+   automatic device/interface dispatch and hardware validation. OS-exposed
+   SPP and the direct Linux/Windows RFCOMM backend are separate paths. Verify timeouts, cancellation,
    disconnects and partial reads on actual devices.
 3. **P1: finish model-specific behavior in shared groups.** Pelagic Atom2,
    DiveSystem/Ratio, Uwatec Smart, Suunto and Mares have partial implementations.
@@ -210,10 +211,15 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    the Mares object and binary-memory downloads distinct. Module READMEs identify
    unresolved field semantics and unsupported variants.
 4. **P1: complete the less common routes.** Garmin has FIT parsing, mounted-file
-   protocol support and a GFDI BLE implementation; authenticated, multilink and
-   compressed GFDI variants and device-settings clock arrays remain incomplete.
+   protocol support and a GFDI BLE implementation; authenticated and
+   compressed GFDI variants remain incomplete. Multi-link and reliable multi-link
+   carriages now include registration, bounded retransmission, receive ordering
+   and scoped close; browser routing selects their documented characteristic pairs. Device-settings clock arrays now
+   supply a lower-priority zone using the explicit active slot.
    FIT pod mappings, local timestamp correlations and CCR setpoint alerts are
-   implemented. Divesoft has BLE, DLF and file downloads, including tank geometry,
+   implemented. Explicit indexed apnea laps expand into separate recordings in
+   the parser, browser, backup import and open-format export; unindexed activities
+   remain aggregated. Divesoft has BLE, DLF and file downloads, including tank geometry,
    transmitter pressure mapping and the documented firmware gas-ID repair. XDeep/Genz storage and Tusa/Z1 BLE require explicit policies
    for disputed layouts. Add actual device captures before claiming these routes
    work with the source-advertised models.

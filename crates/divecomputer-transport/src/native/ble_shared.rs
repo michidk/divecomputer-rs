@@ -104,6 +104,72 @@ pub(super) async fn receive_packet(
     }
     packet.ok_or(Error::Disconnected)
 }
+/// Ordered notifications from a single OS stream, collected before subscriptions.
+pub(super) struct NotificationInbox {
+    incoming: mpsc::Receiver<Vec<u8>>,
+    overflow: std::sync::Arc<AtomicBool>,
+    listener: tokio::task::JoinHandle<()>,
+}
+impl NotificationInbox {
+    pub(super) fn collect(
+        stream: impl futures_util::Stream<Item = Result<Vec<u8>>> + Send + 'static,
+    ) -> Self {
+        use futures_util::StreamExt;
+        let (sender, incoming) = mpsc::channel(256);
+        let overflow = std::sync::Arc::new(AtomicBool::new(false));
+        let failed = std::sync::Arc::clone(&overflow);
+        let listener = tokio::spawn(async move {
+            let mut stream = core::pin::pin!(stream);
+            while let Some(packet) = stream.next().await {
+                let Ok(packet) = packet else {
+                    failed.store(true, Ordering::Release);
+                    break;
+                };
+                if packet.is_empty() || packet.len() > 65536 || sender.try_send(packet).is_err() {
+                    failed.store(true, Ordering::Release);
+                    break;
+                }
+            }
+        });
+        Self {
+            incoming,
+            overflow,
+            listener,
+        }
+    }
+    pub(super) fn ready(&self) -> Result<()> {
+        if self.overflow.load(Ordering::Acquire) {
+            return Err(Error::Transport(
+                "BLE merged notification queue failed".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub(super) async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
+        receive_packet(&mut self.incoming, &self.overflow, timeout).await
+    }
+    pub(super) fn purge(&mut self) -> Result<()> {
+        for _ in 0..256 {
+            if self.incoming.try_recv().is_err() {
+                break;
+            }
+        }
+        if self.overflow.load(Ordering::Acquire) || !self.incoming.is_empty() {
+            return Err(Error::Transport(
+                "BLE merged notification queue failed".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub(super) fn stop(&self) {
+        self.listener.abort();
+    }
+}
+impl Drop for NotificationInbox {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
 pub(super) fn select_roles(
     characteristics: &[Characteristic],
     mode: BleWriteMode,
@@ -307,6 +373,50 @@ mod tests {
                 .unwrap()
                 .command
         );
+    }
+    #[test]
+    fn ordered_inbox_drains_small_os_buffer_during_subscription() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            // Match an OS notification stream with a small broadcast queue whose
+            // adapter hides lag errors. The collector must run during setup.
+            let (sender, receiver) = tokio::sync::broadcast::channel(16);
+            let source = futures_util::stream::unfold(receiver, |mut receiver| async {
+                receiver
+                    .recv()
+                    .await
+                    .ok()
+                    .map(|packet| (Ok(packet), receiver))
+            });
+            let mut inbox = NotificationInbox::collect(source);
+            for value in 0..64u8 {
+                sender.send(vec![value]).unwrap();
+                tokio::task::yield_now().await;
+            }
+            for value in 0..64u8 {
+                assert_eq!(
+                    inbox.receive(Duration::from_secs(1)).await.unwrap(),
+                    [value]
+                );
+            }
+        });
+    }
+    #[test]
+    fn ordered_inbox_reports_overflow_before_delivering_a_partial_response() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let source = futures_util::stream::iter((0..257).map(|_| Ok(vec![1])));
+            let mut inbox = NotificationInbox::collect(source);
+            tokio::task::yield_now().await;
+            assert!(inbox.ready().is_err());
+            assert!(inbox.receive(Duration::from_secs(1)).await.is_err());
+        });
     }
     #[test]
     fn notification_receive_cancellation_retains_packet_boundaries() {

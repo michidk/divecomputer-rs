@@ -190,7 +190,7 @@ One implementation per transport kind wherever a crate covers native and web:
 | Kind | Native backend | Browser backend | Notes |
 |------|----------------|-----------------|-------|
 | Raw USB | `nusb` workers | `web-sys` WebUSB | Vendor control writes and bounded bulk input; Atomic Cobalt uses configuration 1, interface 0, endpoint 2 |
-| USB-serial chips | Direct FT232B/R, CP210x and CDC ACM adapters over duplex nusb | Web Serial through the OS driver; explicit duplex WebUSB for FTDI/CP210x | Pre-HXN PL2303 has an explicit generation adapter; HXN and browser CDC purge remain open |
+| USB-serial chips | Direct FT232B/R, CP210x and CDC ACM adapters over duplex nusb | Web Serial through the OS driver; explicit duplex WebUSB for FTDI/CP210x | PL2303 has an explicit Legacy/HX/HXN generation adapter; browser CDC purge remains open |
 | Serial (OS driver) | `serial2` plus `blocking` workers | `web-sys` Web Serial | Also Bluetooth classic SPP on both sides |
 | USB HID | `hidapi` workers | `web-sys` WebHID | `WebHidLink` implements `PacketLink` for Suunto and Uwatec report conventions; native `NativeHid` shares those conventions |
 | BLE | Linux BlueZ through `zbus`; Windows/macOS through `btleplug` | `web-sys` Web Bluetooth | `rblue` (both) is too young today; revisit |
@@ -446,8 +446,9 @@ The PL2303 wrapper reuses the common CDC byte stream and serial controls. Its
 constructor performs specification-driven vendor reads/writes, validates every
 one-byte reply and selects legacy endpoint halt clearing or HX pipe reset.
 Automatic flow control is disabled while preserving unrelated low register bits.
-Only explicit standard rates are accepted. HXN, multi-port devices and interrupt
-status reporting remain open.
+Only explicit standard rates are accepted. HXN uses separate vendor requests,
+a combined pipe reset and a masked flow-register update. Multi-port devices and
+interrupt status reporting remain open.
 
 Endpoint halt clearing uses a separate `EndpointReset` capability. Native USB calls
 the opened endpoint's `clear_halt`, and WebUSB calls `clearHalt`; both reset host
@@ -467,7 +468,7 @@ Bounded scans retain each adapter with its peripheral handle through connection 
 cleanup. UART role selection and cancellation-safe notification reads are shared
 with Linux. Writes obey both the requested payload limit and the reported ATT MTU.
 All native BLE backends require Tokio; protocol crates remain runtime-independent.
-Hardware replay and auxiliary control-characteristic routes remain open.
+Hardware replay remains open.
 
 The shared sample model retains nonzero heart rates in beats per minute. Garmin FIT,
 Uwatec Smart byte-prefix absolute/delta records and Sporasub SP2 populate this field.
@@ -491,3 +492,48 @@ must select acknowledged credit writes and data writes without response, and mus
 subscribe credits before data. Automatic profile selection and hardware validation
 remain open. Linux tests exercise two synthetic GATT channels over actual private
 D-Bus traffic; they do not establish device compatibility.
+
+
+`AuxiliaryPacketLink` describes a separate unacknowledged control writer whose
+notifications join the data inbox in transport arrival order. Native Solar Link/Z1
+hosts select exact data/control UUIDs with `connect_auxiliary_channels` on Linux or
+`connect_device_auxiliary` on Windows/macOS. A single OS signal/notification stream
+is captured before connection and subscriptions; independent per-channel listeners
+are then discarded. The two channels retain one connection owner, bounded inboxes,
+cancellation-safe reads and awaited stop/disconnect cleanup. The browser implements
+the same core capability. `tusa_dc_solar_link::AuxiliaryLink` adapts either backend
+to the existing protocol session. Generation, index offset and marker policy remain
+explicit because their device layouts are provisional. Linux coverage uses actual
+private D-Bus messages from a synthetic service, including interleaved notifications
+emitted during subscription; hardware replay remains open.
+
+
+Garmin GFDI can use an ordinary UART carriage or the registered multi-link GATT
+service. The protocol's `Multilink` adapter owns one GFDI service handle, supports
+ordinary and reliable framing, and keeps one fragment outstanding for reliable
+writes. Sequence counters wrap modulo 64, retries update their receive ACK, and
+incoming fragments are retained during writes within explicit byte/packet limits.
+A failed or canceled write poisons the carriage. Closing drains acknowledgements
+for an abandoned fragment before validating the scoped management response.
+Browser discovery tries documented GATT pairs and registers GFDI before transfer.
+Synthetic replays and a state-machine fuzz target cover these paths; Descent
+firmware compatibility, authentication and compressed transfers remain open.
+
+
+Garmin's `parse_dives` expands explicitly indexed apnea lap intervals with matching
+summaries while retaining `parse` as the aggregate activity API. It validates
+compressed and full lap-end timestamps, ignores unselected lap fields, partitions
+samples/events once and rebases them to recorded lap starts. The browser emits a
+`recordings` array per raw activity. Backup import displays those recordings, and
+DiveJSON/UDDF export expands each raw activity once. Raw backups retain one copy
+of each unchanged FIT file. Unindexed apnea activities remain aggregated.
+
+
+Native Linux/Windows RFCOMM uses a caller-selected Bluetooth address and channel,
+without an OS serial-port mapping. `NativeRfcomm` implements the shared byte-stream
+trait with worker-based socket I/O, explicit deadlines, retained canceled reads,
+poisoned failed writes and awaited close. `socket2` and `async-io` keep it independent
+of a caller runtime. Platform socket-address construction is the single private
+unsafe exception; other crates retain crate-level `forbid(unsafe_code)`. OS pairing
+and SDP discovery remain host responsibilities. Loopback OS socket tests and ABI
+checks are synthetic transport evidence, with Bluetooth hardware validation open.

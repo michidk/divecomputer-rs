@@ -22,7 +22,8 @@ pub mod hid;
         feature = "serial-native",
         feature = "hid-native",
         feature = "usb-native",
-        feature = "ble-native"
+        feature = "ble-native",
+        feature = "rfcomm-native"
     ),
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 ))]

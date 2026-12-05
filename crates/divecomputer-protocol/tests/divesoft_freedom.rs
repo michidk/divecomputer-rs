@@ -101,9 +101,10 @@ fn published_frames_and_checked_dlf() -> Result<()> {
 #[test]
 fn list_download_replay_and_header_mismatch() -> Result<()> {
     run(async {
-        for mismatch in [false, true] {
+        for (mismatch, accepted) in [(false, 0u16), (false, 1), (true, 0), (true, 1)] {
             let raw = record();
             let mut connected = vec![0; 36];
+            connected[..2].copy_from_slice(&accepted.to_le_bytes());
             connected[2] = 1;
             let mut listing = 7u32.to_le_bytes().to_vec();
             listing.extend([42; 20]);
@@ -395,4 +396,25 @@ fn tank_geometry_sentinels_remain_absent() -> Result<()> {
         assert_eq!(dive.tanks[0].working_pressure, None);
     }
     Ok(())
+}
+
+#[test]
+fn unknown_connected_negotiation_values_are_rejected() -> Result<()> {
+    run(async {
+        for accepted in [2u16, u16::MAX] {
+            let mut connected = vec![0; 36];
+            connected[..2].copy_from_slice(&accepted.to_le_bytes());
+            let result = Session::connect(
+                Link {
+                    input: VecDeque::from([reply(1, 3, &connected)]),
+                    writes: VecDeque::from([encode(1, 0, true, 2, b"\x01\x00dcrs")?]),
+                },
+                "dcrs",
+                4096,
+            )
+            .await;
+            assert!(result.is_err());
+        }
+        Ok(())
+    })
 }

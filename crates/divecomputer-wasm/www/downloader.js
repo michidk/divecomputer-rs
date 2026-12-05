@@ -23,9 +23,10 @@ try {
   const shearwaterServiceUuid = bindings.shearwaterServiceUuid;
   // Keep the previous generated build usable while source changes await a rebuild.
   const profiles = bindings.bluetoothProfiles?.() ?? [{ family: "shearwater", service: shearwaterServiceUuid() }];
-  const parseDeviceDive = (data, metadata) => bindings.parseDeviceDive
-    ? bindings.parseDeviceDive(data, metadata)
-    : legacyBinding("parseShearwaterDive", metadata, data);
+  const parseDeviceDive = (data, metadata) => bindings.parseDeviceDives
+    ? bindings.parseDeviceDives(data, metadata)
+    : bindings.parseDeviceDive ? bindings.parseDeviceDive(data, metadata)
+      : legacyBinding("parseShearwaterDive", metadata, data);
   const downloadDevice = bindings.downloadDevice ?? ((device, _family, fingerprint, callback) => bindings.downloadShearwater(device, fingerprint, callback));
   const exportDeviceDiveJson = bindings.exportDeviceDiveJson ?? ((dives, metadata) => legacyBinding("exportDiveJson", metadata, dives));
   const exportDeviceUddf = bindings.exportDeviceUddf ?? ((dives, metadata) => legacyBinding("exportUddf", metadata, dives));
@@ -134,7 +135,15 @@ try {
     status.classList.toggle("error", isError);
   };
 
-  function addRow(dive, index) {
+  function recordingCount(records) {
+    return records.reduce((count, raw) => count + (raw.recordings?.length ?? 1), 0);
+  }
+  function addRow(raw) {
+    for (const parsed of raw.recordings ?? [raw.dive]) {
+      addRecordingRow({ ...raw, dive: parsed }, rows.children.length);
+    }
+  }
+  function addRecordingRow(dive, index) {
     const start = dive.dive?.start?.replace("T", " ") ?? "Unknown";
     const row = rows.insertRow();
     const parsed = dive.dive;
@@ -187,7 +196,7 @@ try {
       saveButton.hidden = false;
       saveDiveJsonButton.hidden = saveUddfButton.hidden = !result.dives.some((dive) => dive.dive);
       const failed = result.dives.filter((dive) => !dive.dive).length;
-      setStatus(`Opened ${result.dives.length} dives from ${file.name}.${failed ? ` ${failed} could not be parsed; their raw data is preserved in the JSON download.` : ""}`);
+      setStatus(`Opened ${recordingCount(result.dives)} dives from ${file.name}.${failed ? ` ${failed} could not be parsed; their raw data is preserved in the JSON download.` : ""}`);
     } catch (error) {
       result = null;
       setStatus(`Import failed: ${error.message}`, true);
@@ -321,14 +330,15 @@ try {
         result.dives.push(dive);
         updateSaveButtons();
       }
-      addRow(dive, count++);
+      addRow(dive);
+      count += dive.recordings?.length ?? 1;
       setStatus(`Downloading… ${count} dive${count === 1 ? "" : "s"} so far`);
     };
   }
   function completeDownload(deviceName) {
     result.deviceName = deviceName;
     const cleanup = result.cleanupWarning ? ` ${result.cleanupWarning}. The downloaded logs are available to save.` : "";
-    setStatus(`${result.model}, serial ${result.serial ?? "unknown"}, firmware ${result.firmware || "unknown"}: ${result.dives.length} dives downloaded.${cleanup}`, Boolean(result.cleanupWarning));
+    setStatus(`${result.model}, serial ${result.serial ?? "unknown"}, firmware ${result.firmware || "unknown"}: ${recordingCount(result.dives)} dives downloaded.${cleanup}`, Boolean(result.cleanupWarning));
     updateSaveButtons();
   }
   function restorePrevious(previousResult) {
@@ -341,8 +351,8 @@ try {
   }
   function preservedMessage(previousResult) {
     return result?.incomplete
-      ? ` ${result.dives.length} dives received before interruption. Use Save raw dives (JSON) to keep them, including parser errors.`
-      : previousResult ? ` Previous ${previousResult.dives.length} dives are still available to save.` : "";
+      ? ` ${recordingCount(result.dives)} dives received before interruption. Use Save raw dives (JSON) to keep them, including parser errors.`
+      : previousResult ? ` Previous ${recordingCount(previousResult.dives)} dives are still available to save.` : "";
   }
   function serialMetadata(choice) {
     if (choice.metadata.family === "suunto-d9") {
@@ -500,7 +510,7 @@ try {
       const text = exporter(parsed.map((dive) => dive.data), result);
       save(text, type, `${result.family}-${result.serial}.${extension}`);
       const skipped = result.dives.length - parsed.length;
-      setStatus(`Saved ${parsed.length} dives as ${format}${skipped ? `; ${skipped} that failed to parse were left out` : ""}.`);
+      setStatus(`Saved ${recordingCount(parsed)} dives as ${format}${skipped ? `; ${skipped} that failed to parse were left out` : ""}.`);
     } catch (error) {
       setStatus(`${format} export failed: ${error.message}`, true);
     }

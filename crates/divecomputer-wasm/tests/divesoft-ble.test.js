@@ -27,8 +27,8 @@ function simulated({v2=false,count=1,compression=0,mismatch=false,model=19}={}){
   };
   return {device,write,notify,commands,raw,version,mark};
 }
-for(const v2 of [false,true])test(`Divesoft BLE log v${v2?2:1} preserves version and independent log serial`,async()=>{
-  const fake=simulated({v2,count:300}),result=await downloadDevice(fake.device,"divesoft-freedom",null,null);
+for(const v2 of [false,true])for(const compression of [0,1])test(`Divesoft BLE log v${v2?2:1} negotiation ${compression} preserves version and independent log serial`,async()=>{
+  const fake=simulated({v2,count:300,compression}),result=await downloadDevice(fake.device,"divesoft-freedom",null,null);
   expect(result).toMatchObject({modelCode:19,firmware:"1.2.3 build 123"});expect(result.parserContext.route).toEqual({kind:"ble",version:Array.from(fake.version)});
   expect(result.dives).toHaveLength(1);const record=result.dives[0];expect(record.data).toEqual(fake.raw);expect(record.parseError).toBeUndefined();expect(record.dive.samples).toHaveLength(300);
   expect(record.dive.device.serial).toBe(v2?"LOG000123456":"ABCDE00000123456");expect(readSavedDives(backup(result),parseDeviceDive).dives[0].dive).toEqual(record.dive);
@@ -37,7 +37,7 @@ for(const v2 of [false,true])test(`Divesoft BLE log v${v2?2:1} preserves version
   const wrong=JSON.parse(backup(result));wrong.dives[0].fingerprint="00000000";expect(()=>readSavedDives(JSON.stringify(wrong),parseDeviceDive)).toThrow("20 bytes");
 });
 test("Divesoft BLE fingerprint stops before dive data reads",async()=>{const fake=simulated(),result=await downloadDevice(fake.device,"divesoft-freedom",Uint8Array.from(fake.mark),null);expect(result.dives).toHaveLength(0);expect(fake.commands).toEqual([2,4,66]);});
-test("Divesoft rejects compression, unknown BLE models, and changed headers with cleanup",async()=>{
-  for(const [options,error] of [[{compression:1},"compression"],[{model:2},"BLE model"],[{mismatch:true},"header or length"]]){const fake=simulated(options);await expect(downloadDevice(fake.device,"divesoft-freedom",null,null)).rejects.toThrow(error);expect(fake.device.gatt.connected).toBe(false);expect(fake.notify.listeners).toBe(0);}
+test("Divesoft rejects unknown negotiation values, unknown BLE models, and changed headers with cleanup",async()=>{
+  for(const [options,error] of [[{compression:2},"compression"],[{model:2},"BLE model"],[{mismatch:true},"header or length"]]){const fake=simulated(options);await expect(downloadDevice(fake.device,"divesoft-freedom",null,null)).rejects.toThrow(error);expect(fake.device.gatt.connected).toBe(false);expect(fake.notify.listeners).toBe(0);}
 });
 test("Divesoft raw callback survives a host callback exception",async()=>{const fake=simulated();let saved;await expect(downloadDevice(fake.device,"divesoft-freedom",null,record=>{saved=record;throw new Error("callback failed");})).rejects.toThrow("callback failed");expect(saved.data).toEqual(fake.raw);expect(fake.device.gatt.connected).toBe(false);});

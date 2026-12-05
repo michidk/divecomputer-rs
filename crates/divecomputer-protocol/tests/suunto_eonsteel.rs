@@ -665,3 +665,109 @@ fn rejects_exponentially_expanding_descriptor_graph() {
     raw.extend(file);
     assert!(parse(&raw).is_err());
 }
+
+#[test]
+fn gas_edit_events_preserve_operation_and_index_without_mutating_header_gases() -> Result<()> {
+    use divecomputer_core::dive::EventKind;
+    let mut file = sbem();
+    scalar(
+        &mut file,
+        20,
+        "Samples.Sample.Events+GasEdit.InsertGasNumber",
+        "uint16",
+    );
+    scalar(
+        &mut file,
+        21,
+        "Samples.Sample.Events+GasEdit.RemoveGasNumber",
+        "uint16",
+    );
+    scalar(
+        &mut file,
+        22,
+        "Samples.Sample.Events.GasSwitch.GasNumber",
+        "uint16",
+    );
+    field(&mut file, 20, &2u16.to_le_bytes());
+    field(&mut file, 21, &1u16.to_le_bytes());
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 7, &500u16.to_le_bytes());
+    field(&mut file, 22, &1u16.to_le_bytes());
+    let dive = parse(&raw(&file))?;
+    assert_eq!(dive.gas_mixes.len(), 1);
+    assert_eq!(dive.events.len(), 3);
+    assert_eq!(
+        dive.events[0].kind,
+        EventKind::Vendor {
+            code: 20 << 16,
+            value: 2
+        }
+    );
+    assert_eq!(
+        dive.events[1].kind,
+        EventKind::Vendor {
+            code: 21 << 16,
+            value: 1
+        }
+    );
+    assert_eq!(dive.events[2].kind, EventKind::GasSwitch { gas_mix: 0 });
+    assert_eq!(
+        dive.samples[2]
+            .depth
+            .map(divecomputer_core::units::Depth::metres),
+        Some(5.0)
+    );
+    scalar(
+        &mut file,
+        20,
+        "Samples.Sample.Events+GasEdit.InsertGasNumber",
+        "uint32",
+    );
+    field(&mut file, 20, &65_536u32.to_le_bytes());
+    assert!(parse(&raw(&file)).is_err());
+    Ok(())
+}
+
+#[test]
+fn custom_setpoint_configuration_waits_for_explicit_selection() -> Result<()> {
+    use divecomputer_core::units::Pressure;
+    let mut file = sbem();
+    scalar(&mut file, 20, "Header.Diving.LowSetPoint", "uint32");
+    scalar(&mut file, 21, "Header.Diving.HighSetPoint", "uint32");
+    scalar(
+        &mut file,
+        22,
+        "Samples.Sample.Events.SetPoint.Type",
+        "enum:7=High,8=Low,9=Custom,10=Unrecognized",
+    );
+    scalar(
+        &mut file,
+        23,
+        "Samples.Sample.Events.Events.SetPoint.PO2",
+        "uint32",
+    );
+    field(&mut file, 20, &70_000u32.to_le_bytes());
+    field(&mut file, 21, &130_000u32.to_le_bytes());
+    field(&mut file, 22, &[7]);
+    field(&mut file, 23, &110_000u32.to_le_bytes());
+    assert_eq!(
+        parse(&raw(&file))?.samples[1].setpoint.map(Pressure::bar),
+        Some(1.3)
+    );
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 22, &[9]);
+    field(&mut file, 23, &120_000u32.to_le_bytes());
+    field(&mut file, 22, &[10]);
+    assert_eq!(
+        parse(&raw(&file))?.samples[2].setpoint.map(Pressure::bar),
+        Some(1.1)
+    );
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 22, &[8]);
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 22, &[9]);
+    let dive = parse(&raw(&file))?;
+    assert_eq!(dive.samples[3].setpoint.map(Pressure::bar), Some(0.7));
+    assert_eq!(dive.samples[4].setpoint.map(Pressure::bar), Some(1.2));
+    Ok(())
+}

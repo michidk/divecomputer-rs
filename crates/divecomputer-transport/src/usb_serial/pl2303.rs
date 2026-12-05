@@ -1,4 +1,4 @@
-//! Pre-HXN PL2303 initialization from serial transport specification section 2.3.
+//! PL2303 generation-specific initialization from serial transport specification section 2.3.
 //! Common line coding and byte-stream behavior remain in the shared USB UART adapter.
 use super::{Bridge, CONTROL_TIMEOUT, UsbSerial, line_format};
 use Initialization::{Read, Write};
@@ -10,11 +10,22 @@ use divecomputer_core::{
         EndpointReset, MonotonicClock, SerialControl, SerialSettings,
     },
 };
+/// HXN register and masks, serial transport specification section 2.3.
+const HXN_PIPE_RESET: u16 = 7;
+const HXN_RESET_BOTH: u16 = 3;
+struct FlowRegisters {
+    read_request: u8,
+    write_request: u8,
+    read_register: u16,
+    write_register: u16,
+    clear: u8,
+    set: u8,
+}
 enum Initialization {
     Read(u16),
     Write(u16, u16),
 }
-/// Explicit pre-HXN register and pipe-reset convention. No chip detection is inferred.
+/// Explicit register and pipe-reset convention. No chip detection is inferred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Pl2303Generation {
@@ -22,10 +33,34 @@ pub enum Pl2303Generation {
     Legacy,
     /// Pre-HXN HX-family chips, using vendor pipe resets and initialization value 44.
     Hx,
+    /// HXN chips, using distinct vendor requests and reset/flow registers.
+    Hxn,
 }
-/// A pre-HXN PL2303 stream with checked vendor initialization and no automatic flow control.
+impl Pl2303Generation {
+    fn flow_registers(self) -> FlowRegisters {
+        match self {
+            Self::Hxn => FlowRegisters {
+                read_request: 0x81,
+                write_request: 0x80,
+                read_register: 0x0a,
+                write_register: 0x0a,
+                clear: 0x1c,
+                set: 0x1c,
+            },
+            Self::Legacy | Self::Hx => FlowRegisters {
+                read_request: 1,
+                write_request: 1,
+                read_register: 0x80,
+                write_register: 0,
+                clear: 0xf0,
+                set: 0,
+            },
+        }
+    }
+}
+/// A PL2303 stream with checked vendor initialization and no automatic flow control.
 /// The host verifies device generation, interface zero and selected bulk endpoints.
-/// HXN, multi-port variants, interrupt status and arbitrary divisor rates remain unsupported.
+/// Multi-port variants, interrupt status and arbitrary divisor rates remain unsupported.
 /// Canceled operations poison the shared stream. Retain borrowed USB handles for cleanup.
 pub struct Pl2303<L, C> {
     serial: UsbSerial<L, C>,
@@ -42,7 +77,7 @@ impl<L, C> Pl2303<L, C> {
 impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset, C: MonotonicClock>
     Pl2303<L, C>
 {
-    /// Initializes a selected pre-HXN chip and configures serial framing.
+    /// Initializes a selected chip and configures serial framing.
     /// `endpoints` contains full bulk IN and OUT addresses. `packet_size` is the
     /// actual IN packet size. Writes use a two-second timeout. Interface zero is required.
     /// Pass a borrowed USB backend so initialization errors cannot prevent cleanup.
@@ -71,6 +106,21 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset
             CONTROL_TIMEOUT,
         )?;
         serial.poisoned = true;
+        let mut port = Self {
+            serial,
+            generation,
+            endpoints,
+        };
+        port.initialize().await?;
+        port.reset_pipes().await?;
+        port.serial.poisoned = false;
+        port.configure(settings).await?;
+        Ok(port)
+    }
+    async fn initialize(&mut self) -> Result<()> {
+        if self.generation == Pl2303Generation::Hxn {
+            return Ok(());
+        }
         // The sequence is data from the specification, not a chip detection heuristic.
         for step in [
             Read(0x8484),
@@ -86,35 +136,33 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset
         ] {
             match step {
                 Read(value) => {
-                    let _ = register(&mut serial.link, value).await?;
+                    let _ = register(&mut self.serial.link, 1, value).await?;
                 }
-                Write(value, index) => serial.request(0x40, 1, value, index, &[]).await?,
+                Write(value, index) => self.serial.request(0x40, 1, value, index, &[]).await?,
             }
         }
-        serial
+        self.serial
             .request(
                 0x40,
                 1,
                 2,
-                match generation {
+                match self.generation {
                     Pl2303Generation::Legacy => 0x24,
                     Pl2303Generation::Hx => 0x44,
+                    Pl2303Generation::Hxn => return Ok(()),
                 },
                 &[],
             )
             .await?;
-        let mut port = Self {
-            serial,
-            generation,
-            endpoints,
-        };
-        port.reset_pipes().await?;
-        port.serial.poisoned = false;
-        port.configure(settings).await?;
-        Ok(port)
+        Ok(())
     }
     async fn reset_pipes(&mut self) -> Result<()> {
         match self.generation {
+            Pl2303Generation::Hxn => {
+                self.serial
+                    .request(0x40, 0x80, HXN_PIPE_RESET, HXN_RESET_BOTH, &[])
+                    .await?;
+            }
             Pl2303Generation::Legacy => {
                 for endpoint in [self.endpoints.0, self.endpoints.1] {
                     self.serial.link.clear_halt(endpoint).await?;
@@ -129,11 +177,11 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset
         Ok(())
     }
 }
-async fn register(link: &mut impl ControlRead, value: u16) -> Result<u8> {
+async fn register(link: &mut impl ControlRead, request: u8, value: u16) -> Result<u8> {
     let mut byte = [0];
     let count = link
         .control_in(
-            ControlRequest::new(0xc0, 1, value, 0),
+            ControlRequest::new(0xc0, request, value, 0),
             &mut byte,
             CONTROL_TIMEOUT,
         )
@@ -186,9 +234,22 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead + EndpointReset
         validate(settings)?;
         self.serial.configure(settings).await?;
         self.serial.poisoned = true;
-        let flags = register(&mut self.serial.link, 0x80).await? & 15;
+        let registers = self.generation.flow_registers();
+        let flags = register(
+            &mut self.serial.link,
+            registers.read_request,
+            registers.read_register,
+        )
+        .await?;
+        let flags = (flags & !registers.clear) | registers.set;
         self.serial
-            .request(0x40, 1, 0, u16::from(flags), &[])
+            .request(
+                0x40,
+                registers.write_request,
+                registers.write_register,
+                u16::from(flags),
+                &[],
+            )
             .await?;
         self.serial.poisoned = false;
         Ok(())

@@ -316,8 +316,34 @@ containing only `CLEAR_FEATURE(ENDPOINT_HALT)` does not reset the host toggle.
 To disable automatic flow control, read vendor value `0080`, clear bits `F0`
 in its returned byte, then write vendor value `0000` with the resulting byte
 in `wIndex`. Preserve the lower nibble. These operations do not change the
-CDC line-coding or modem-line format above. HXN and multi-port parts use other
-vendor request conventions and are separate variants.
+CDC line-coding or modem-line format above. HXN uses the separate register
+convention below; multi-port variants require their own interface selection.
+
+HXN uses the same CDC class requests, but its vendor register access is a
+separate convention. Reads use `bmRequestType = C0`, `bRequest = 81`,
+`wValue = register`, `wIndex = 0`, and exactly one returned byte. Writes use
+`bmRequestType = 40`, `bRequest = 80`, `wValue = register`, `wIndex = value`,
+and no data stage. Do not send the pre-HXN initialization sequence.
+
+| HXN operation | Register | Value |
+| --- | --- | --- |
+| Reset both data pipes | `0007` | `0003`, upstream bit `02` and downstream bit `01` |
+| Disable automatic flow control | `000A` | Read the byte and set mask `1C`, preserving every other bit |
+
+For example, a flow register of `AB` becomes `BF`. The corresponding exchanges are:
+
+```text
+H→D control  40 80 0007 0003 0000     reset both pipes
+H→D control  C0 81 000A 0000 0001     read flow flags
+D→H data     AB
+H→D control  40 80 000A 00BF 0000     disable automatic flow control
+```
+
+HXN generation selection requires an independently identified chip. Neither a
+shared PL2303 VID/PID nor success of a request establishes the generation. These
+HXN facts are **likely**, from the pinned public Linux USB driver; no cable
+capture is available. Interrupt modem status and multi-port variants remain
+outside this byte-stream convention.
 
 The documented direct line-coding rates include 1200, 2400, 4800, 9600, 19200,
 38400, 57600, 115200, 230400, 460800 and 921600 bit/s. These are a subset of
@@ -400,4 +426,5 @@ reference implementation tries CP210x, then FTDI, then PL2303.
 - FTDI FT232R datasheet, https://ftdichip.com/products/ft232rl/
 - Silicon Labs, AN571 "CP210x Virtual COM Port Interface", https://www.silabs.com/documents/public/application-notes/AN571.pdf
 - Linux kernel USB-serial drivers (public register definitions for FTDI, CP210x, PL2303), https://github.com/torvalds/linux/tree/master/drivers/usb/serial
+- Linux v6.18 PL2303 driver, HXN register and USB request facts, https://github.com/torvalds/linux/blob/v6.18/drivers/usb/serial/pl2303.c
 - USB Class Definitions for Communications Devices 1.2 and PSTN subclass 1.2, https://www.usb.org/document-library/class-definitions-communication-devices-12

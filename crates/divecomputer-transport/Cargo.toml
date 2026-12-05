@@ -22,6 +22,8 @@ mtp = []
 irda = []
 ## Direct FT232B/R, CP210x and CDC ACM USB UART request adapters.
 usb-serial = []
+## Direct Bluetooth classic RFCOMM by explicit address/channel on Linux and Windows.
+rfcomm-native = ["dep:socket2", "dep:async-io", "dep:windows-sys", "dep:blocking"]
 default = ["ble"]
 ## Native Linux, macOS and Windows serial ports, including OS-exposed SPP ports.
 serial-native = ["dep:serial2", "dep:blocking"]
@@ -63,6 +65,13 @@ blocking = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
 serial2 = { workspace = true, features = ["unix"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+socket2 = { workspace = true, optional = true }
+async-io = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { workspace = true, optional = true }

@@ -361,6 +361,18 @@ event), and `.` the following fields of the same element.
 | `.Sample.Events.SetPoint.Automatic` | bool | | | |
 | `.Sample.Events.DiveTimer.Active` / `.Time` | | | not decoded | |
 
+Gas-edit records are informational in the baseline parser. They carry the recorded
+1-based gas number and the insert/remove operation; they do not supply a new
+composition or establish renumbering of the header gas list. Preserve them as
+vendor events and continue using the recorded header gas table. Do not invent a
+new gas composition or mutate that table from these events alone.
+
+The custom PO2 field configures a cached custom setpoint in pascals. It does not
+switch the active setpoint immediately. A subsequent Type value named `Custom`
+selects that configured value, just as `Low` and `High` select the corresponding
+header values. An unknown enum name leaves the active sample value unchanged.
+Confidence: **likely**, from the pinned factual reference implementations.
+
 Events come in pairs: a `…Type` field (enum; the device's own `<FRM>` text gives the names)
 followed by an `…Active` boolean (1 = began, 0 = ended). Enum names the device has been seen to
 use:

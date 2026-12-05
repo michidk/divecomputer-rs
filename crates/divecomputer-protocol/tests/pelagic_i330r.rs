@@ -13,6 +13,7 @@
 use divecomputer_core::{
     Error, Result,
     checksum::CRC_16_IBM_3740,
+    dive::DiveMode,
     transport::{Clock, PacketLink},
 };
 use divecomputer_protocol::pelagic_i330r::{
@@ -342,12 +343,109 @@ fn parser_decodes_both_models_and_rejects_malformed_records() {
         malformed[if model == Model::Dsx { 512 } else { 64 } + 0x24] = 0;
         assert!(parse(&malformed, model).is_err());
     }
-    let mut freedive = record(Model::I330r);
-    freedive[2] = 2;
-    assert!(matches!(
-        parse(&freedive, Model::I330r),
-        Err(Error::Unsupported(_))
-    ));
+}
+
+#[test]
+fn dsx_mode_two_retains_sidemount_scuba_samples() {
+    let mut data = record(Model::Dsx);
+    data[45] = 2;
+    let dive = parse(&data, Model::Dsx).unwrap();
+    assert_eq!(dive.mode, Some(DiveMode::OpenCircuit));
+    assert_eq!(dive.gas_mixes.len(), 6);
+    assert_eq!(dive.samples.len(), 1);
+    assert_eq!(dive.samples[0].time, Duration::from_secs(10));
+    assert!((dive.samples[0].depth.unwrap().metres() - 30.48).abs() < 1e-9);
+    assert!(dive.samples[0].temperature.is_some());
+}
+
+fn freedive_record(samples: &[[u8; 4]]) -> Vec<u8> {
+    let scuba = record(Model::I330r);
+    let mut data = scuba[..144].to_vec();
+    data[2] = 2;
+    data[64 + 0x10..64 + 0x13].fill(255);
+    for sample in samples {
+        data.extend_from_slice(sample);
+    }
+    let footer = data.len();
+    data.extend_from_slice(&scuba[160..]);
+    data[footer + 12..footer + 14].copy_from_slice(&500u16.to_le_bytes());
+    data
+}
+
+#[test]
+fn freedive_depth_and_time_include_surface_and_final_four_byte_sample() {
+    let samples = [
+        [0xe8, 0x03, 0xaa, 0xbb],
+        [255; 4],
+        [0; 4],
+        [0xf0, 0, 255, 255],
+        [100, 0, 0, 0],
+    ];
+    for model in [Model::I330r, Model::I330rConsole] {
+        for interval in [0, 10, 255] {
+            let mut data = freedive_record(&samples);
+            data[64 + 0x24] = interval;
+            let dive = parse(&data, model).unwrap();
+            assert_eq!(dive.mode, Some(DiveMode::Freedive));
+            assert_eq!(dive.start.unwrap().year(), 2024);
+            assert_eq!(dive.duration, Some(Duration::from_secs(4)));
+            assert_eq!(dive.samples.len(), 4);
+            assert_eq!(dive.gas_mixes, [] as [divecomputer_core::dive::GasMix; 0]);
+            assert_eq!(dive.tanks, [] as [divecomputer_core::dive::Tank; 0]);
+            assert_eq!(dive.events, [] as [divecomputer_core::dive::Event; 0]);
+            assert!(dive.min_temperature.is_none());
+            assert!(dive.max_temperature.is_none());
+            assert!((dive.max_depth.unwrap().metres() - 30.48).abs() < 1e-9);
+            assert!((dive.avg_depth.unwrap().metres() - 15.24).abs() < 1e-9);
+            for (index, (sample, metres)) in dive
+                .samples
+                .iter()
+                .zip([30.48, 0.0, 7.3152, 3.048])
+                .enumerate()
+            {
+                assert_eq!(sample.time, Duration::from_secs(index as u64 + 1));
+                assert!((sample.depth.unwrap().metres() - metres).abs() < 1e-9);
+                assert!(sample.temperature.is_none());
+                assert_eq!(
+                    sample.pressures,
+                    [] as [divecomputer_core::dive::TankPressure; 0]
+                );
+                assert!(sample.deco.is_none());
+                assert!(sample.ppo2.is_none());
+                assert!(sample.cns.is_none());
+                assert!(sample.time_to_surface.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn freedive_zero_samples_advance_time_and_erased_samples_do_not() {
+    let surface = parse(&freedive_record(&[[0; 4]]), Model::I330r).unwrap();
+    assert_eq!(surface.duration, Some(Duration::from_secs(1)));
+    assert_eq!(surface.samples.len(), 1);
+    assert_eq!(surface.samples[0].depth.unwrap().metres(), 0.0);
+    for samples in [&[][..], &[[255; 4]][..]] {
+        let empty = parse(&freedive_record(samples), Model::I330r).unwrap();
+        assert_eq!(empty.duration, Some(Duration::ZERO));
+        assert_eq!(empty.samples, [] as [divecomputer_core::dive::Sample; 0]);
+    }
+}
+
+#[test]
+fn freedive_rejects_truncation_and_partial_samples() {
+    for model in [Model::I330r, Model::I330rConsole] {
+        let data = freedive_record(&[[100, 0, 0, 0]]);
+        for length in 0..192 {
+            assert!(parse(&data[..length], model).is_err());
+        }
+        for removed in 1..=3 {
+            assert!(parse(&data[..data.len() - removed], model).is_err());
+            let mut misaligned = data.clone();
+            misaligned.splice(144..144, vec![0; removed]);
+            assert!(parse(&misaligned, model).is_err());
+        }
+    }
 }
 
 #[test]

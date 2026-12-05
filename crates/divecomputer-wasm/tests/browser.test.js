@@ -546,3 +546,22 @@ test("Suunto serial interpretation choices are sent and locked during downloads"
     expect(options.hidden).toBe(true);
   } finally {download.mockRestore();}
 });
+
+test("raw Garmin apnea activity displays two rows while preserving one raw file", async () => {
+  const { apneaFit } = await import("./support/garmin.js");
+  window.document.body.innerHTML = await Bun.file(new URL("../www/index.html", import.meta.url)).text();
+  globalThis.document = window.document;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
+  await import("../www/downloader.js?indexed-apnea");
+  const raw = apneaFit();
+  const saved = JSON.stringify({ family: "garmin-descent", serial: "123456", dives: [{ fingerprint: "20a5bd40", data: Buffer.from(raw).toString("hex") }] });
+  await select(document.getElementById("import"), saved, "apnea.json");
+  const rows = document.querySelectorAll("#dives tbody tr");
+  expect(rows).toHaveLength(2);
+  expect(rows[0].cells[0].textContent).toBe("1");
+  expect(rows[1].cells[0].textContent).toBe("2");
+  expect(rows[0].textContent).toContain("2024-06-01 11:00:10");
+  expect(rows[1].textContent).toContain("2024-06-01 11:00:30");
+  expect(document.getElementById("status").textContent).toContain("Opened 2 dives");
+  expect(document.getElementById("save-divejson").hidden).toBe(false);
+});

@@ -450,6 +450,7 @@ struct State {
     event: Option<(String, String, u32)>,
     low_setpoint: Option<Pressure>,
     high_setpoint: Option<Pressure>,
+    custom_setpoint: Option<Pressure>,
 }
 impl State {
     fn new(timestamp: u32) -> Result<Self> {
@@ -471,6 +472,7 @@ impl State {
             event: None,
             low_setpoint: None,
             high_setpoint: None,
+            custom_setpoint: None,
         })
     }
     fn sample(&mut self) -> Result<&mut Sample> {
@@ -674,8 +676,14 @@ impl State {
             | "Events.GasEdit.InsertGasNumber"
             | "Events+GasEdit.RemoveGasNumber"
             | "Events.GasEdit.RemoveGasNumber" => {
-                return Err(Error::Unsupported(
-                    "SBEM gas-list edits need an explicit replacement-gas layout",
+                let gas = u16::try_from(unsigned(bytes)?)
+                    .map_err(|_| invalid("gas-edit number width"))?;
+                self.dive.events.push(Event::new(
+                    self.elapsed,
+                    EventKind::Vendor {
+                        code: u32::from(id) << 16,
+                        value: u32::from(gas),
+                    },
                 ));
             }
             "Events.Bookmark.Name" => self.dive.events.push(Event::new(
@@ -688,12 +696,14 @@ impl State {
                     self.low_setpoint
                 } else if name.eq_ignore_ascii_case("High") {
                     self.high_setpoint
+                } else if name.eq_ignore_ascii_case("Custom") {
+                    self.custom_setpoint
                 } else {
-                    None
+                    return Ok(());
                 };
                 self.sample()?.setpoint = setpoint;
             }
-            "Events.Events.SetPoint.PO2" => self.sample()?.setpoint = Some(pressure_pa(bytes)?),
+            "Events.Events.SetPoint.PO2" => self.custom_setpoint = Some(pressure_pa(bytes)?),
             _ if path.ends_with(".Type")
                 && (path.starts_with("Events+") || path.starts_with("Events.")) =>
             {

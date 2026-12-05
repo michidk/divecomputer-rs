@@ -3,7 +3,7 @@ use crate::pelagic_veo250::common::{byte, date, deco, invalid, word};
 use alloc::format;
 use core::time::Duration;
 use divecomputer_core::{
-    Error, Result,
+    Result,
     dive::{DecoModel, Dive, DiveMode, Event, EventKind, GasMix, Sample, Tank, TankPressure},
     units::{Depth, GasFraction, Pressure, Temperature},
 };
@@ -11,16 +11,18 @@ use divecomputer_core::{
 ///
 /// DSX helium follows the profile-relative variant documented in the specification.
 /// Water salinity is left absent because the water flag polarity is disputed.
-/// Freedive records are rejected until their sample geometry is confirmed.
+/// i330R freedives use four-byte depth samples at one-second intervals.
 /// # Errors
-/// Truncated/misaligned data, unknown mode, unsupported freedive layout, invalid calendar,
+/// Truncated/misaligned data, unknown mode, invalid calendar,
 /// zero interval, invalid gases, gas indices, or gradient factors.
 pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
     let dsx = model == Model::Dsx;
+    let mode = byte(data, if dsx { 45 } else { 2 })?;
+    let freedive = !dsx && mode == 2;
     let (entry, header, footer_size, sample_size) = if dsx {
         (512usize, 768usize, 64usize, 32usize)
     } else {
-        (64, 144, 48, 16)
+        (64, 144, 48, if freedive { 4 } else { 16 })
     };
     let end = data
         .len()
@@ -31,7 +33,6 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
         .ok_or_else(|| invalid("i330R record geometry"))?;
     let footer = data.get(end..).ok_or_else(|| invalid("i330R footer"))?;
     let mut dive = Dive::default();
-    let mode = byte(data, if dsx { 45 } else { 2 })?;
     dive.mode = Some(if dsx {
         match mode {
             0 => DiveMode::ClosedCircuit,
@@ -43,11 +44,7 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
         match mode {
             0 => DiveMode::OpenCircuit,
             1 => DiveMode::Gauge,
-            2 => {
-                return Err(Error::Unsupported(
-                    "i330R freedive sample geometry is unconfirmed",
-                ));
-            }
+            2 => DiveMode::Freedive,
             _ => return Err(invalid("i330R dive mode")),
         }
     });
@@ -61,7 +58,11 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
     dive.device.model = Some(format!("Pelagic {:04X}", model.code()));
     dive.max_depth = Some(Depth::from_feet(f64::from(word(footer, 10)?) / 10.0));
     dive.avg_depth = Some(Depth::from_feet(f64::from(word(footer, 12)?) / 10.0));
-    let interval = byte(data, entry.saturating_add(0x24))?;
+    let interval = if freedive {
+        1
+    } else {
+        byte(data, entry.saturating_add(0x24))?
+    };
     if interval == 0 {
         return Err(invalid("i330R zero sample interval"));
     }
@@ -70,11 +71,17 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
     } else {
         3
     };
-    decode_gases(data, entry, mode, dsx, footer, &mut dive)?;
+    if !freedive {
+        decode_gases(data, entry, mode, dsx, footer, &mut dive)?;
+    }
     let profile = data
         .get(header..end)
         .ok_or_else(|| invalid("i330R sample range"))?;
-    let elapsed = decode_samples(profile, sample_size, interval, dsx, gas_count, &mut dive)?;
+    let elapsed = if freedive {
+        decode_freedive_samples(profile, &mut dive)?
+    } else {
+        decode_samples(profile, sample_size, interval, dsx, gas_count, &mut dive)?
+    };
     if dive.duration.is_none() {
         dive.duration = Some(Duration::from_secs(elapsed));
     }
@@ -221,6 +228,24 @@ fn decode_samples(
                 return Err(invalid("DSX tank pressure without tank index"));
             }
         }
+        dive.samples.push(sample);
+    }
+    Ok(elapsed)
+}
+
+/// Four-byte i330R freedive records, specified in "Freedive samples".
+fn decode_freedive_samples(profile: &[u8], dive: &mut Dive) -> Result<u64> {
+    let mut elapsed = 0u64;
+    for raw in profile.chunks_exact(4) {
+        if raw.iter().all(|&b| b == 255) {
+            continue;
+        }
+        elapsed = elapsed
+            .checked_add(1)
+            .ok_or_else(|| invalid("i330R elapsed time overflow"))?;
+        let mut sample = Sample::default();
+        sample.time = Duration::from_secs(elapsed);
+        sample.depth = Some(Depth::from_feet(f64::from(word(raw, 0)?) / 10.0));
         dive.samples.push(sample);
     }
     Ok(elapsed)

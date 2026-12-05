@@ -170,3 +170,32 @@ fn fragmented_session_and_date_mismatch_cleanup() -> Result<()> {
         Ok(())
     })
 }
+
+impl divecomputer_core::transport::AuxiliaryPacketLink for Link {
+    async fn send_auxiliary(&mut self, packet: &[u8]) -> Result<()> {
+        match packet {
+            [value] => self.control(*value).await,
+            _ => Err(Error::Disconnected),
+        }
+    }
+}
+#[test]
+fn auxiliary_transport_adapter_preserves_start_end_and_shared_input() -> Result<()> {
+    use divecomputer_protocol::tusa_dc_solar_link::AuxiliaryLink;
+    let mut link = Link {
+        input: VecDeque::from([vec![7], vec![8, 9]]),
+        writes: VecDeque::from([vec![3]]),
+        controls: Vec::new(),
+    };
+    {
+        let mut adapter = AuxiliaryLink::new(&mut link);
+        run(adapter.control(1))?;
+        run(adapter.send(&[3]))?;
+        assert_eq!(run(adapter.receive(Duration::from_secs(1)))?, [7]);
+        assert_eq!(run(adapter.receive(Duration::from_secs(1)))?, [8, 9]);
+        run(adapter.control(2))?;
+    }
+    assert_eq!(link.controls, [1, 2]);
+    assert_eq!(link.writes, VecDeque::new());
+    Ok(())
+}

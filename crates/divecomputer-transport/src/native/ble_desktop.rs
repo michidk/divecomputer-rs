@@ -1,7 +1,7 @@
 //! Windows and macOS GATT UART carriage through the OS Bluetooth APIs.
 use super::ble_shared::{
-    BleChannelConfig, BleUartCharacteristics, BleWriteMode, Characteristic, receive_packet,
-    select_explicit_roles, select_roles,
+    BleChannelConfig, BleUartCharacteristics, BleWriteMode, Characteristic, NotificationInbox,
+    receive_packet, select_explicit_roles, select_roles,
 };
 use btleplug::{
     api::{Central, CharPropFlags, Manager as _, Peripheral as _, ScanFilter, WriteType},
@@ -38,6 +38,7 @@ pub struct NativeBle {
     adapter: Adapter,
     primary: NativeBleChannel,
     secondary: Option<NativeBleChannel>,
+    merged: Option<NotificationInbox>,
     timeout: Duration,
     closed: bool,
 }
@@ -183,6 +184,7 @@ impl NativeBle {
             adapter: device.adapter,
             primary,
             secondary: None,
+            merged: None,
             timeout,
             closed: false,
         };
@@ -248,11 +250,67 @@ impl NativeBle {
             }
         }
     }
+    /// Connects data/control channels with notifications in OS arrival order.
+    /// `control` must require writes without response. A single notification stream
+    /// is captured before connection/subscription, and serves both characteristics.
+    /// Separate channel borrowing is disabled; use `AuxiliaryPacketLink` for control.
+    ///
+    /// # Errors
+    /// Invalid roles, capacity, connection, subscription or OS notification failure.
+    pub async fn connect_device_auxiliary(
+        device: BleDeviceInfo,
+        data: BleChannelConfig,
+        control: BleChannelConfig,
+        timeout: Duration,
+    ) -> Result<Self> {
+        valid_timeout(timeout)?;
+        if !matches!(control.mode, BleWriteMode::WithoutResponse) {
+            return Err(Error::Unsupported(
+                "BLE auxiliary writes must be without response",
+            ));
+        }
+        let source = bounded(device.peripheral.notifications(), timeout).await?;
+        let data_uuid = data.endpoints.notify;
+        let control_uuid = control.endpoints.notify;
+        let packets = source.filter_map(move |packet| {
+            core::future::ready(
+                (packet.uuid == data_uuid || packet.uuid == control_uuid)
+                    .then_some(Ok(packet.value)),
+            )
+        });
+        // Pump the OS stream before subscriptions can emit a response. Merely
+        // owning the btleplug stream does not drain its small broadcast receiver.
+        let inbox = NotificationInbox::collect(packets);
+        let mut link = Self::connect_device_channels(device, data, control, timeout).await?;
+        link.primary.detach_notifications().await;
+        if let Some(channel) = &mut link.secondary {
+            channel.detach_notifications().await;
+        }
+        link.merged = Some(inbox);
+        Ok(link)
+    }
+    fn ready(&self) -> Result<()> {
+        if self.closed {
+            return Err(Error::Disconnected);
+        }
+        self.primary.ready()?;
+        if let Some(inbox) = &self.merged {
+            inbox.ready()?;
+            self.secondary
+                .as_ref()
+                .ok_or(Error::Disconnected)?
+                .ready()?;
+        }
+        Ok(())
+    }
     /// Borrows both channels in subscription order, retaining connection ownership.
     ///
     /// # Errors
     /// Returns `Unsupported` for a single-channel connection, or `Disconnected` after close.
     pub fn channels(&mut self) -> Result<(&mut NativeBleChannel, &mut NativeBleChannel)> {
+        if self.merged.is_some() {
+            return Err(Error::Unsupported("auxiliary BLE channels share one inbox"));
+        }
         if self.closed {
             return Err(Error::Disconnected);
         }
@@ -269,6 +327,9 @@ impl NativeBle {
     pub async fn close(&mut self) -> Result<()> {
         if self.closed {
             return Ok(());
+        }
+        if let Some(inbox) = &self.merged {
+            inbox.stop();
         }
         let first = self.primary.stop().await;
         let second = if let Some(channel) = &mut self.secondary {
@@ -345,6 +406,15 @@ impl NativeBleChannel {
             Ok(())
         }
     }
+    // Only the merged inbox owns reads after auxiliary setup. Join the old
+    // collector before clearing its state, so it cannot set overflow afterward.
+    async fn detach_notifications(&mut self) {
+        self.listener.abort();
+        let _ = (&mut self.listener).await;
+        self.incoming.close();
+        while self.incoming.try_recv().is_ok() {}
+        self.overflow.store(false, Ordering::Release);
+    }
     async fn stop(&mut self) -> Result<()> {
         self.listener.abort();
         if self.closed {
@@ -399,22 +469,37 @@ impl PacketLink for NativeBle {
         self.primary.max_packet_len()
     }
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
-        if self.closed {
-            return Err(Error::Disconnected);
-        }
+        self.ready()?;
         self.primary.send(packet).await
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
-        if self.closed {
-            return Err(Error::Disconnected);
+        self.ready()?;
+        if let Some(inbox) = &mut self.merged {
+            inbox.receive(timeout).await
+        } else {
+            self.primary.receive(timeout).await
         }
-        self.primary.receive(timeout).await
     }
     async fn purge(&mut self) -> Result<()> {
-        if self.closed {
-            return Err(Error::Disconnected);
+        self.ready()?;
+        if let Some(inbox) = &mut self.merged {
+            inbox.purge()
+        } else {
+            self.primary.purge().await
         }
-        self.primary.purge().await
+    }
+}
+impl divecomputer_core::transport::AuxiliaryPacketLink for NativeBle {
+    async fn send_auxiliary(&mut self, packet: &[u8]) -> Result<()> {
+        self.ready()?;
+        if self.merged.is_none() {
+            return Err(Error::Unsupported("BLE auxiliary inbox not configured"));
+        }
+        self.secondary
+            .as_mut()
+            .ok_or(Error::Disconnected)?
+            .send(packet)
+            .await
     }
 }
 impl Drop for NativeBleChannel {

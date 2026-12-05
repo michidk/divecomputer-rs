@@ -404,3 +404,9 @@ impl core::fmt::Debug for WebBluetoothLink {
             .finish_non_exhaustive()
     }
 }
+
+impl divecomputer_core::transport::AuxiliaryPacketLink for WebBluetoothLink {
+    async fn send_auxiliary(&mut self, packet: &[u8]) -> Result<()> {
+        self.send_auxiliary_without_response(packet).await
+    }
+}

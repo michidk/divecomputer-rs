@@ -9,6 +9,7 @@ transport trait from `divecomputer-core`.
 | `ble-native` | Linux / macOS / Windows | `native::NativeBle`, OS GATT UART carriage |
 | `usb-native` | Linux / macOS / Windows | `native::NativeUsbBulk`, control OUT and bulk IN |
 | `hid-native` | Linux / macOS / Windows | `native::NativeHid`, shared `hid::HidReports` |
+| `rfcomm-native` | Linux / Windows | `native::NativeRfcomm`, direct classic Bluetooth address/channel sockets |
 | `serial-native` | Linux / macOS / Windows | `native::NativeSerial` and `NativeClock` |
 | `ble` | browser (`wasm32-unknown-unknown`) | Web Bluetooth: `web::WebBluetoothLink` |
 | `usb` | browser | `web::WebUsbBulk`, vendor control writes and bulk input |
@@ -146,12 +147,14 @@ Enable `usb-serial` for `UsbSerial`, which implements the shared `ByteStream` an
 `SerialControl` traits over bulk input/output and control transfers. `Bridge`
 selects FT232B/R-compatible FTDI, CP210x or CDC ACM explicitly. The host chooses
 USB identity, interface and endpoints from descriptors. No chip fallback or driver
-detachment happens automatically. Pre-HXN PL2303 uses a separate `Pl2303::open` constructor with explicit
+detachment happens automatically. PL2303 uses a separate `Pl2303::open` constructor with explicit
 legacy/HX generation and full bulk endpoint addresses. The backend must implement
 `EndpointReset`, which clears both host and device toggles through the USB API. It performs checked vendor
 initialization, variant-specific pipe reset, common CDC line coding and read-modify-write
 flow-control disabling. It supports a documented subset of standard baud rates.
-HXN, multi-port PL2303 and other FTDI generations remain open.
+Select `Pl2303Generation::Hxn` only for an independently identified HXN chip.
+Its distinct vendor register/reset conventions are implemented and covered by
+synthetic replay tests. Multi-port PL2303 and other FTDI generations remain open.
 
 For native USB, open `NativeUsbBulk::open_duplex` with the full IN address and OUT
 address, obtain its `packet_size()`, and pass a borrowed link plus `NativeClock` to
@@ -272,3 +275,56 @@ and the data channel with `BleWriteMode::WithoutResponse`. Release the borrowed
 stream before awaiting the owning connection's `close()`, including after errors.
 The host selects documented service/characteristic UUIDs; automatic family
 selection and hardware validation remain open.
+
+
+For data and control characteristics that form one incoming byte stream, use
+`NativeBle::connect_auxiliary_channels` on Linux or
+`NativeBle::connect_device_auxiliary` on Windows/macOS. The second channel requires
+`BleWriteMode::WithoutResponse`. Both notification characteristics feed the same
+ordered inbox, including packets arriving during subscription. Pass a borrowed
+connection through `tusa_dc_solar_link::AuxiliaryLink` for Solar Link/Z1 sessions,
+then await the owning connection's `close()` after success or failure. Unlike the
+credit-channel constructor, this route does not expose separate channel reads.
+
+
+## Direct native Bluetooth classic
+
+Enable `rfcomm-native` on Linux or Windows. This opens an RFCOMM socket directly,
+without an OS serial-port mapping. The host chooses the address and server channel
+from SDP or independently documented device configuration, and handles pairing in
+the operating system. Inquiry, SDP and automatic family selection are separate.
+No device name, channel or security exception is inferred.
+
+```rust,no_run
+use core::time::Duration;
+use divecomputer_core::Result;
+use divecomputer_transport::native::{BluetoothAddress, NativeRfcomm, RfcommChannel};
+
+async fn open_selected_device(address: BluetoothAddress, channel: RfcommChannel) -> Result<()> {
+    let stream = NativeRfcomm::connect(
+        address, channel, Duration::from_secs(10), Duration::from_secs(5),
+    ).await?;
+    // Pass the stream to the selected family's byte-stream session.
+    stream.close().await
+}
+```
+
+Addresses parse from six colon-separated hexadecimal octets. Channels are validated
+in 1..=30. Connect, read and write timeouts must be 1 ms through 60 s. A write's
+single deadline covers its entire payload, including worker queueing. Canceled
+reads keep their original OS operation and bytes, and later reads preserve any
+unread tail. A shorter retry timeout returns without discarding that operation.
+Failed or canceled writes poison the connection; reconnect before sending again.
+Purge drains at most 1 MiB and fails if the peer keeps sending.
+
+Always await `close()` after success or failure. It waits for retained reads and
+outstanding workers before shutting down and releasing the socket. Cleanup can
+wait for the original bounded OS read timeout. Drop alone releases the socket
+after pending workers finish. This backend implements `ByteStream`, with no baud,
+DTR, RTS or BREAK controls. It uses MIT/Apache-2.0 `socket2` and `async-io` without
+requiring an application runtime, BlueZ D-Bus or linking libbluetooth. Windows uses
+permissive `windows-sys` SDK declarations. macOS direct RFCOMM remains unsupported;
+use `NativeSerial` when the OS exposes a classic Bluetooth serial port.
+
+Tests use loopback TCP sockets for lifecycle behavior and synthetic OS address
+layouts. Bluetooth hardware, OS pairing and family compatibility remain unverified.

@@ -1,6 +1,8 @@
 //! Framing decoder fuzz entry points. Three bytes select expected host fields.
 use divecomputer_core as core;
 use divecomputer_protocol as protocol;
+#[path = "multilink.rs"]
+mod multilink;
 /// Independently named framing codecs exposed by the core and protocol crates.
 pub const FRAMES: &[&str] = &[
     "core-fat-bpb",
@@ -20,6 +22,7 @@ pub const FRAMES: &[&str] = &[
     "divesystem-frame",
     "divesystem-reply",
     "garmin-gfdi",
+    "garmin-multilink",
     "halcyon-symbios",
     "liquivision-lynx",
     "mares-response",
@@ -137,6 +140,7 @@ pub fn exercise_frame(name: &str, input: &[u8]) {
         "divesystem-reply" => {
             let _ = protocol::divesystem_idive::packet::reply(data, a, maximum);
         }
+        "garmin-multilink" => multilink::exercise(data, a, c),
         "garmin-gfdi" => {
             let _ = protocol::garmin_descent::decode_message(data, maximum);
         }

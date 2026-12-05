@@ -264,6 +264,31 @@ pub(crate) struct RawMetadata {
 
 impl RawMetadata {
     pub(crate) fn parse(&self, data: &[u8]) -> divecomputer_core::Result<Dive> {
+        let family = self.checked_family()?;
+        let mut dive = if let Some(context) = self.parser_context {
+            context.parse(data, self)?
+        } else if self.family == "pelagic-atom2" {
+            parse_pelagic(self, data)?
+        } else {
+            super::models::parse(self, family, data)?
+        };
+        self.apply_serial(&mut dive)?;
+        Ok(dive)
+    }
+
+    pub(crate) fn parse_many(&self, data: &[u8]) -> divecomputer_core::Result<Vec<Dive>> {
+        if self.family != "garmin-descent" {
+            return Ok(vec![self.parse(data)?]);
+        }
+        self.checked_family()?;
+        let mut dives = divecomputer_protocol::garmin_descent::parse_dives(data, 4096)?;
+        for dive in &mut dives {
+            self.apply_serial(dive)?;
+        }
+        Ok(dives)
+    }
+
+    fn checked_family(&self) -> divecomputer_core::Result<divecomputer_protocol::registry::Family> {
         let family = divecomputer_protocol::registry::Family::from_id(&self.family)?;
         if self
             .parser_context
@@ -274,13 +299,10 @@ impl RawMetadata {
                 "parserContext conflicts with backup family".into(),
             ));
         }
-        let mut dive = if let Some(context) = self.parser_context {
-            context.parse(data, self)?
-        } else if self.family == "pelagic-atom2" {
-            parse_pelagic(self, data)?
-        } else {
-            super::models::parse(self, family, data)?
-        };
+        Ok(family)
+    }
+
+    fn apply_serial(&self, dive: &mut Dive) -> divecomputer_core::Result<()> {
         if let Some(serial) = &self.serial {
             if serial.is_empty()
                 || dive.device.serial.as_ref().is_some_and(|recorded| {
@@ -296,7 +318,7 @@ impl RawMetadata {
             }
             dive.device.serial = Some(serial.clone());
         }
-        Ok(dive)
+        Ok(())
     }
 }
 

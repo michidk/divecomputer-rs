@@ -47,10 +47,11 @@ pub struct Session<P> {
     ready: bool,
 }
 impl<P: PacketLink> Session<P> {
-    /// Negotiates uncompressed replies. Compression and unknown response layouts fail.
+    /// Connects using the established 0/1 negotiation values and ordinary DLF replies.
+    /// A returned value of 1 is accepted without inventing a compression codec.
     ///
     /// # Errors
-    /// Rejects non-ASCII client names, compression, malformed frames and link errors.
+    /// Rejects non-ASCII client names, unknown negotiation values, malformed frames and link errors.
     pub async fn connect(link: P, client: &str, limit: usize) -> Result<Self> {
         if !client.is_ascii() || client.len() > 254 || limit < 36 {
             return Err(invalid("client or response limit"));
@@ -65,7 +66,7 @@ impl<P: PacketLink> Session<P> {
         let mut request = alloc::vec![1, 0];
         request.extend(client.as_bytes());
         let (kind, data) = session.exchange(2, &request).await?;
-        if kind != 3 || data.len() != 36 || Reader::new(&data).u16_le(0)? != 0 {
+        if kind != 3 || data.len() != 36 || Reader::new(&data).u16_le(0)? > 1 {
             return Err(invalid("connected layout or compression"));
         }
         session.ready = true;

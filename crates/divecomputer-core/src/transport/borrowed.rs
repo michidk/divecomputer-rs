@@ -81,3 +81,9 @@ impl<T: super::EndpointReset + ?Sized> super::EndpointReset for &mut T {
         (**self).clear_halt(endpoint).await
     }
 }
+
+impl<T: super::AuxiliaryPacketLink + ?Sized> super::AuxiliaryPacketLink for &mut T {
+    async fn send_auxiliary(&mut self, packet: &[u8]) -> Result<()> {
+        (**self).send_auxiliary(packet).await
+    }
+}

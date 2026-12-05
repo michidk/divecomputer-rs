@@ -191,6 +191,18 @@ pub trait PacketLink {
     async fn purge(&mut self) -> Result<()>;
 }
 
+/// A packet link with a separate unacknowledged control writer.
+/// Both receive characteristics feed [`PacketLink::receive`] in transport arrival
+/// order. Reading the control channel separately would lose that ordering.
+/// Hosts establish both subscriptions before passing this capability to a session.
+pub trait AuxiliaryPacketLink: PacketLink {
+    /// Sends one packet on the configured auxiliary channel without response.
+    ///
+    /// # Errors
+    /// Returns missing-channel, capacity, interrupted-write or transport errors.
+    async fn send_auxiliary(&mut self, packet: &[u8]) -> Result<()>;
+}
+
 /// Time for protocols: native timers, the browser's `setTimeout`, or a virtual clock in
 /// tests.
 pub trait Clock {
