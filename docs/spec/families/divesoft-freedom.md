@@ -79,6 +79,11 @@ BLE only:
    | 0x04 | 16 × ASCII | serial number |
    | 0x14 | 16 bytes | not decoded |
 
+The accepted values 0 and 1 are both used with ordinary, uncompressed DLF records
+in the baseline protocol. A response value of 1 alone does not establish a
+compressed payload or require a decompressor. Other values remain unsupported
+until their framing is established. Confidence: **likely**.
+
 4. Optionally send **VERSION** (type 4) with an empty payload. The device answers with
    type 5 and a 26-byte payload:
 
