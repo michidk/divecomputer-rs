@@ -8,7 +8,7 @@ pub use ble::{BleDeviceInfo, NativeBle};
 #[cfg(feature = "ble-native")]
 mod ble_shared;
 #[cfg(feature = "ble-native")]
-pub use ble_shared::BleWriteMode;
+pub use ble_shared::{BleUartCharacteristics, BleWriteMode};
 #[cfg(all(
     feature = "ble-native",
     any(target_os = "windows", target_os = "macos")

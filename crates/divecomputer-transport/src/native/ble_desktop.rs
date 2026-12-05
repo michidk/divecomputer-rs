@@ -1,5 +1,8 @@
 //! Windows and macOS GATT UART carriage through the OS Bluetooth APIs.
-use super::ble_shared::{BleWriteMode, Characteristic, receive_packet, select_roles};
+use super::ble_shared::{
+    BleUartCharacteristics, BleWriteMode, Characteristic, receive_packet, select_explicit_roles,
+    select_roles,
+};
 use btleplug::{
     api::{Central, CharPropFlags, Manager as _, Peripheral as _, ScanFilter, WriteType},
     platform::{Adapter, Manager, Peripheral},
@@ -105,6 +108,39 @@ impl NativeBle {
         write_limit: usize,
         timeout: Duration,
     ) -> Result<Self> {
+        Self::connect_selected(device, service, mode, write_limit, timeout, None).await
+    }
+    /// Connects exact documented UART characteristics, validating their properties.
+    /// Other writable/notifying characteristics in the service are ignored.
+    /// Uses the same payload, deadline and cleanup contract as [`Self::connect_device`].
+    ///
+    /// # Errors
+    /// Missing or duplicated UUIDs, incompatible properties, limits or OS failures.
+    pub async fn connect_device_characteristics(
+        device: BleDeviceInfo,
+        endpoints: BleUartCharacteristics,
+        mode: BleWriteMode,
+        write_limit: usize,
+        timeout: Duration,
+    ) -> Result<Self> {
+        Self::connect_selected(
+            device,
+            Some(endpoints.service),
+            mode,
+            write_limit,
+            timeout,
+            Some(endpoints),
+        )
+        .await
+    }
+    async fn connect_selected(
+        device: BleDeviceInfo,
+        service: Option<Uuid>,
+        mode: BleWriteMode,
+        write_limit: usize,
+        timeout: Duration,
+        endpoints: Option<BleUartCharacteristics>,
+    ) -> Result<Self> {
         valid_timeout(timeout)?;
         if !(1..=512).contains(&write_limit) {
             return Err(Error::Unsupported(
@@ -120,7 +156,8 @@ impl NativeBle {
         let mut lease = ConnectionLease(Some((peripheral.clone(), device.adapter.clone())));
         bounded(peripheral.connect(), timeout).await?;
         bounded(peripheral.discover_services(), timeout).await?;
-        let (write, notify, command) = discover_roles(&peripheral.services(), service, mode)?;
+        let (write, notify, command) =
+            discover_roles(&peripheral.services(), service, mode, endpoints)?;
         let write_limit = payload_limit(write_limit, peripheral.mtu())?;
         let mut notifications = bounded(peripheral.notifications(), timeout).await?;
         let (sender, incoming) = mpsc::channel(256);
@@ -301,6 +338,7 @@ fn characteristic(value: &btleplug::api::Characteristic) -> Characteristic {
         }
     }
     Characteristic {
+        uuid: Some(value.uuid),
         path: value.uuid.to_string(),
         flags,
     }
@@ -310,6 +348,7 @@ fn discover_roles(
     services: &std::collections::BTreeSet<btleplug::api::Service>,
     service: Option<Uuid>,
     mode: BleWriteMode,
+    endpoints: Option<BleUartCharacteristics>,
 ) -> Result<(
     btleplug::api::Characteristic,
     btleplug::api::Characteristic,
@@ -321,7 +360,12 @@ fn discover_roles(
             continue;
         }
         let characteristics: Vec<_> = item.characteristics.iter().map(characteristic).collect();
-        if let Some(roles) = select_roles(&characteristics, mode)? {
+        let roles = if let Some(endpoints) = endpoints {
+            Some(select_explicit_roles(&characteristics, endpoints, mode)?)
+        } else {
+            select_roles(&characteristics, mode)?
+        };
+        if let Some(roles) = roles {
             let write = item
                 .characteristics
                 .iter()
@@ -396,22 +440,35 @@ mod tests {
         let mut second = first.clone();
         second.uuid = Uuid::from_u128(4);
         let services = [first, second].into_iter().collect();
-        assert!(discover_roles(&services, None, BleWriteMode::PreferResponse).is_err());
+        assert!(discover_roles(&services, None, BleWriteMode::PreferResponse, None).is_err());
         let selected = discover_roles(
             &services,
             Some(Uuid::from_u128(1)),
             BleWriteMode::WithoutResponse,
+            None,
         );
         assert!(
             selected.is_ok_and(|(write, notify, command)| write.uuid == Uuid::from_u128(2)
                 && notify.uuid == Uuid::from_u128(3)
                 && command)
         );
+        let endpoints =
+            BleUartCharacteristics::new(Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
+        assert!(
+            discover_roles(
+                &services,
+                Some(endpoints.service),
+                BleWriteMode::PreferResponse,
+                Some(endpoints)
+            )
+            .is_ok()
+        );
         assert!(
             discover_roles(
                 &services,
                 Some(Uuid::from_u128(99)),
-                BleWriteMode::PreferResponse
+                BleWriteMode::PreferResponse,
+                None,
             )
             .is_err()
         );

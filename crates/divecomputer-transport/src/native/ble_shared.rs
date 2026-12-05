@@ -3,6 +3,29 @@ use core::time::Duration;
 use divecomputer_core::{Error, Result};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
+/// Exact UART service and characteristic UUIDs from a device's documented carriage.
+/// Unlike property discovery, this can select a UART in a service with other writers.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct BleUartCharacteristics {
+    /// Service containing both selected characteristics.
+    pub service: uuid::Uuid,
+    /// Host-to-device write characteristic.
+    pub write: uuid::Uuid,
+    /// Device-to-host notification or indication characteristic.
+    pub notify: uuid::Uuid,
+}
+impl BleUartCharacteristics {
+    /// Selects exact UUIDs. Connection validates their service membership and properties.
+    #[must_use]
+    pub const fn new(service: uuid::Uuid, write: uuid::Uuid, notify: uuid::Uuid) -> Self {
+        Self {
+            service,
+            write,
+            notify,
+        }
+    }
+}
 /// GATT write policy for a selected UART carriage.
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
@@ -15,6 +38,7 @@ pub enum BleWriteMode {
 }
 #[derive(Clone, Debug)]
 pub(super) struct Characteristic {
+    pub(super) uuid: Option<uuid::Uuid>,
     pub(super) path: String,
     pub(super) flags: Vec<String>,
 }
@@ -76,6 +100,48 @@ pub(super) fn select_roles(
     }))
 }
 
+pub(super) fn select_explicit_roles(
+    characteristics: &[Characteristic],
+    endpoints: BleUartCharacteristics,
+    mode: BleWriteMode,
+) -> Result<Roles> {
+    let find = |uuid| {
+        let mut matches = characteristics
+            .iter()
+            .filter(|item| item.uuid == Some(uuid));
+        let item = matches
+            .next()
+            .ok_or(Error::Unsupported("BLE selected characteristic missing"))?;
+        if matches.next().is_some() {
+            return Err(Error::Unsupported(
+                "BLE selected characteristic UUID is duplicated",
+            ));
+        }
+        Ok(item)
+    };
+    let write = find(endpoints.write)?;
+    let notify = find(endpoints.notify)?;
+    let command = match mode {
+        BleWriteMode::PreferResponse if write.has("write") => false,
+        _ if write.has("write-without-response") => true,
+        _ => {
+            return Err(Error::Unsupported(
+                "BLE selected writer lacks required write property",
+            ));
+        }
+    };
+    if !notify.has("notify") && !notify.has("indicate") {
+        return Err(Error::Unsupported(
+            "BLE selected reader cannot notify or indicate",
+        ));
+    }
+    Ok(Roles {
+        write: write.path.clone(),
+        notify: notify.path.clone(),
+        command,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -83,6 +149,7 @@ mod tests {
     use core::future::Future;
     fn characteristic(path: &str, flags: &[&str]) -> Characteristic {
         Characteristic {
+            uuid: None,
             path: path.into(),
             flags: flags.iter().map(|value| (*value).into()).collect(),
         }
@@ -140,6 +207,35 @@ mod tests {
             characteristic("/two", &["indicate"]),
         ];
         assert!(select_roles(&values, BleWriteMode::PreferResponse).is_err());
+    }
+    #[test]
+    fn exact_roles_validate_uuid_uniqueness_and_properties() {
+        let endpoints = BleUartCharacteristics::new(
+            uuid::Uuid::from_u128(1),
+            uuid::Uuid::from_u128(2),
+            uuid::Uuid::from_u128(3),
+        );
+        let mut values = [
+            characteristic("/write", &["write"]),
+            characteristic("/notify", &["indicate"]),
+            characteristic("/other", &["write"]),
+        ];
+        values.get_mut(0).unwrap().uuid = Some(endpoints.write);
+        values.get_mut(1).unwrap().uuid = Some(endpoints.notify);
+        assert!(select_roles(&values, BleWriteMode::PreferResponse).is_err());
+        assert!(
+            select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_ok_and(
+                |roles| roles.write == "/write" && roles.notify == "/notify" && !roles.command
+            )
+        );
+        assert!(select_explicit_roles(&values, endpoints, BleWriteMode::WithoutResponse).is_err());
+        values.get_mut(2).unwrap().uuid = Some(endpoints.write);
+        assert!(select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_err());
+        values.get_mut(2).unwrap().uuid = None;
+        values.get_mut(1).unwrap().flags.clear();
+        assert!(select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_err());
+        values.get_mut(1).unwrap().uuid = None;
+        assert!(select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_err());
     }
     #[test]
     fn notification_receive_cancellation_retains_packet_boundaries() {

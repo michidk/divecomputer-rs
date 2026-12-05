@@ -474,3 +474,9 @@ The shared sample model retains nonzero heart rates in beats per minute. Garmin 
 Uwatec Smart byte-prefix absolute/delta records and Sporasub SP2 populate this field.
 Zero readings stay absent. DiveJSON 0.1.0 has no heart-rate channel, so this value
 remains in core samples and raw backups until an exchange format can represent it.
+
+Native UART hosts can supply `BleUartCharacteristics` when the service and roles
+are documented. This validates exact UUIDs and properties, permitting services with
+other writable characteristics. Property discovery remains available for unknown
+roles. Linux D-Bus tests exercise exact selection and a complete send/receive/close;
+shared synthetic tests reject absent, duplicate and incompatible endpoints.

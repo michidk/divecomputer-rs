@@ -58,6 +58,10 @@ impl CharacteristicMock {
     fn service(&self) -> ObjectPath<'static> {
         ObjectPath::try_from(SERVICE_PATH).unwrap()
     }
+    #[zbus(property, name = "UUID")]
+    fn uuid(&self) -> &str {
+        "00000000-0000-0000-0000-000000000002"
+    }
     #[zbus(property)]
     fn flags(&self) -> Vec<&str> {
         vec!["write", "notify"]
@@ -168,6 +172,24 @@ fn actual_bus_discovery_subscription_packets_and_disconnect()
         link.close().await?;
         assert!(!connected.load(Ordering::Acquire));
         assert!(!subscribed.load(Ordering::Acquire));
+        let endpoints = BleUartCharacteristics::new(
+            Uuid::parse_str(SERVICE_UUID)?,
+            Uuid::from_u128(2),
+            Uuid::from_u128(2),
+        );
+        let mut exact = NativeBle::connect_selected_on(
+            client.clone(),
+            DEVICE_PATH.into(),
+            Some(endpoints.service),
+            BleWriteMode::PreferResponse,
+            20,
+            Duration::from_secs(2),
+            Some(endpoints),
+        )
+        .await?;
+        exact.send(b"exact").await?;
+        assert_eq!(exact.receive(Duration::from_secs(2)).await?, b"exact");
+        exact.close().await?;
         // A missing requested service fails after connect and schedules disconnect.
         assert!(
             NativeBle::connect_on(

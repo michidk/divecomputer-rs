@@ -254,3 +254,10 @@ Connection uses the same UART role and write-mode rules as Linux. The requested
 Notification queues, interrupted-write poisoning and awaited cleanup follow the
 Linux contract. Multi-channel credit/control protocols need separate host integration.
 Synthetic role/limit tests and native CI builds do not establish device compatibility.
+
+Native BLE also accepts exact UART UUIDs through `BleUartCharacteristics`.
+Use `connect_characteristics` on Linux or `connect_device_characteristics` on
+Windows/macOS. Both selected characteristics must belong to the selected service;
+the writer must support the requested write mode and the reader must notify or
+indicate. Other characteristics do not create discovery ambiguity. Duplicate UUIDs
+fail. This single UART route does not implement credit/control channels.

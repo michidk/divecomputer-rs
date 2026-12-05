@@ -1,5 +1,8 @@
 //! Linux BLE UART carriage through `BlueZ`'s D-Bus GATT API, without libdbus.
-use super::ble_shared::{BleWriteMode, Characteristic, Roles, receive_packet, select_roles};
+use super::ble_shared::{
+    BleUartCharacteristics, BleWriteMode, Characteristic, Roles, receive_packet,
+    select_explicit_roles, select_roles,
+};
 use core::{future::Future, time::Duration};
 use divecomputer_core::{Error, Result, transport::PacketLink};
 use futures_util::StreamExt;
@@ -98,6 +101,33 @@ impl NativeBle {
             .map_err(|error| bus_error(&error))?;
         Self::connect_on(connection, path, service, mode, write_limit, timeout).await
     }
+    /// Connects exact documented service/write/notification UUIDs.
+    /// The selected properties must support the requested write mode and notifications.
+    /// Uses the same limits and cleanup contract as [`Self::connect`].
+    ///
+    /// # Errors
+    /// Missing or duplicated UUIDs, incompatible properties, limits or D-Bus failures.
+    pub async fn connect_characteristics(
+        path: String,
+        endpoints: BleUartCharacteristics,
+        mode: BleWriteMode,
+        write_limit: usize,
+        timeout: Duration,
+    ) -> Result<Self> {
+        let connection = Connection::system()
+            .await
+            .map_err(|error| bus_error(&error))?;
+        Self::connect_selected_on(
+            connection,
+            path,
+            Some(endpoints.service),
+            mode,
+            write_limit,
+            timeout,
+            Some(endpoints),
+        )
+        .await
+    }
     async fn connect_on(
         connection: Connection,
         path: String,
@@ -105,6 +135,17 @@ impl NativeBle {
         mode: BleWriteMode,
         write_limit: usize,
         timeout: Duration,
+    ) -> Result<Self> {
+        Self::connect_selected_on(connection, path, service, mode, write_limit, timeout, None).await
+    }
+    async fn connect_selected_on(
+        connection: Connection,
+        path: String,
+        service: Option<Uuid>,
+        mode: BleWriteMode,
+        write_limit: usize,
+        timeout: Duration,
+        endpoints: Option<BleUartCharacteristics>,
     ) -> Result<Self> {
         if write_limit == 0
             || write_limit > 512
@@ -122,21 +163,14 @@ impl NativeBle {
         // Establish cleanup ownership before Connect, which can finish after cancellation.
         let mut lease = Lease(Some(device.clone()));
         bounded(device.call::<_, _, ()>("Connect", &()), timeout).await?;
-        tokio::time::timeout(timeout, async {
-            loop {
-                if device
-                    .get_property::<bool>("ServicesResolved")
-                    .await
-                    .map_err(|error| bus_error(&error))?
-                {
-                    return Ok::<_, Error>(());
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .map_err(|_| Error::Timeout)??;
-        let roles = discover(&objects(&connection).await?, &path, service, mode)?;
+        wait_for_services(&device, timeout).await?;
+        let roles = discover(
+            &objects(&connection).await?,
+            &path,
+            service,
+            mode,
+            endpoints,
+        )?;
         let write = proxy(&connection, roles.write, CHARACTERISTIC).await?;
         let notify = proxy(&connection, roles.notify.clone(), CHARACTERISTIC).await?;
         let properties = proxy(&connection, roles.notify, PROPERTIES).await?;
@@ -302,6 +336,22 @@ impl Drop for Lease {
         }
     }
 }
+async fn wait_for_services(device: &Proxy<'_>, timeout: Duration) -> Result<()> {
+    tokio::time::timeout(timeout, async {
+        loop {
+            if device
+                .get_property::<bool>("ServicesResolved")
+                .await
+                .map_err(|error| bus_error(&error))?
+            {
+                return Ok::<_, Error>(());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .map_err(|_| Error::Timeout)?
+}
 async fn bounded<T>(future: impl Future<Output = zbus::Result<T>>, timeout: Duration) -> Result<T> {
     tokio::time::timeout(timeout, future)
         .await
@@ -333,6 +383,7 @@ fn discover(
     device: &str,
     service: Option<Uuid>,
     mode: BleWriteMode,
+    endpoints: Option<BleUartCharacteristics>,
 ) -> Result<Roles> {
     let mut candidates = Vec::new();
     for (path, interfaces) in objects {
@@ -375,11 +426,20 @@ fn discover(
                     Error::Protocol("BLE characteristic flags missing or invalid".into())
                 })?;
             characteristics.push(Characteristic {
+                uuid: properties
+                    .get("UUID")
+                    .and_then(|value| <&str>::try_from(value).ok())
+                    .and_then(|value| Uuid::parse_str(value).ok()),
                 path: char_path.to_string(),
                 flags,
             });
         }
-        if let Some(roles) = select_roles(&characteristics, mode)? {
+        let roles = if let Some(endpoints) = endpoints {
+            Some(select_explicit_roles(&characteristics, endpoints, mode)?)
+        } else {
+            select_roles(&characteristics, mode)?
+        };
+        if let Some(roles) = roles {
             candidates.push(roles);
         }
     }
