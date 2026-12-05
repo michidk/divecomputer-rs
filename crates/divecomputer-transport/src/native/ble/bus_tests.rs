@@ -196,7 +196,7 @@ fn actual_bus_discovery_subscription_packets_and_disconnect()
     })
 }
 
-async fn exercise_exact(client: Connection) -> Result<()> {
+async fn exercise_exact(client: Connection) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let endpoints = BleUartCharacteristics::new(
         Uuid::parse_str(SERVICE_UUID)?,
         Uuid::from_u128(2),
