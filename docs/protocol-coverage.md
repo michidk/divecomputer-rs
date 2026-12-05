@@ -210,8 +210,10 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    the Mares object and binary-memory downloads distinct. Module READMEs identify
    unresolved field semantics and unsupported variants.
 4. **P1: complete the less common routes.** Garmin has FIT parsing, mounted-file
-   protocol support and a GFDI BLE implementation; authenticated, multilink and
-   compressed GFDI variants remain incomplete. Device-settings clock arrays now
+   protocol support and a GFDI BLE implementation; authenticated and
+   compressed GFDI variants remain incomplete. Multi-link and reliable multi-link
+   carriages now include registration, bounded retransmission, receive ordering
+   and scoped close; browser routing selects their documented characteristic pairs. Device-settings clock arrays now
    supply a lower-priority zone using the explicit active slot.
    FIT pod mappings, local timestamp correlations and CCR setpoint alerts are
    implemented. Divesoft has BLE, DLF and file downloads, including tank geometry,

@@ -504,3 +504,10 @@ path = "fuzz_targets/frame-core-fat-bpb.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "frame-garmin-multilink"
+path = "fuzz_targets/frame-garmin-multilink.rs"
+test = false
+doc = false
+bench = false

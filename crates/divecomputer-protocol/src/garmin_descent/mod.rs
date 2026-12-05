@@ -5,6 +5,7 @@ use divecomputer_core::{Error, Result, bytes::Reader, dive::Dive};
 mod fit;
 mod gfdi;
 mod log;
+pub mod multilink;
 pub use gfdi::{Session, decode_message, encode_message};
 fn invalid(message: &str) -> Error {
     Error::Protocol(format!("Garmin: {message}"))

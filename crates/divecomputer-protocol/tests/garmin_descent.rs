@@ -647,3 +647,69 @@ fn fit_water_density_validates_type_shape_and_float_value() -> Result<()> {
     assert!(parse(&file(0x88, vec![0; 8])).is_err());
     Ok(())
 }
+
+#[test]
+fn gfdi_downloader_runs_over_registered_multilink_carriage() -> Result<()> {
+    use divecomputer_protocol::garmin_descent::multilink::{Multilink, Reliability};
+    use std::num::NonZeroU64;
+    run(async {
+        let mut registration = vec![0, 1];
+        registration.extend(2u64.to_le_bytes());
+        registration.extend([1, 0, 0, 0x21, 0, 1]);
+        let mut identity = vec![0; 12];
+        identity.extend([0, 0, 0]);
+        let bytes = fit();
+        let mut directory = vec![0; 16];
+        directory[..4].copy_from_slice(&[7, 0, 128, 4]);
+        directory[8..12].copy_from_slice(&u32::try_from(bytes.len()).unwrap().to_le_bytes());
+        directory[12..16].copy_from_slice(&0x40bd_a520u32.to_le_bytes());
+        let mut messages = vec![
+            encode_message(5024, &identity)?,
+            encode_message(5050, &[0])?,
+        ];
+        messages.extend(chunks(0, &directory, false)?);
+        messages.extend(chunks(7, &bytes, false)?);
+        let mut input = VecDeque::from([registration]);
+        for message in messages {
+            for fragment in message.chunks(19) {
+                let mut packet = vec![0x21];
+                packet.extend(fragment);
+                input.push_back(packet);
+            }
+        }
+        let mut closed = vec![0, 3];
+        closed.extend(2u64.to_le_bytes());
+        closed.extend([1, 0, 0x21, 0]);
+        input.push_back(closed);
+        let link = Multilink::connect(
+            Link {
+                input,
+                writes: vec![],
+            },
+            NonZeroU64::new(2).unwrap(),
+            Reliability::Ordinary,
+            Duration::from_secs(1),
+            32,
+        )
+        .await?;
+        let mut session = Session::connect(link, 2048, 4096, 32).await?;
+        let mut records = vec![];
+        session
+            .download(None, 10, |raw| {
+                records.push(raw);
+                ControlFlow::Continue(())
+            })
+            .await?;
+        assert_eq!(records.len(), 1);
+        assert_eq!(parse(records[0].data())?.samples.len(), 2);
+        let mut carriage = session.close();
+        carriage.close().await?;
+        let transport = carriage.into_inner();
+        assert!(transport.input.is_empty());
+        assert_eq!(
+            transport.writes.last().unwrap().get(..2),
+            Some([0, 2].as_slice())
+        );
+        Ok(())
+    })
+}

@@ -506,3 +506,15 @@ to the existing protocol session. Generation, index offset and marker policy rem
 explicit because their device layouts are provisional. Linux coverage uses actual
 private D-Bus messages from a synthetic service, including interleaved notifications
 emitted during subscription; hardware replay remains open.
+
+
+Garmin GFDI can use an ordinary UART carriage or the registered multi-link GATT
+service. The protocol's `Multilink` adapter owns one GFDI service handle, supports
+ordinary and reliable framing, and keeps one fragment outstanding for reliable
+writes. Sequence counters wrap modulo 64, retries update their receive ACK, and
+incoming fragments are retained during writes within explicit byte/packet limits.
+A failed or canceled write poisons the carriage. Closing drains acknowledgements
+for an abandoned fragment before validating the scoped management response.
+Browser discovery tries documented GATT pairs and registers GFDI before transfer.
+Synthetic replays and a state-machine fuzz target cover these paths; Descent
+firmware compatibility, authentication and compressed transfers remain open.

@@ -138,6 +138,9 @@ pub struct BleProfile {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum BleRoles {
+    /// Garmin multi-link GFDI, using one exact pair from its documented UUID list.
+    /// Register the GFDI service before passing the link to the download session.
+    Multilink,
     /// Explicit host-write and device-notification UUIDs, using writes with response.
     Known {
         /// Host-to-device characteristic.
@@ -282,6 +285,21 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         roles: BleRoles::Known {
             write: crate::mares_iconhd::WRITE_UUID,
             notify: crate::mares_iconhd::NOTIFY_UUID,
+        },
+    },
+    #[cfg(feature = "garmin-descent")]
+    BleProfile {
+        family: Family::GarminDescent,
+        service: "6a4e2800-667b-11e3-949a-0800200c9a66",
+        roles: BleRoles::Multilink,
+    },
+    #[cfg(feature = "garmin-descent")]
+    BleProfile {
+        family: Family::GarminDescent,
+        service: "9b012401-bc30-ce9a-e111-0f67e491abde",
+        roles: BleRoles::Known {
+            write: "df334c80-e6a7-d082-274d-78fc66f85e16",
+            notify: "4acbcd28-7425-868e-f447-915c8f00d0cb",
         },
     },
     #[cfg(feature = "garmin-descent")]

@@ -91,7 +91,7 @@ A robust host searches all storages and both paths.
 | Write characteristic (H→D) | `6a4e4c80-667b-11e3-949a-0800200c9a66` |
 | Notify characteristic (D→H) | `6a4ecd28-667b-11e3-949a-0800200c9a66` |
 | Older "V0" service | `9b012401-bc30-ce9a-e111-0f67e491abde`, write `df334c80-e6a7-d082-274d-78fc66f85e16`, notify `4acbcd28-7425-868e-f447-915c8f00d0cb` |
-| Newer multi-link service | `6a4e2800-667b-11e3-949a-0800200c9a66` (RX `6a4e2810`…`2814`, same suffix). Not covered here. |
+| Newer multi-link service | `6a4e2800-667b-11e3-949a-0800200c9a66` (notify `6a4e2810`…`2814`, write `6a4e2820`…`2824`, same suffix). See [Multi-link carriage](#multi-link-carriage). |
 | Write type | Write with response |
 | Write size | Frames are split into ATT-sized pieces: 20 bytes at the default MTU, larger after an MTU exchange. The receiver reassembles them by looking for the `0x00` delimiters. |
 | Encryption | None on the V0/V1 service (beyond BLE bonding) |
@@ -675,6 +675,67 @@ One host splits the file there. Another reports the file as one dive. **likely**
 - The fields present vary with firmware. Hosts MUST rely on FIT definitions, never on fixed
   offsets.
 
+## Multi-link carriage
+
+The multi-link service multiplexes logical services over a selected GATT pair.
+All integers below are little-endian. Service 1 carries GFDI. Management packets
+start with a zero byte and are not COBS encoded. The client supplies a stable,
+nonzero 64-bit identifier; it must own that identifier for this connection.
+
+| Operation | Packet bytes |
+| --- | --- |
+| Register GFDI | `00 00 client:u64 01 00 reliability:u8` |
+| Registration response | `00 01 client:u64 01 00 status:u8`, followed by response fields |
+| Close GFDI | `00 02 client:u64 01 00 handle:u8` |
+| Close response | `00 03 client:u64 01 00 handle:u8 status:u8` |
+
+Registration status 0 succeeds, 1 rejects the service, 2 requires authentication,
+3 means another client owns the service, and 4 rejects registration. A successful
+response has a nonzero handle, optionally a reliability byte and one additional
+registration-routing byte. An absent reliability byte means ordinary multi-link.
+The request uses reliability 0 for ordinary multi-link or 2 for reliable delivery;
+a nonzero response reliability byte selects reliable delivery. Reliable handles
+are `80` through `87`. Ordinary handles may also have their high bit set, so that
+bit alone cannot select the decoding mode.
+
+Ordinary data packets prepend the negotiated handle to each fragment of the
+existing zero-delimited COBS GFDI stream. With an ATT payload limit of 20 bytes,
+19 bytes remain for each stream fragment. Management packets must fit one ATT
+write. The selected characteristic pair must remain fixed for the connection.
+
+Reliable data packets have a two-byte header followed by a stream fragment:
+
+```
+byte 0: 1hhhrrrr
+byte 1: rrssssss
+```
+
+Here `hhh` is the negotiated handle's low three bits, `rrrrrr` acknowledges the
+next expected peer sequence, and `ssssss` is the outgoing sequence. Both sequence
+counters start at zero and wrap modulo 64. An acknowledgement covers every
+sequence preceding its request number. A packet containing only the header is an
+acknowledgement; its sequence bits are zero. Only the next expected data sequence
+is delivered. Duplicates and out-of-order data cause another acknowledgement of
+the expected sequence, without duplicate delivery. Acknowledgements should arrive
+within about 10–20 ms or after five fragments. Immediate acknowledgement also
+satisfies this bound.
+
+A host may keep only one fragment outstanding. It then accepts its current
+acknowledgement or the next acknowledgement, ignores stale acknowledgements, retries the same fragment and
+sequence after timeout, and buffers incoming fragments while awaiting its own
+acknowledgement. Retries and buffering must be bounded. A canceled or failed write
+requires reconnecting; a canceled wait for incoming data does not advance receive
+state. An overflow is an error, never a successful partial response.
+
+Worked reliable header: handle `83`, acknowledgement 5, sequence 2 produces
+`B1 42`. An acknowledgement-only packet for the same handle and acknowledgement
+is `B1 40`. These values follow directly from the bit fields above and require no
+additional checksum; the enclosed GFDI message retains its CRC.
+
+Confidence: **likely**. The public description includes ordinary multi-link
+captures from a Forerunner 245, not a Descent replay. Authentication and compressed
+file payloads are separate protocols and are not established by this carriage.
+
 ## Open questions
 
 1. Mass-storage PID rule (`0x2000 | model code`?) and the meaning of PID `0003`.
@@ -687,7 +748,9 @@ One host splits the file there. Another reports the file as one dive. **likely**
 5. Meaning of the 5030 system-event payload `00 01 00`, the 5007 filter value 3, and the
    host capability bitmap.
 6. Which firmware requires GFDI authentication (5101+) or the multi-link service
-   `6a4e2800…`. Whether a Descent Mk2 or later accepts the V1 flow described here.
+   `6a4e2800…`. The carriage is described below, but its use by individual Descent
+   models still requires device evidence. Whether a Descent Mk2 or later accepts
+   the V1 flow described here.
 7. Whether compressed (flag bit 0) download transfers are offered by dive watches, and
    their format.
 8. Exact rule for splitting multi-dive (apnea) activities.
@@ -706,3 +769,8 @@ One host splits the file there. Another reports the file as one dive. **likely**
 - Gadgetbridge (AGPL-3.0), https://codeberg.org/Freeyourgadget/Gadgetbridge. Its Garmin
   GFDI support was used as a factual reference only; no code copied.
 - RevEng CRC catalogue, CRC-16/ARC, https://reveng.sourceforge.io/crc-catalogue/16.htm
+
+- Gadgetbridge public Garmin multi-link and reliable-carriage wire notes,
+  https://gadgetbridge.org/internals/specifics/garmin-protocol/
+- Gadgetbridge revision `87c7c32a6a4aa63b61d88aa817d1063eef656ea7`,
+  https://codeberg.org/Freeyourgadget/Gadgetbridge/src/commit/87c7c32a6a4aa63b61d88aa817d1063eef656ea7

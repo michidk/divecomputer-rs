@@ -14,6 +14,7 @@ mod cressi;
 mod discovered;
 mod divesoft;
 mod extra;
+mod garmin;
 pub mod files;
 pub mod hid;
 pub mod i330r;
@@ -263,7 +264,13 @@ async fn download_registered(
     {
         match connect_profile(device, profile).await {
             Ok(link) => {
-                selected = Some(link);
+                selected = Some((
+                    link,
+                    matches!(
+                        profile.roles,
+                        divecomputer_protocol::registry::BleRoles::Multilink
+                    ),
+                ));
                 break;
             }
             Err(error) => {
@@ -273,7 +280,8 @@ async fn download_registered(
             }
         }
     }
-    let link = selected.ok_or_else(|| JsError::new("No accessible registered GATT carriage"))?;
+    let (link, multilink) =
+        selected.ok_or_else(|| JsError::new("No accessible registered GATT carriage"))?;
     let mut metadata = RawMetadata {
         family: family.into(),
         model_code: None,
@@ -282,34 +290,17 @@ async fn download_registered(
         parser_context: None,
     };
     if family == "garmin-descent" {
-        let since = fingerprint
-            .map(|bytes| <[u8; 4]>::try_from(bytes).map(u32::from_le_bytes))
-            .transpose()
-            .map_err(|_| JsError::new("Garmin fingerprint must contain four bytes"))?;
-        let mut session = divecomputer_protocol::garmin_descent::Session::connect(
+        garmin::download(
+            device,
             link,
-            16384,
-            16 * 1024 * 1024,
-            100,
+            multilink,
+            fingerprint,
+            &metadata,
+            dives,
+            callback,
+            callback_error,
         )
-        .await?;
-        let result = session
-            .download(since, 4096, |raw| {
-                emit(&raw, &metadata, dives, callback, callback_error)
-            })
-            .await;
-        let _ = session.close();
-        result?;
-        Ok(DownloadedIdentity {
-            model: device
-                .name()
-                .unwrap_or_else(|| "Garmin FIT activity".into()),
-            code: None,
-            serial: None,
-            firmware: String::new(),
-            cleanup_warning: None,
-            parser_context: None,
-        })
+        .await
     } else {
         let mut session = divecomputer_protocol::halcyon_symbios::Symbios::connect(
             link,
@@ -350,6 +341,7 @@ async fn connect_profile(
 ) -> divecomputer_core::Result<WebBluetoothLink> {
     use divecomputer_protocol::registry::BleRoles;
     match profile.roles {
+        BleRoles::Multilink => garmin::connect(device).await,
         BleRoles::Known { write, notify } => {
             WebBluetoothLink::connect(device, profile.service, write, notify).await
         }
