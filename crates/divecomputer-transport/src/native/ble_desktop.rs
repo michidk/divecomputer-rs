@@ -217,6 +217,7 @@ impl PacketLink for NativeBle {
         self.ready()?;
         receive_packet(&mut self.incoming, &self.overflow, timeout).await
     }
+    #[allow(clippy::unused_async_trait_impl)] // PacketLink requires an async operation; draining is immediate.
     async fn purge(&mut self) -> Result<()> {
         self.ready()?;
         for _ in 0..256 {
