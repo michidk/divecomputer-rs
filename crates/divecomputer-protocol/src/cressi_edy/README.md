@@ -31,14 +31,7 @@ The host must provide an adapter implementing `SerialPort`, which extends core
 `ByteStream` with baud/DTR/RTS control. This route can be used by native and web
 serial backends when those adapters exist; it is not itself a native backend.
 
-Validation on 2026-11-29: 7 integration tests compiled and passed using
-`rustc --test` against an isolated `no_std` wrapper containing the three Cressi
-modules and the actual core/jiff dependencies. Direct `clippy-driver` checks
-passed for production code and these tests with pedantic, arithmetic,
-conversion, documentation, visibility and unsafe/panic/indexing/unwrap lints,
-with warnings denied. Direct `rustfmt --check` passed. The core dependency was
-built with Cargo under `/tmp/divecomputer-protocol-cargo.lock` after unrelated
-Cargo jobs had stopped, using the default shared target directory. Protocol
-Cargo feature integration, workspace checks and cross-target builds remain for
-the parent after wiring. Rust LSP diagnostics were unavailable because the
-language server failed to initialize; compiler checks above were used instead.
+Integration validation passed in GitHub CI at commit
+`a55327c8c261a437ea0a2d45ce59374312d6a2ca`: workspace tests and strict Clippy,
+browser Wasm compilation, WASI tests and embedded `no_std` builds. The integration
+fixtures are synthetic. Captured-device replay and model/firmware validation remain open.

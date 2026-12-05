@@ -16,9 +16,12 @@ download, with two BCD parser failures visible in the summary. A later retry los
 Bluetooth connection. No raw session capture or firmware-specific attestation has
 been supplied, and the failed records have not yet been reproduced. Individual module READMEs describe unsupported layouts, unresolved
 units and required caller policies. Native serial, HID and raw USB library backends compile on Linux, macOS and Windows.
-Linux BlueZ BLE has synthetic D-Bus replay coverage. Native Windows/macOS BLE, IrDA
-and automatic native family dispatch remain incomplete;
-the FileStore contract supplies host-mounted files rather than implementing USB storage.
+Linux BlueZ BLE has synthetic D-Bus replay coverage. Windows/macOS BLE UART
+backends now have source and synthetic role/limit tests; native CI validates the OS
+API integration. Automatic native family dispatch and multi-channel BLE integration
+remain open. Read-only SCSI/BOT, FAT and standard PTP/MTP backends exist alongside
+mounted-file access. Experimental IrDA link and USB dongle adapters need hardware
+validation; traits alone do not establish device compatibility.
 
 The generic registry exposes typed parser contexts for model-dependent records,
 clock correlation and disputed fields. Browser download routes cover Shearwater,
@@ -190,12 +193,13 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    attesting support. Keep Shearwater partial until Predator and Petrel routes have captured
    session evidence and reviewed model coverage.
 2. **P0: provide the concrete transport routes.** Browser BLE is implemented for
-   selected families. Full parity also needs native BLE and Bluetooth SPP, serial
-   control and FTDI/CP210x/PL2303/CDC adapters, HID, raw USB control/bulk, IrDA and
-   its required dongles, mounted files and MTP. A transport trait or discovery
-   filter is insufficient. Cover timeouts, cancellation, disconnects and partial
-   reads. The `files::MountedFiles` backend now supplies bounded read-only host filesystem
-   access. It does not supply raw USB mass storage or MTP.
+   selected families. Library backends now cover OS serial including exposed SPP ports,
+   HID, raw USB, BLE UART, FTDI/CP210x/pre-HXN PL2303/CDC adapters and read-only
+   mounted files, SCSI/BOT, FAT and standard PTP/MTP. Experimental IrDA link and
+   dongle paths also exist. Remaining work includes native multi-channel BLE,
+   automatic device/interface dispatch, HXN and hardware validation. OS-exposed
+   SPP is distinct from a direct RFCOMM backend. Verify timeouts, cancellation,
+   disconnects and partial reads on actual devices.
 3. **P1: finish model-specific behavior in shared groups.** Pelagic Atom2,
    DiveSystem/Ratio, Uwatec Smart, Suunto and Mares have partial implementations.
    Cover remaining firmware layouts, freedive data, gas/tank/event records and
@@ -204,9 +208,10 @@ OEM Pelagic naming, and Ratio variant names against their actual IDs and layouts
    unresolved field semantics and unsupported variants.
 4. **P1: complete the less common routes.** Garmin has FIT parsing, mounted-file
    protocol support and a GFDI BLE implementation; authenticated, multilink and
-   compressed GFDI variants remain incomplete, as do some tank-pod and time fields.
-   Divesoft has BLE, DLF parsing and mounted-file downloads but still needs
-   tank integration and firmware gas-ID repair. XDeep/Genz storage and Tusa/Z1 BLE require explicit policies
+   compressed GFDI variants and device-settings clock arrays remain incomplete.
+   FIT pod mappings, local timestamp correlations and CCR setpoint alerts are
+   implemented. Divesoft has BLE, DLF and file downloads, including tank geometry,
+   transmitter pressure mapping and the documented firmware gas-ID repair. XDeep/Genz storage and Tusa/Z1 BLE require explicit policies
    for disputed layouts. Add actual device captures before claiming these routes
    work with the source-advertised models.
 5. **P1: harden every parser and decoder.** Add fuzz targets and parser snapshots,

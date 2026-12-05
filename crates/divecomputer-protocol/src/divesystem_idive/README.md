@@ -33,9 +33,7 @@ interpretation follows specification fields currently marked uncertain. Only a G
 first profile sample can be represented by core Dive. Unknown header/record bytes
 remain in RawDive; retain RawDive alongside parsed Dive to avoid losing them.
 
-Handoff validation: direct `rustfmt --edition 2024 --check` passed on the three
-Rust source files and integration test. Cargo was not invoked because unrelated
-Cargo/rustc jobs remained active. Compilation, replay execution, clippy, no_std
-and Wasm checks remain for the parent after registration and resource clearance.
-Serena Rust LSP diagnostics were attempted but the server terminated at
-initialization, so no successful diagnostic result is claimed.
+Integration validation passed in GitHub CI at commit
+`a55327c8c261a437ea0a2d45ce59374312d6a2ca`: workspace tests and strict Clippy,
+browser Wasm compilation, WASI tests and embedded `no_std` builds. Fixtures remain
+synthetic; captured-session and model/firmware evidence remain open.

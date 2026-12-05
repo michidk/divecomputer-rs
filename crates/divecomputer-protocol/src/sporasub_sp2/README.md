@@ -27,5 +27,6 @@ The integration fixtures are synthetic specification-derived bytes. They cover
 the published frame examples, corruption, parser bounds, heart rate, timestamps,
 record alignment, incremental stopping, a complete memory download with a retry,
 callback stopping and poisoned startup failure. They are not captured sessions.
-Formatting passed. Cargo execution, Clippy, portability and hardware checks remain
-pending the shared build slot. Feature `sporasub-sp2` is registered by the parent.
+Feature `sporasub-sp2` is registered. Workspace tests, strict Clippy, browser Wasm,
+WASI tests and embedded `no_std` builds passed in CI at commit
+`a55327c8c261a437ea0a2d45ce59374312d6a2ca`. Hardware checks remain open.
