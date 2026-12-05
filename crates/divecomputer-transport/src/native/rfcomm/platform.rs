@@ -9,7 +9,7 @@ use std::io;
 #[repr(C)]
 struct Address {
     family: u16,
-    address: [u8; 6],
+    octets: [u8; 6],
     channel: u8,
     reserved: u8,
 }
@@ -35,7 +35,7 @@ fn address_value(
             3,  // Linux BTPROTO_RFCOMM.
             Address {
                 family: 31,
-                address: bytes,
+                octets: bytes,
                 channel: channel.0,
                 reserved: 0,
             },
@@ -63,11 +63,9 @@ fn address_value(
     // SAFETY: socket2 supplies zeroed, aligned sockaddr_storage with sufficient
     // capacity. The native structure has the matching OS RFCOMM address family
     // and ABI, and the length is its exact size. No pointer escapes this closure.
-    let (_, address) = unsafe {
+    let ((), address) = unsafe {
         SockAddr::try_init(|storage, len| {
-            *len = core::mem::size_of_val(&native)
-                .try_into()
-                .map_err(io::Error::other)?;
+            *len = size_of_val(&native).try_into().map_err(io::Error::other)?;
             #[cfg(target_os = "linux")]
             storage.cast::<Address>().write(native);
             #[cfg(target_os = "windows")]
@@ -95,7 +93,7 @@ mod tests {
             assert_eq!(address.len(), 10);
             // SAFETY: address_value constructed this exact Linux structure above.
             let native = unsafe { &*address.as_ptr().cast::<Address>() };
-            assert_eq!(native.address, [0xab, 0x89, 0x67, 0x45, 0x23, 1]);
+            assert_eq!(native.octets, [0xab, 0x89, 0x67, 0x45, 0x23, 1]);
             assert_eq!(native.channel, 17);
         }
         #[cfg(target_os = "windows")]
@@ -104,7 +102,7 @@ mod tests {
             assert_eq!(address.family(), 32);
             assert_eq!(
                 usize::try_from(address.len()).map_err(io::Error::other)?,
-                core::mem::size_of::<SOCKADDR_BTH>()
+                size_of::<SOCKADDR_BTH>()
             );
             // SAFETY: address_value constructed this exact Windows SDK structure.
             let native = unsafe { &*address.as_ptr().cast::<SOCKADDR_BTH>() };

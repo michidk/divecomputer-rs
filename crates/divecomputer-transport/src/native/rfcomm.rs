@@ -271,7 +271,7 @@ impl ByteStream for NativeRfcomm {
                         match socket.write(unsent) {
                             Ok(0) => return Err(Error::Disconnected),
                             Ok(count) => unsent = unsent.get(count..).ok_or(Error::Disconnected)?,
-                            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                             Err(error) => return Err(io_error(&error)),
                         }
                     }
@@ -324,10 +324,10 @@ impl ByteStream for NativeRfcomm {
     }
 }
 fn valid_timeout(timeout: Duration) -> Result<()> {
-    if !(Duration::from_millis(1)..=MAX_TIMEOUT).contains(&timeout) {
-        Err(Error::Unsupported("RFCOMM timeout must be 1 ms..=60 s"))
-    } else {
+    if (Duration::from_millis(1)..=MAX_TIMEOUT).contains(&timeout) {
         Ok(())
+    } else {
+        Err(Error::Unsupported("RFCOMM timeout must be 1 ms..=60 s"))
     }
 }
 fn remaining(deadline: Instant) -> Result<Duration> {
