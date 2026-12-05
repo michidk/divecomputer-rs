@@ -17,6 +17,94 @@ categories.workspace = true
 default = ["shearwater"]
 ## Shearwater Predator, Petrel, Perdix, NERD, Teric, Peregrine, Tern.
 shearwater = []
+## Pelagic Atom2, including Aqualung i770R.
+pelagic-atom2 = ["pelagic-veo250"]
+## Suunto EON Steel, EON Core and D5.
+suunto-eonsteel = []
+## Deepblu COSMIQ+ ASCII protocol and parser.
+deepblu-cosmiq = []
+## DiveSystem iDive and Ratio iX3M/APOS4 protocols.
+divesystem-idive = []
+## Uwatec Smart, Galileo, Aladin and G-series protocols.
+uwatec-smart = []
+## Cressi Goa, Cartesio, Nepto and related versioned protocols.
+cressi-goa = []
+## Cressi Edy and Archimede serial protocol.
+cressi-edy = ["cressi-goa"]
+## Cressi Leonardo and Giotto memory-download protocol.
+cressi-leonardo = ["cressi-goa"]
+## Suunto Solution and EON serial memory protocols.
+suunto-solution-eon = []
+## Suunto Vyper and related serial protocols.
+suunto-vyper = ["suunto-solution-eon"]
+## Suunto D9/D-series serial protocol.
+suunto-d9 = ["suunto-solution-eon"]
+## Mares Icon HD serial and BLE framing.
+mares-iconhd = []
+## Mares Genius object transfer protocol.
+mares-genius = ["mares-iconhd"]
+## Mares Nemo, Puck and Darwin memory protocols.
+mares-nemo-puck-darwin = ["mares-iconhd"]
+## Pelagic Veo 250 and shared cable protocols.
+pelagic-veo250 = []
+## Pelagic VT Pro, Wisdom and 500AI.
+pelagic-vtpro = ["pelagic-veo250"]
+## Pelagic i330R and Apeks DSX BLE protocol.
+pelagic-i330r = ["pelagic-veo250"]
+## Sporasub SP2 serial freediving watch.
+sporasub-sp2 = []
+
+## Atomic Aquatics Cobalt USB protocol.
+atomics-cobalt = []
+## Cochran Commander and EMC download protocol.
+cochran-commander = []
+## Liquivision Xen, Xeo, Lynx and Kaon protocol.
+liquivision-lynx = []
+## Deep Six Excursion and related firmware families.
+deepsix-excursion = []
+## Seac Action, Screen and Tablet protocol.
+seac-screen = []
+## Halcyon Symbios object protocol.
+halcyon-symbios = []
+
+## ReefNet Sensus, Pro and Ultra serial recorders.
+reefnet-sensus = []
+## Heinrichs Weikamp hwOS protocol and shared log format.
+hw-ostc3 = []
+## Heinrichs Weikamp original OSTC and Frog protocols.
+hw-ostc-legacy = ["hw-ostc3"]
+## Dive Rite NiTek Q serial protocol.
+diverite-nitekq = []
+
+## Citizen Hyper Aqualand serial dive watch.
+citizen-aqualand = []
+
+## McLean Extreme framed serial/SPP protocol.
+mclean-extreme = []
+
+## Tecdiving DiveComputer.eu serial/SPP protocol.
+tecdiving-divecomputereu = []
+
+## Oceans S1 text/XMODEM protocol with host-supplied BLE link.
+oceans-s1 = []
+
+## Genz/XDeep Black mounted-file download and tagged parser.
+xdeep-black = []
+
+## Zeagle N2iTiON3 and rebadges, sharing packed Cressi log decoding.
+zeagle-n2ition3 = ["cressi-edy"]
+
+## Provisional Tusa IQ1204 / Scubapro Z1 protocol, explicit index context required.
+tusa-dc-solar-link = []
+
+## Original Uwatec Aladin and Memomouse serial protocols.
+uwatec-aladin-memomouse = []
+
+## Divesoft Freedom and Liberty BLE and DLF records.
+divesoft-freedom = []
+
+## Garmin FIT files and GFDI BLE transfers.
+garmin-descent = []
 
 [dependencies]
 divecomputer-core.workspace = true

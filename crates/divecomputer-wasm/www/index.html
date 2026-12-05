@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Download Shearwater dives over Bluetooth and save them as DiveJSON or UDDF.">
+  <meta name="description" content="Choose a Bluetooth dive computer and download supported devices as DiveJSON or UDDF.">
   <title>Download your dives</title>
   <link rel="stylesheet" href="tools.css">
 </head>
@@ -15,17 +15,99 @@
   </nav>
   <main>
     <h1>Download your dives</h1>
-    <p>Connect a Shearwater dive computer over Bluetooth, then save your dives as DiveJSON or UDDF. Your dive logs stay on this device.</p>
-    <section class="workspace" aria-label="Shearwater downloader">
-      <h2>Connect a Shearwater computer</h2>
-      <p>Use Chrome or Edge on desktop or Android with Bluetooth enabled. Put your dive computer in Bluetooth upload mode before connecting.</p>
-      <p>Supports the Shearwater Petrel family, including Perdix, Teric and Peregrine. Downloads have been tested with simulated devices; hardware compatibility is still being verified.</p>
-      <button id="download" type="button" disabled>Connect and download</button>
-      <h2>Open a saved raw download</h2>
-      <label for="import">Raw JSON file from this downloader</label>
-      <input id="import" type="file" accept=".json,application/json" disabled aria-describedby="import-help">
-      <p id="import-help" class="muted">Up to 64 MiB. For DiveJSON or UDDF files, use the <a href="convert.html">file converter</a>.</p>
+    <p>Connect your dive computer over Bluetooth or a serial cable, then save supported downloads as DiveJSON or UDDF. Your dive logs stay on this device.</p>
+    <section class="workspace" aria-label="Dive computer downloader">
+      <h2>Connect a dive computer</h2>
+      <p>Use Chrome or Edge on desktop or Android with Bluetooth enabled. Put your dive computer in Bluetooth upload or pairing mode before connecting.</p>
+      <p>The picker shows known dive computers by default. Available Bluetooth routes depend on this build. Hardware coverage varies by model; the protocol documentation distinguishes device testing from synthetic replays.</p>
+      <label class="discovery-option"><input id="show-all-devices" type="checkbox" aria-describedby="discovery-help"> Show all Bluetooth devices</label>
+      <p id="discovery-help" class="muted">Enable this if your dive computer is missing from the list.</p>
       <p id="status" role="status" aria-live="polite">Loading downloader…</p>
+      <p id="connection-error" class="connection-error" role="alert" hidden></p>
+      <button id="select-device" type="button" disabled aria-describedby="connection-error">Select device</button>
+      <button id="download" type="button" disabled aria-describedby="connection-error">Connect and download</button>
+      <p id="selected-device" class="muted" aria-live="polite">No device selected.</p>
+      <p class="muted">McLean Extreme BLE uses a provisional Microchip UART mapping. Keep a raw backup; this route has not been confirmed with hardware.</p>
+      <details class="raw-import" id="solar-ble-controls">
+        <summary>Tusa Solar Link / Scubapro Z1 provisional settings</summary>
+        <p>This protocol has unconfirmed fields. Choose the model and marker treatment explicitly. Raw backups retain these choices for later parsing.</p>
+        <label for="solar-model">Model</label>
+        <select id="solar-model"><option value="">Choose a model</option><option value="iq1204">Tusa DC Solar Link IQ1204</option><option value="z1">Scubapro Z1</option></select>
+        <label for="solar-markers">Unknown 50xx marker measurements</label>
+        <select id="solar-markers"><option value="">Choose an interpretation</option><option value="retain">Retain measurements and flag the marker</option><option value="skip">Skip measurements and preserve elapsed time</option></select>
+        <label for="solar-offset">Index-entry offset in decoded bytes</label>
+        <input id="solar-offset" type="number" min="1" max="255" step="1" value="1">
+        <p class="muted">Byte 1 is plausible but unconfirmed. Keep the raw backup for re-parsing.</p>
+      </details>
+      <details class="raw-import" id="ostc-ble-controls">
+        <summary>OSTC Bluetooth generation and log settings</summary>
+        <p>Choose the OSTC generation before downloading over Bluetooth. The radio profile is detected from its services.</p>
+        <label for="ostc-ble-model">OSTC generation</label>
+        <select id="ostc-ble-model"><option value="">Choose a generation</option></select>
+      </details>
+      <details class="raw-import" id="serial-controls">
+        <summary>Connect with a serial cable</summary>
+        <p>Connect the download cable and put the computer in transfer mode. Choose its model before opening the port picker. Close other apps using the cable.</p>
+        <label for="serial-model">Dive computer</label>
+        <select id="serial-model" disabled><option value="">Choose a model</option></select>
+
+        <fieldset id="suunto-options" hidden>
+          <legend>Suunto D-series / HelO2 log interpretation</legend>
+          <p>These choices are saved in the raw backup. Leave the uncertain gas event length undecided unless you know the device format.</p>
+          <label><input id="suunto-helo2-block" type="checkbox"> Permit the unconfirmed HelO2 extra header block</label>
+          <label for="suunto-gas-event">Gas-change event layout on DX / Vyper Novo / later D6i logs</label>
+          <select id="suunto-gas-event"><option value="">Undecided</option><option value="false">Four bytes, without ppO₂</option><option value="true">Five bytes, including ppO₂</option></select>
+        </fieldset>
+        <button id="serial-download" type="button" disabled aria-describedby="serial-help">Choose port and download</button>
+        <p id="serial-help" class="muted">Checking Web Serial support…</p>
+      </details>
+        <fieldset id="ostc-options" hidden>
+          <legend>OSTC record interpretation</legend>
+          <p>These settings are saved with the raw backup. Leave an uncertain field undecided to preserve its bytes without guessing.</p>
+          <label for="ostc-date">Start time for older logs</label>
+          <select id="ostc-date"><option value="">Undecided</option><option value="total-rounded-minutes">Subtract total duration rounded to minutes</option><option value="dive-time">Subtract the header dive time</option></select>
+          <label for="ostc-pressure">Tank pressure units</label>
+          <select id="ostc-pressure"><option value="">Undecided</option><option value="bar">Bar</option><option value="decibar">Tenths of a bar</option></select>
+          <label><input id="ostc-ppo2" type="checkbox"> Apply the documented missing ppO₂ firmware workaround</label>
+          <label><input id="ostc-gnss" type="checkbox"> Omit the disputed OSTC 4/5 GPS placeholder</label>
+          <label for="ostc-old-length">Extra length correction before firmware 0.93</label>
+          <select id="ostc-old-length"><option value="">Undecided</option><option value="true">Apply</option><option value="false">Do not apply</option></select>
+        </fieldset>
+      <details class="raw-import" id="usb-controls">
+        <summary>Connect an Atomic Cobalt USB cable</summary>
+        <p>Download Cobalt or Cobalt 2 logs through WebUSB. On Windows, the device needs a WinUSB-compatible driver.</p>
+        <label for="usb-model">Logbook and transfer mode</label>
+        <select id="usb-model" disabled><option value="">Choose a logbook</option></select>
+        <label for="usb-density">Water density for pressure-to-depth conversion (kg/m³)</label>
+        <input id="usb-density" type="number" min="1" step="any" value="1025" disabled>
+        <p class="muted">1025 is a saltwater assumption. Enter the density appropriate for your dives; the computer does not record this value.</p>
+        <button id="usb-download" type="button" disabled aria-describedby="usb-help">Choose Cobalt USB device and download</button>
+        <p id="usb-help" class="muted">Checking WebUSB support…</p>
+      </details>
+      <details class="raw-import" id="hid-controls">
+        <summary>Connect with a USB HID cable</summary>
+        <p>Connect a Suunto EON-family or supported Scubapro USB computer. For Scubapro, choose whether to send the startup handshake. The protocol sources document both variants.</p>
+        <label for="hid-model">Dive computer</label>
+        <select id="hid-model" disabled><option value="">Choose a model</option></select>
+        <button id="hid-download" type="button" disabled aria-describedby="hid-help">Choose USB device and download</button>
+        <p id="hid-help" class="muted">Checking WebHID support…</p>
+      </details>
+      <details class="raw-import" id="storage-controls">
+        <summary>Import files from a dive computer folder</summary>
+        <p>Mount the computer or copy its files first. Select the folder containing Garmin/Activity, DIVELOG or LBDATA. For an MTP device, copy its files to a local folder before selecting it.</p>
+        <label for="storage-model">Dive computer and record interpretation</label>
+        <select id="storage-model" disabled><option value="">Choose a model</option></select>
+        <label for="storage-files">Device folder</label>
+        <input id="storage-files" type="file" webkitdirectory multiple disabled aria-describedby="storage-help">
+        <p id="storage-help" class="muted">Files stay on this device. Up to 4096 files and folders, 16 MiB per file, and 64 MiB of imported dive data.</p>
+      </details>
+      <details class="raw-import">
+        <summary>Reopen a raw JSON backup</summary>
+        <p>Open a file previously saved with “Save raw dives (JSON)” in this downloader to export it as DiveJSON or UDDF without reconnecting your dive computer.</p>
+        <label for="import">Raw JSON backup from this downloader</label>
+        <input id="import" type="file" accept=".json,application/json" disabled aria-describedby="import-help">
+        <p id="import-help" class="muted">Up to 64 MiB. For existing DiveJSON or UDDF files, use the <a href="convert.html">file converter</a>.</p>
+      </details>
       <div class="actions">
         <button id="save" type="button" hidden>Save raw dives (JSON)</button>
         <button id="save-divejson" type="button" hidden>Save DiveJSON</button>

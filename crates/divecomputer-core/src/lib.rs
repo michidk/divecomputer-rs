@@ -13,9 +13,12 @@
 
 extern crate alloc;
 
+pub mod bytes;
 pub mod checksum;
 pub mod dive;
 mod error;
+pub mod irda;
+pub mod ring;
 pub mod slip;
 pub mod transport;
 pub mod units;
@@ -26,3 +29,7 @@ pub use error::{Error, Result};
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+pub mod frame;
+
+pub mod cobs;

@@ -1,9 +1,8 @@
 //! Shearwater Predator and Petrel family
 //! ([spec](https://michidk.github.io/divecomputer-rs/spec/families/shearwater.html)).
 //!
-//! Implements the Petrel-family download: identify the device, walk the dive manifest
-//! newest first, and upload each new dive compressed. The Predator's full-memory download
-//! is not implemented yet.
+//! Implements Petrel-family manifest downloads and Predator full-memory downloads.
+//! Use [`Shearwater::connect_predator`] for legacy devices without identity commands.
 //!
 //! Over Bluetooth classic (RFCOMM) the protocol runs on any [`ByteStream`]. Over BLE,
 //! wrap the characteristic's [`PacketLink`](divecomputer_core::transport::PacketLink) in
@@ -33,6 +32,7 @@ mod ble;
 mod compression;
 mod log;
 mod packet;
+mod predator;
 
 use alloc::{format, string::String, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
@@ -47,6 +47,7 @@ use divecomputer_core::{
 pub use ble::{BleStream, CHARACTERISTIC_UUID, SERVICE_UUID};
 pub use log::parse;
 pub use packet::Variant;
+pub use predator::extract_predator;
 
 use compression::Stream;
 
@@ -135,6 +136,27 @@ pub enum Model {
 }
 
 impl Model {
+    /// Numeric model code, including unrecognized values retained by identification.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Predator => 2,
+            Self::Petrel => 3,
+            Self::Nerd => 4,
+            Self::Perdix => 5,
+            Self::PerdixAi => 6,
+            Self::Nerd2 => 7,
+            Self::Teric => 8,
+            Self::Peregrine => 9,
+            Self::Petrel3 => 10,
+            Self::Perdix2 => 11,
+            Self::Tern => 12,
+            Self::PeregrineTx => 13,
+            Self::Perdix3 => 14,
+            Self::Unknown(code) => code,
+        }
+    }
+
     /// The model for a model code.
     #[must_use]
     pub const fn from_code(code: u8) -> Self {
@@ -215,6 +237,12 @@ enum Encoding {
     Compressed,
 }
 
+#[derive(Debug)]
+enum LogSource {
+    Manifest,
+    Predator(Option<predator::Memory>),
+}
+
 /// A connection to a Shearwater dive computer.
 #[derive(Debug)]
 pub struct Shearwater<S, C> {
@@ -224,6 +252,7 @@ pub struct Shearwater<S, C> {
     decoder: SlipDecoder,
     received: Vec<u8>,
     position: usize,
+    source: LogSource,
 }
 
 impl<S: ByteStream, C: Clock> Shearwater<S, C> {
@@ -243,7 +272,37 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
             decoder: SlipDecoder::new(variant.max_frame()),
             received: Vec::new(),
             position: 0,
+            source: LogSource::Manifest,
         })
+    }
+
+    /// Starts a Predator full-memory session without requiring Petrel identity items.
+    /// Identification uploads and caches the 0x20080-byte dump once; download then
+    /// extracts records from that same snapshot. Use a configured RFCOMM byte stream.
+    ///
+    /// # Errors
+    /// Returns transport errors while purging the connected stream.
+    pub async fn connect_predator(stream: S, clock: C, variant: Variant) -> Result<Self> {
+        let mut session = Self::connect(stream, clock, variant).await?;
+        session.source = LogSource::Predator(None);
+        Ok(session)
+    }
+
+    async fn predator_memory(&mut self) -> Result<&predator::Memory> {
+        if !matches!(self.source, LogSource::Predator(Some(_))) {
+            let data = self
+                .upload(
+                    predator::ADDRESS,
+                    size_u32(predator::MEMORY_SIZE),
+                    Encoding::Raw,
+                )
+                .await?;
+            self.source = LogSource::Predator(Some(predator::Memory::new(data)?));
+        }
+        match &self.source {
+            LogSource::Predator(Some(memory)) => Ok(memory),
+            _ => Err(Error::Protocol("Predator memory unavailable".into())),
+        }
     }
 
     /// Reads the device's serial number, firmware, model and log-upload descriptor.
@@ -253,6 +312,9 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
     /// Transport and protocol errors, and [`Error::Unsupported`] for an unknown log
     /// format.
     pub async fn identify(&mut self) -> Result<Identity> {
+        if matches!(self.source, LogSource::Predator(_)) {
+            return self.predator_memory().await?.identity();
+        }
         let serial = self.read_item(ITEM_SERIAL).await?;
         let serial = core::str::from_utf8(&serial)
             .ok()
@@ -272,8 +334,12 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
                 )));
             }
         };
-        let descriptor = self.read_item(ITEM_LOG_UPLOAD).await?;
-        let dive_base = dive_base(&descriptor)?;
+        let dive_base = if model == Model::Predator {
+            predator::ADDRESS
+        } else {
+            let descriptor = self.read_item(ITEM_LOG_UPLOAD).await?;
+            dive_base(&descriptor)?
+        };
         Ok(Identity {
             serial,
             firmware,
@@ -289,7 +355,8 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
     ///
     /// # Errors
     ///
-    /// Transport and protocol errors, and [`Error::Unsupported`] for the Predator.
+    /// Transport and protocol errors, including malformed Predator memory or identity
+    /// inconsistent with the downloaded dump.
     pub async fn download(
         &mut self,
         identity: &Identity,
@@ -297,9 +364,13 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
     ) -> Result<()> {
         if identity.model == Model::Predator {
-            return Err(Error::Unsupported(
-                "Shearwater Predator full-memory download",
-            ));
+            let memory = self.predator_memory().await?;
+            if memory.identity()?.serial != identity.serial {
+                return Err(Error::Protocol(
+                    "Predator dump serial differs from identity".into(),
+                ));
+            }
+            return memory.download(fingerprint, on_dive);
         }
         for entry in self.read_manifest(fingerprint).await? {
             let address = identity

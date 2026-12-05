@@ -14,15 +14,61 @@ keywords.workspace = true
 categories.workspace = true
 
 [features]
+## Read-only SCSI sectors over USB Bulk-Only Transport.
+mass-storage = []
+## Read-only standard PTP/MTP over caller-selected duplex bulk endpoints.
+mtp = []
+## USB IrDA class bridge packets; native reusable bulk timeouts are required.
+irda = []
+## Direct FT232B/R, CP210x and CDC ACM USB UART request adapters.
+usb-serial = []
 default = ["ble"]
+## Native Linux, macOS and Windows serial ports, including OS-exposed SPP ports.
+serial-native = ["dep:serial2", "dep:blocking"]
+## Native HID reports on Linux, macOS and Windows.
+hid-native = ["dep:hidapi", "dep:blocking"]
+## Native USB control writes and bulk input.
+usb-native = ["dep:nusb", "dep:blocking"]
+## Native BLE: Linux BlueZ D-Bus and Windows/macOS OS APIs; requires Tokio.
+ble-native = ["dep:btleplug", "dep:zbus", "dep:tokio", "dep:futures-util", "dep:uuid", "dep:blocking"]
+## Read-only access to a mounted device on native and WASI hosts.
+files = ["web-sys/File", "web-sys/Blob"]
+## Browser serial byte streams, framing, modem lines and BREAK.
+serial = ["web-sys/SerialPort", "web-sys/SerialOptions", "web-sys/SerialOutputSignals", "web-sys/ReadableStream", "web-sys/ReadableStreamDefaultReader", "web-sys/WritableStream", "web-sys/WritableStreamDefaultWriter", "web-sys/ParityType", "web-sys/FlowControlType"]
+## Browser HID reports with explicit Suunto and Uwatec report-ID conventions.
+hid = ["web-sys/HidDevice", "web-sys/HidInputReportEvent", "web-sys/EventTarget"]
 ## Bluetooth Low Energy: Web Bluetooth in the browser.
-ble = ["web-sys/Bluetooth", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
+ble = ["web-sys/Bluetooth", "web-sys/BluetoothCharacteristicProperties", "web-sys/BluetoothDevice", "web-sys/BluetoothRemoteGattServer", "web-sys/BluetoothRemoteGattService", "web-sys/BluetoothRemoteGattCharacteristic", "web-sys/Event", "web-sys/EventTarget"]
+
+## Browser vendor control writes and bulk input with transfer timeouts.
+usb = ["web-sys/UsbDevice", "web-sys/UsbDirection", "web-sys/UsbConfiguration", "web-sys/UsbControlTransferParameters", "web-sys/UsbRequestType", "web-sys/UsbRecipient", "web-sys/UsbInTransferResult", "web-sys/UsbOutTransferResult", "web-sys/UsbTransferStatus"]
+
+[dependencies]
+divecomputer-core.workspace = true
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-divecomputer-core.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 web-sys.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+tokio = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+serial2 = { workspace = true, optional = true }
+hidapi = { workspace = true, optional = true }
+nusb = { workspace = true, optional = true }
+blocking = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+serial2 = { workspace = true, features = ["unix"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+btleplug = { workspace = true, optional = true }
 
 [lints]
 workspace = true

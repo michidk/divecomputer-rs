@@ -1,0 +1,81 @@
+name: Parser fuzz coverage
+on:
+  push:
+    paths:
+      - 'fuzz/**'
+      - 'crates/divecomputer-protocol/**'
+      - 'crates/divecomputer-core/**'
+      - 'Cargo.*'
+      - '.github/workflows/fuzz.yml'
+  pull_request:
+    paths:
+      - 'fuzz/**'
+      - 'crates/divecomputer-protocol/**'
+      - 'crates/divecomputer-core/**'
+      - 'Cargo.*'
+      - '.github/workflows/fuzz.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: nightly
+          components: rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: cargo-deny
+      - name: Install permissive fuzz engine prerequisites
+        run: sudo apt-get update && sudo apt-get install -y binutils-dev libunwind-dev libblocksruntime-dev liblzma-dev
+      - name: Install honggfuzz
+        run: cargo install honggfuzz --locked --version 0.5.63
+      - name: Check family target inventory
+        run: python3 scripts/check-fuzz-coverage.py
+      - name: Check fuzz formatting
+        run: cargo fmt --manifest-path fuzz/Cargo.toml -- --check
+      - name: Compile every family target and test context reachability
+        run: |
+          cargo check --locked --manifest-path fuzz/Cargo.toml --bins
+          cargo test --locked --manifest-path fuzz/Cargo.toml --lib
+      - name: Check fuzz dependency policy
+        run: cargo deny --manifest-path fuzz/Cargo.toml check licenses advisories sources
+      - name: Fuzz all parser families with bounded inputs and time
+        working-directory: fuzz
+        run: cargo hfuzz run all-parsers
+        env:
+          HFUZZ_RUN_ARGS: "-N 10000 -F 4096 -t 5 -n 1 --run_time 30 --rlimit_rss 1024 --exit_upon_crash"
+          HFUZZ_WORKSPACE: hfuzz_workspace
+      - name: Fuzz framing decoders with bounded inputs and time
+        working-directory: fuzz
+        run: cargo hfuzz run all-frames
+        env:
+          HFUZZ_RUN_ARGS: "-N 10000 -F 4096 -t 5 -n 1 --run_time 30 --rlimit_rss 1024 --exit_upon_crash"
+          HFUZZ_WORKSPACE: hfuzz_workspace
+      - name: Retain resolved fuzz lockfile
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fuzz-cargo-lock
+          path: fuzz/Cargo.lock
+          retention-days: 2
+      - name: Retain crash inputs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fuzz-crash-inputs
+          path: fuzz/hfuzz_workspace
+          if-no-files-found: ignore
+          retention-days: 7

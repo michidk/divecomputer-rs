@@ -1,8 +1,8 @@
 //! Units of measurement used by the dive model
 //! ([spec](https://michidk.github.io/divecomputer-rs/spec/conventions.html)).
 //!
-//! Each quantity is a newtype over `f64` in one fixed SI-style unit, so that parsers
-//! convert device units exactly once. With the `serde` feature each serializes as a
+//! Continuous quantities wrap `f64` in one fixed SI-style unit; heart rate wraps a
+//! nonzero integer. Parsers convert device units exactly once. Each serializes as a
 //! plain number in that unit.
 
 /// Metres per foot.
@@ -61,6 +61,34 @@ unit!(
     percent,
     "percent"
 );
+
+unit!(
+    /// A tank's internal water capacity, in litres.
+    Volume,
+    from_litres,
+    litres,
+    "litres"
+);
+
+/// A nonzero heart rate in beats per minute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(transparent))]
+pub struct HeartRate(core::num::NonZeroU16);
+impl HeartRate {
+    /// A recorded rate in beats per minute. Zero represents no reading and returns `None`.
+    #[must_use]
+    pub const fn from_beats_per_minute(value: u16) -> Option<Self> {
+        match core::num::NonZeroU16::new(value) {
+            Some(value) => Some(Self(value)),
+            None => None,
+        }
+    }
+    /// The nonzero rate in beats per minute.
+    #[must_use]
+    pub const fn beats_per_minute(self) -> u16 {
+        self.0.get()
+    }
+}
 
 impl Depth {
     /// A depth in feet.

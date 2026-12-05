@@ -133,6 +133,33 @@ specification.
    `u32le` @`0x1C`. First name byte `0xE5` = deleted, `0x00` = end of directory.
 5. Follow cluster chains through the FAT (12-bit packed, 16-bit or 28-bit entries).
 
+Additional read-only traversal rules:
+
+- FAT32 extended flags (`u16le` at `0x28`) bit 7 disables FAT mirroring; bits
+  0..3 then select the active FAT. With mirroring enabled, read FAT zero.
+- FAT12 entries use 12 packed bits; even cluster numbers use the low 12 bits of
+  their two-byte field and odd numbers use the high 12 bits. FAT32 entries use
+  only the low 28 bits. End markers begin at `0xFF8`, `0xFFF8`, or `0x0FFFFFF8`.
+  Bad-cluster markers are `0xFF7`, `0xFFF7`, `0x0FFFFFF7`. Reserved and free
+  cluster values cannot continue a file chain.
+- Directory attributes bit 3 marks volume labels. Dot entries are navigation,
+  not downloadable children. For ordinary 8.3 names, byte `0x0C` bit 3 requests
+  lowercase basename and bit 4 lowercase extension. Leading name byte `0x05`
+  represents the otherwise reserved `0xE5` byte.
+- A long-name entry has attribute `0x0F`, type byte zero at `0x0C`, zero first
+  cluster at `0x1A`, and 13 UTF-16LE units at offsets `1..10`, `14..25` and
+  `28..31`. Entries precede their 8.3 entry in descending ordinal order; bit
+  `0x40` marks the first emitted entry, containing the final name fragment.
+  The checksum at `0x0D` rotates the running 8-bit value right by one and then
+  adds each of the 11 short-name bytes modulo 256. A long name has at most 255
+  code units, optional zero terminator, then `0xFFFF` padding.
+- A file's stored length bounds its content. A truncated, cyclic, reserved,
+  bad or out-of-volume chain is malformed. Limits on directory bytes and chain
+  length are host policies, independent of file-size limits.
+
+**Confidence:** likely for this expanded summary; hardware behavior remains
+unverified. Non-ASCII 8.3 names additionally need an OEM code-page policy.
+
 **Confidence:** verified (Microsoft FAT specification), as a summary.
 
 ## 5. MTP
@@ -159,6 +186,32 @@ Object formats of interest: `0x3001` association (folder), `0x3000` undefined (u
 `.fit` files). Walk from the root: find the folder whose name matches the next path component
 (case-insensitive), list its children, and fetch every object whose name ends in `.fit`.
 
+### Object metadata and session boundaries
+
+The standard ObjectInfo dataset has a 52-byte fixed prefix. Fields used for
+read-only traversal are storage ID (`u32le`, offset 0), object format (`u16le`,
+offset 4), object size in bytes (`u32le`, offset 8), parent handle (`u32le`, offset
+38), and association type (`u16le`, offset 42). Four PTP strings follow at offset
+52: filename, capture date, modification date and keywords. Each string starts
+with a one-byte count of UTF-16LE code units including its terminating zero. A
+zero count encodes an empty string. Association type 1 is a generic folder;
+other association types do not imply filesystem directories. Root object
+metadata uses parent zero. Objects larger than the standard 32-bit size need
+additional MTP operations and are outside this dataset subset.
+
+OpenSession uses transaction zero. Subsequent commands increment the transaction
+ID. Data containers repeat the operation code; response containers use response
+codes, with `0x2001` indicating success. The transaction ID must match in both.
+A container length includes its 12-byte header. USB packet boundaries need not
+match container boundaries; a host must preserve bytes after a complete container
+for the next container. A complete response ends the transaction. This read-only
+subset has no outbound data phase or interrupt event processing.
+
+**Confidence:** likely for the dataset offsets and string encoding, cross-checked
+against one public implementation of the standard. Garmin device behavior remains
+unverified. A nonstandard
+64-bit ObjectInfo size layout is not interpreted as the standard layout.
+
 Garmin specifics: VID `0x091E`; the MTP product ID is `0x4000 | <FIT product id>` (examples:
 `0x4CBA` → 3258 Descent Mk2(i); `0x51B6` → 4534 fēnix 8 43 mm). The mass-storage IDs of older
 devices appear to follow `0x2000 | <FIT product id>` (`0x2B2B` → 2859 Descent Mk1); this second
@@ -181,3 +234,5 @@ rules.
 - Microsoft Extensible Firmware Initiative FAT32 File System Specification, https://download.microsoft.com/download/1/6/1/161ba512-40e2-4cc9-843a-923143f3456c/fatgen103.doc
 - USB Media Transfer Protocol 1.1, https://www.usb.org/document-library/media-transfer-protocol-v11-spec-and-mtp-v11-adopters-agreement
 - Garmin FIT SDK (product ids, file format), https://developer.garmin.com/fit/
+
+- libmtp PTP dataset definitions, used only to cross-check standard field offsets and string lengths; no code copied. https://github.com/libmtp/libmtp

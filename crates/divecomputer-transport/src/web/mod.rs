@@ -3,6 +3,22 @@
 #[cfg(feature = "ble")]
 mod ble;
 mod clock;
+#[cfg(feature = "usb")]
+mod usb;
+#[cfg(feature = "usb")]
+pub use usb::WebUsbBulk;
+#[cfg(feature = "files")]
+mod files;
+#[cfg(feature = "files")]
+pub use files::WebFileStore;
+#[cfg(feature = "hid")]
+mod hid;
+#[cfg(feature = "hid")]
+pub use hid::{HidReports, WebHidLink};
+#[cfg(feature = "serial")]
+mod serial;
+#[cfg(feature = "serial")]
+pub use serial::WebSerialStream;
 
 #[cfg(feature = "ble")]
 pub use ble::WebBluetoothLink;

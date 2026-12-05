@@ -12,7 +12,7 @@ Status: draft. Nothing here is endorsed by any manufacturer.
 |------|----------|
 | [conventions.md](conventions.md) | Notation, terminology, units, confidence levels |
 | [TEMPLATE.md](TEMPLATE.md) | Structure every family document follows |
-| [common/](common/) | Checksums and CRCs, date/time encodings, the common dive data model |
+| [common data model](common/data-model.md) | Checksums and CRCs, date/time encodings, the common dive data model |
 | [transports/](transports/) | Serial and USB-serial chips, USB HID, Bluetooth classic, Bluetooth Low Energy, IrDA, USB mass storage and MTP |
 | [families/](families/README.md) | One document per protocol family (index with confidence summary) |
 

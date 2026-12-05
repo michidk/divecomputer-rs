@@ -1,0 +1,506 @@
+[package]
+name = "divecomputer-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+divecomputer-core = { path = "../crates/divecomputer-core" }
+honggfuzz = "=0.5.63"
+divecomputer-protocol = { path = "../crates/divecomputer-protocol", features = ["shearwater", "pelagic-atom2", "suunto-eonsteel", "deepblu-cosmiq", "divesystem-idive", "uwatec-smart", "cressi-goa", "cressi-edy", "cressi-leonardo", "suunto-solution-eon", "suunto-vyper", "suunto-d9", "mares-iconhd", "mares-genius", "mares-nemo-puck-darwin", "pelagic-veo250", "pelagic-vtpro", "pelagic-i330r", "sporasub-sp2", "atomics-cobalt", "cochran-commander", "liquivision-lynx", "deepsix-excursion", "seac-screen", "halcyon-symbios", "reefnet-sensus", "hw-ostc3", "hw-ostc-legacy", "diverite-nitekq", "citizen-aqualand", "mclean-extreme", "tecdiving-divecomputereu", "oceans-s1", "xdeep-black", "zeagle-n2ition3", "tusa-dc-solar-link", "uwatec-aladin-memomouse", "divesoft-freedom", "garmin-descent"] }
+jiff = { version = "1.0.3", default-features = false }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "all-parsers"
+path = "fuzz_targets/all-parsers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "atomics-cobalt"
+path = "fuzz_targets/atomics-cobalt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "citizen-aqualand"
+path = "fuzz_targets/citizen-aqualand.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cochran-commander"
+path = "fuzz_targets/cochran-commander.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cressi-edy"
+path = "fuzz_targets/cressi-edy.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cressi-goa"
+path = "fuzz_targets/cressi-goa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cressi-leonardo"
+path = "fuzz_targets/cressi-leonardo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "deepblu-cosmiq"
+path = "fuzz_targets/deepblu-cosmiq.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "deepsix-excursion"
+path = "fuzz_targets/deepsix-excursion.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "diverite-nitekq"
+path = "fuzz_targets/diverite-nitekq.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "divesoft-freedom"
+path = "fuzz_targets/divesoft-freedom.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "divesystem-idive"
+path = "fuzz_targets/divesystem-idive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "garmin-descent"
+path = "fuzz_targets/garmin-descent.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "halcyon-symbios"
+path = "fuzz_targets/halcyon-symbios.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hw-ostc-legacy"
+path = "fuzz_targets/hw-ostc-legacy.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hw-ostc3"
+path = "fuzz_targets/hw-ostc3.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "liquivision-lynx"
+path = "fuzz_targets/liquivision-lynx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mares-genius"
+path = "fuzz_targets/mares-genius.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mares-iconhd"
+path = "fuzz_targets/mares-iconhd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mares-nemo-puck-darwin"
+path = "fuzz_targets/mares-nemo-puck-darwin.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mclean-extreme"
+path = "fuzz_targets/mclean-extreme.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "oceans-s1"
+path = "fuzz_targets/oceans-s1.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pelagic-atom2"
+path = "fuzz_targets/pelagic-atom2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pelagic-i330r"
+path = "fuzz_targets/pelagic-i330r.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pelagic-veo250"
+path = "fuzz_targets/pelagic-veo250.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pelagic-vtpro"
+path = "fuzz_targets/pelagic-vtpro.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reefnet-sensus"
+path = "fuzz_targets/reefnet-sensus.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "seac-screen"
+path = "fuzz_targets/seac-screen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "shearwater"
+path = "fuzz_targets/shearwater.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sporasub-sp2"
+path = "fuzz_targets/sporasub-sp2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "suunto-d9"
+path = "fuzz_targets/suunto-d9.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "suunto-eonsteel"
+path = "fuzz_targets/suunto-eonsteel.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "suunto-solution-eon"
+path = "fuzz_targets/suunto-solution-eon.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "suunto-vyper"
+path = "fuzz_targets/suunto-vyper.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tecdiving-divecomputereu"
+path = "fuzz_targets/tecdiving-divecomputereu.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tusa-dc-solar-link"
+path = "fuzz_targets/tusa-dc-solar-link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uwatec-aladin-memomouse"
+path = "fuzz_targets/uwatec-aladin-memomouse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uwatec-smart"
+path = "fuzz_targets/uwatec-smart.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xdeep-black"
+path = "fuzz_targets/xdeep-black.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zeagle-n2ition3"
+path = "fuzz_targets/zeagle-n2ition3.rs"
+test = false
+doc = false
+bench = false
+
+
+[[bin]]
+name = "frame-core-cobs"
+path = "fuzz_targets/frame-core-cobs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-slip"
+path = "fuzz_targets/frame-core-slip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-xmodem32"
+path = "fuzz_targets/frame-core-xmodem32.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-atomics-response"
+path = "fuzz_targets/frame-atomics-response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-atomics-version"
+path = "fuzz_targets/frame-atomics-version.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-cressi-goa"
+path = "fuzz_targets/frame-cressi-goa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-cressi-leonardo"
+path = "fuzz_targets/frame-cressi-leonardo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-deepblu-cosmiq"
+path = "fuzz_targets/frame-deepblu-cosmiq.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-deepsix-excursion"
+path = "fuzz_targets/frame-deepsix-excursion.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-divesystem-frame"
+path = "fuzz_targets/frame-divesystem-frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-divesystem-reply"
+path = "fuzz_targets/frame-divesystem-reply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-garmin-gfdi"
+path = "fuzz_targets/frame-garmin-gfdi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-halcyon-symbios"
+path = "fuzz_targets/frame-halcyon-symbios.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-liquivision-lynx"
+path = "fuzz_targets/frame-liquivision-lynx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-mares-response"
+path = "fuzz_targets/frame-mares-response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-mares-push"
+path = "fuzz_targets/frame-mares-push.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-mclean-extreme"
+path = "fuzz_targets/frame-mclean-extreme.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-pelagic-i330r"
+path = "fuzz_targets/frame-pelagic-i330r.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-pelagic-blocks"
+path = "fuzz_targets/frame-pelagic-blocks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-seac-screen"
+path = "fuzz_targets/frame-seac-screen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-sporasub-sp2"
+path = "fuzz_targets/frame-sporasub-sp2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-solar-link"
+path = "fuzz_targets/frame-solar-link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-uwatec-aladin"
+path = "fuzz_targets/frame-uwatec-aladin.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-zeagle-n2ition3"
+path = "fuzz_targets/frame-zeagle-n2ition3.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "all-frames"
+path = "fuzz_targets/all-frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-irda-sir"
+path = "fuzz_targets/frame-core-irda-sir.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-irda-discovery"
+path = "fuzz_targets/frame-core-irda-discovery.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-irda-ua"
+path = "fuzz_targets/frame-core-irda-ua.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-mtp-object-info"
+path = "fuzz_targets/frame-core-mtp-object-info.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame-core-fat-bpb"
+path = "fuzz_targets/frame-core-fat-bpb.rs"
+test = false
+doc = false
+bench = false

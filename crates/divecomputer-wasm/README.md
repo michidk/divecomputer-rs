@@ -1,8 +1,15 @@
 # divecomputer-wasm
 
 JavaScript bindings for [divecomputer-rs](https://github.com/michidk/divecomputer-rs):
-download dive computers from the browser. Today it downloads dives from Shearwater
-computers over Web Bluetooth (Chromium-based browsers only) and parses them.
+download dive computers from the browser over Web Bluetooth in Chromium-based
+browsers. Family-aware downloads cover Shearwater, Pelagic Atom2, Suunto EON,
+Halcyon Symbios, Garmin GFDI V0/V1, DiveSystem/Ratio, Uwatec Smart and Mares
+Genius-generation BLE devices. Pelagic VTX uses its separate raw GATT service;
+other Pelagic BLE devices use the indexed wrapper. Mares framing is selected from the exact version
+name and cross-checked against the model object. Binary-memory Mares models
+sharing its GATT service remain unsupported in the browser. The new bindings require rebuilding the WebAssembly assets;
+the published tools may still serve an earlier build. Hardware validation and
+full protocol parity remain incomplete.
 
 ## Build
 
@@ -36,7 +43,8 @@ flows with `bun install --cwd crates/divecomputer-wasm` followed by
 
 ## Local use
 
-`www/index.html` connects to a Shearwater computer, downloads every dive, shows a summary
+`www/index.html` selects a compiled protocol using the device's GATT services,
+downloads its dives, shows a summary
 of each parsed dive and lets you save the raw and parsed dives as JSON, or the parsed dives
 as a [DiveJSON](https://divejson.org) document or as UDDF. Serve `www/` over HTTPS or from
 `localhost` (Web Bluetooth needs a secure context), for example
@@ -73,6 +81,19 @@ const divejson = exportDiveJson(dives.map((dive) => dive.data));
 const uddf = exportUddf(dives.map((dive) => dive.data));
 ```
 
+The example above uses the retained Shearwater API. Other families use
+`downloadDevice(device, family, fingerprint, onDive)`, `parseDeviceDive(bytes,
+metadata)`, `exportDeviceDiveJson(rawArrays, metadata)` and
+`exportDeviceUddf(rawArrays, metadata)`. `bluetoothProfiles()` lists the compiled
+download families and their service UUIDs for browser service permissions.
+
+Save the returned `family`, `modelCode`, `serial` and `referenceYear` with the
+raw records. Pelagic parsing requires the saved model and reference year to
+resolve its date encoding consistently. Pelagic and COSMIQ export also require
+the saved serial to distinguish recordings from different devices. Unknown
+families and missing required context return errors. Legacy backups without a
+family continue to use the Shearwater parser.
+
 Each downloaded dive carries `dive`, the parsed dive as a plain object, or `parseError`
 when parsing failed. Parsed dives use the `snake_case` field names of the Rust model in
 `divecomputer-core`, depths in metres, temperatures in °C, pressures in bar, gas shares
@@ -89,3 +110,14 @@ const roundTrip = convertUddfToDiveJson(converted.text);
 // Each note has kind, at, message, and optional code/member fields.
 console.log(roundTrip.dive_count, roundTrip.notes);
 ```
+
+## Authenticated i330R / DSX downloads
+
+The downloader uses `downloadI330rDevice` for this family. It accepts a stored
+16-byte access code or an asynchronous `requestPin` callback returning the six
+digits shown on the device. `onAccessCode` receives newly paired bytes before
+download begins. The example page keeps these bytes only in memory for the
+selected device; PINs and access codes are excluded from raw JSON backups.
+Saved dives retain the actual model code and full 64-byte or 512-byte logbook
+fingerprint for reproducible parsing. The BLE UUIDs follow the specification’s
+likely-confidence table; these browser replays do not establish hardware support.

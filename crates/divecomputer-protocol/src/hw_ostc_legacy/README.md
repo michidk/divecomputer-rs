@@ -1,0 +1,13 @@
+# Legacy OSTC and Frog
+
+Clean-room implementation of the [legacy factual specification](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc-legacy.html) and shared [log format](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc-log-format.html).
+
+`Session::open_serial` configures 115200 baud, 8N1, waits 100 ms and purges. `Session::open` accepts an already configured byte stream. Only the safe `61` dump command is exposed. The engine reads and checks the 266-byte prefix, then reads the firmware-selected 32 KiB or 64 KiB rotated profile ring. `MemoryImage` preserves the whole dump and reports serial, raw battery word, firmware and the documented serial-threshold model convention. That convention is not a device-reported model identification.
+
+`extract` searches the rotated ring backwards for `FA FA` headers and requires each record's `FD FD` end before the next newer header. It skips an incomplete oldest record and returns records newest first. `download` returns the evidence image, stops before a five-byte fingerprint and stops after a callback breaks. All memory arrives before callbacks. Failed reads poison the session; `close` returns the adapter because PIC18 firmware has no logout command. No hwOS probes, service commands, simulator commands, settings writes or firmware commands are sent.
+
+`parse` selects the shared version 20/21 parser. It takes `ParseOptions`, requiring an explicit date policy because the stored time is the end of the dive and the sources disagree about the subtraction duration. The raw record retains unknown fields and skipped trailing sample bytes. `parse_frog` selects the version 22 header and its older sample/event ordering.
+
+`FrogSession` aliases the shared command engine. Open it with `Generation::Frog`; it uses the Frog's echo-free `BB` and `61`, 17-byte identity, full 256-slot header table, counter-based newest selection and checked 2 MiB profile-ring distance. Frog downloads support fingerprints and callback stopping, with the same explicit `FF` close as hwOS. Its profile-length rule remains based on the factual document's single source; no vendor confirmation is claimed.
+
+Synthetic tests cover both dump sizes and serial-threshold conventions, fingerprint stopping, incomplete oldest records, versions 20/21/22, explicit start-time conversion, malformed headers/trailers and a fragmented Frog download/exit session. They are specification-derived fixtures, without hardware captures or physical-device validation. Feature registration must make `hw-ostc-legacy` depend on `hw-ostc3` for the shared log parser and Frog command engine.

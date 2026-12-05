@@ -1,0 +1,21 @@
+# hwOS and OSTC 4/5
+
+Clean-room implementation of the [hwOS factual specification](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc3.html) and [shared OSTC log format](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc-log-format.html). The shared engine also supports Frog with explicit generation selection.
+
+`Session::open` accepts a core byte stream and clock. `open_serial` first configures 115200 baud, 8N1. Both settle 300 ms, purge input and enter download mode with `BB`. Only safe download/identity/header/get-dive/exit commands are exposed. Identity command `60` falls back to `6A` only when a ready byte explicitly marks the command unsupported. The selected generation must agree with a reported hardware descriptor. Identity preserves all firmware/custom-text bytes. No service or firmware command is sent.
+
+`download` tries compact headers and falls back to full headers on an explicit unsupported response. It selects the newest slot by dive counter on hwOS/Frog and by highest nonempty slot on OSTC 4/5. Slots walk backwards with wrap. Every exchange checks the echo and trailing ready byte, downloaded headers must agree with their table entries, and lengths are bounded by the profile ring. Invalidated or damaged profiles retain the complete header only, following the documented recovery behaviour. Five-byte fingerprints stop before requesting a dive; callback breaks stop after a complete record. Explicit options choose the disputed extra transfer subtraction for firmware older than 0.93. Wire failures poison the session. `close` sends `FF`, checks its echo and returns the caller-owned adapter. Callers must await close even after errors or cancellation; dropping a future cannot send it.
+
+`ble::CreditStream` adapts a `CreditLink` implementation into a byte stream for Terminal I/O or u-blox SPS. The adapter subscribes to credit indications first, then data notifications, then grants 254 receive credits. Writes wait for device-granted credits and split into at most 20-byte packets. Receive credits refill by 222 when 32 remain. Unknown GATT/back-end details stay with the adapter, which maps the documented service/characteristic roles. Empty/oversized data packets, credit overflow and finite notification/buffer limits fail. Purge drains immediately available notifications while accounting for credits, then clears UART data.
+
+`parse` and `parse_with_options` accept an explicit `LogFamily`, covering versions 20 through 24, gas tables and changes, divisor-driven extended fields, old/new event ordering, depths, temperature, deco/NDL, GF, CNS, ppO2 sensors, setpoint, pressure, compass, GNSS and scrubber raw events. A caller must choose a date policy for end-time formats and pressure units when an active pressure field occurs. The documented Sport pressure scaling and optional affected-firmware ppO2 workaround are supported. OSTC 4/5's older invalid deco samples are suppressed. Unknown divisor types and remaining length-delimited bytes remain in the original raw dive. Unknown event bits with unknown payload layouts fail. No local timezone, tissue model interpretation, deco-plan level mapping, battery units or synthesized surface samples are inferred.
+
+Synthetic tests exercise compact/full fallback, unsupported-command fallback, hwOS/OSTC4 downloads and exits, invalid-profile retention, date policies, gas/event ordering, unknown divisor fields, unit choices, malformed prefixes, and BLE subscription/credit/refill/fragmentation rules on both radio profiles. Legacy tests cover versions 20/21/22 and Frog. No hardware captures were available and no physical-device compatibility is claimed. The registered `hw-ostc-legacy` feature enables this module for shared parsing.
+
+`CreditStream::from_subscribed_channels` accepts two borrowed `PacketLink`s from
+one native BLE connection or two browser links. The host subscribes credit first,
+then data, requires acknowledged credit writes, and selects data writes without
+response. Native dual-channel ownership keeps both links alive until awaited
+cleanup stops both subscriptions and disconnects. The browser uses this same
+credit adapter. Native D-Bus tests use a synthetic service; hardware evidence
+remains required.

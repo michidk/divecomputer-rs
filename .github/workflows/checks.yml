@@ -4,7 +4,6 @@ name: Portability & Licences
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -43,15 +42,40 @@ jobs:
           tool: wasmtime
 
       - name: Clippy for the browser target
-        run: cargo clippy --workspace --target wasm32-unknown-unknown
+        run: cargo clippy --workspace --all-features --target wasm32-unknown-unknown
         env:
           # Web Bluetooth bindings in web-sys are unstable APIs.
           RUSTFLAGS: "-D warnings --cfg=web_sys_unstable_apis"
 
       - name: Test on WebAssembly
-        run: cargo test --workspace --target wasm32-wasip1
+        run: cargo test --workspace --all-features --target wasm32-wasip1
         env:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+
+  native-serial:
+    name: Native device backends (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Check native device APIs
+        run: cargo clippy -p divecomputer-transport --features serial-native,hid-native,usb-native,ble-native,usb-serial --all-targets -- -D warnings
+      - name: Test native serial I/O and HID lifecycle
+        run: cargo test -p divecomputer-transport --features serial-native,hid-native,usb-native,ble-native,usb-serial
+      - name: Retain the resolved workspace lockfile
+        if: always() && matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-serial-cargo-lock
+          path: Cargo.lock
+          retention-days: 2
 
   no-std:
     name: no_std
@@ -69,7 +93,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Build for a target without std
-        run: cargo build -p divecomputer-core -p divecomputer-protocol -p divecomputer-export --target thumbv7em-none-eabihf
+        run: cargo build -p divecomputer-core -p divecomputer-protocol -p divecomputer-export --all-features --target thumbv7em-none-eabihf
 
   deny:
     name: Dependency policy
@@ -80,3 +104,15 @@ jobs:
 
       - name: Check licences, advisories, bans and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+
+  coverage-inventory:
+    name: Protocol inventory integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validate inventory and coverage gate rejection cases
+        run: |
+          python3 -B scripts/test-protocol-coverage.py
+          python3 -B scripts/check-protocol-coverage.py --audit

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +15,14 @@ keywords = ["dive-computer", "diving", "scuba", "dive-log"]
 categories = ["hardware-support", "parser-implementations", "no-std", "wasm"]
 
 [workspace.dependencies]
+btleplug = "0.13.5"
+blocking = "1.7"
+zbus = { version = "=5.13.2", default-features = false, features = ["tokio"] }
+tokio = { version = "1.54", features = ["rt", "time", "sync", "net"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
+nusb = "0.2.9"
+hidapi = { version = "2.6.7", default-features = false, features = ["linux-native-basic-udev", "windows-native"] }
+serial2 = "0.2.39"
 crc = { version = "3.4", default-features = false }
 divecomputer-core = { version = "0.1.0", path = "crates/divecomputer-core" }
 divecomputer-export = { version = "0.1.0", path = "crates/divecomputer-export" }

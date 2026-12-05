@@ -427,7 +427,14 @@ following samples.
 
 #### Surface interval (`BB`)
 
-Bytes 1 and 2 are `bcd8` minutes and seconds of surface time. The host inserts
+Bytes 1 and 2 are minutes and seconds of surface time. Older formats use `bcd8`.
+The i770R (`4651`) uses ordinary binary seconds: a user-supplied device backup
+contains values such as `1B` = 27 seconds and `2E` = 46 seconds. Minute values
+in that backup range from 0 to 6, which do not distinguish binary from BCD;
+the parser uses the binary convention for both i770R fields. Seconds must be less
+than 60. **Verified** for the captured binary seconds; **likely** for binary minutes.
+
+The host inserts
 floor(surface time / interval) samples at depth 0, each one interval apart, and continues the time
 axis after them.
 
