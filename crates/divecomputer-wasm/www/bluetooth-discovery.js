@@ -28,6 +28,9 @@ const services = [
 export function diveComputerFilters(shearwaterService, profiles = []) {
   return [
     ...namePrefixes.map((namePrefix) => ({ namePrefix })),
-    ...[...new Set([shearwaterService, ...services, ...profiles.map((profile) => profile.service)])].map((service) => ({ services: [service] })),
+    // Generic Nordic UART also belongs to unrelated devices; COSMIQ is selected by name.
+    ...[...new Set([shearwaterService, ...services, ...profiles.map((profile) => profile.service)])]
+      .filter((service) => service !== "6e400001-b5a3-f393-e0a9-e50e24dcca9e")
+      .map((service) => ({ services: [service] })),
   ];
 }

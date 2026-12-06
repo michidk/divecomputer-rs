@@ -1,8 +1,9 @@
 //! Deepblu COSMIQ+ sequential downloads and pure log parsing.
 //!
 //! Implements the [family specification](https://michidk.github.io/divecomputer-rs/spec/families/deepblu-cosmiq.html).
-//! The caller supplies a byte stream; BLE UUIDs remain unconfirmed. No concrete
-//! BLE service or characteristic is assumed here. Raw records are header + profile.
+//! The caller supplies a byte stream. BLE roles are discovered within the documented
+//! service; exact characteristic UUIDs vary in confidence by model generation.
+//! Raw records are header + profile.
 
 #![forbid(unsafe_code)]
 
@@ -13,6 +14,9 @@ use divecomputer_core::{Error, Result, dive::RawDive, transport::ByteStream};
 pub mod packet;
 mod parser;
 pub use parser::{parse, parse_with_density};
+
+/// BLE service UUID (Transport parameters); characteristic roles are discovered.
+pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 
 /// Header bytes (Dive data format).
 pub const HEADER_SIZE: usize = 36;

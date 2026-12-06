@@ -8,3 +8,10 @@ test("registered services include numeric-name Halcyon devices in the chooser", 
   const name = "1234071234";
   expect(filters.some((filter) => filter.namePrefix ? name.startsWith(filter.namePrefix) : filter.services?.includes(service))).toBe(true);
 });
+
+test("generic Nordic UART is not a standalone dive-computer chooser filter", () => {
+  const service="6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+  const filters=diveComputerFilters("test-shearwater-service",[{family:"deepblu-cosmiq",service}]);
+  expect(filters.some(filter=>filter.services?.includes(service))).toBe(false);
+  expect(filters).toContainEqual({namePrefix:"COSMIQ"});
+});

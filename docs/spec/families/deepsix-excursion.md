@@ -25,19 +25,41 @@ Confidence: **likely**.
 
 ## Transport parameters
 
-- BLE. The GATT service and characteristic UUIDs are not publicly documented (see
-  [Open questions](#open-questions)). The protocol is a byte stream: each request is
-  written as one packet, and each response arrives as one notification.
+BLE discovery exposes these identifiers:
+
+| Role | UUID | Observed properties |
+|------|------|---------------------|
+| Primary service | `f000ffe0-ab12-45ec-84c8-46483f4626e9` | primary |
+| H→D writes and D→H notifications | `f000ffe1-ab12-45ec-84c8-46483f4626e9` | read, write, write without response, notify |
+| Notification configuration | `00002902-0000-1000-8000-00805f9b34fb` | client characteristic configuration descriptor |
+
+A captured `CENTAURI` discovery session selects the same `ffe1` characteristic for both
+transmit and receive. Excursion diagnostics show the same selection. The service also
+contains characteristics ending `ffe2` and `ffe3` with the same advertised properties;
+those properties do not establish alternative protocol routes. Use the exact `ffe1`
+characteristic rather than selecting any writable/notifiable characteristic.
+
+Confidence: **verified** for the captured GATT identifiers and properties. The captures
+fail during connection or notification setup and do not verify a successful download.
+The mapping across every rebadged model and firmware remains **uncertain**.
+
 - A serial line configuration (115200 8N1, no flow control) is applied by known hosts but
   has no effect over BLE.
 - Response timeout: 3000 ms.
 - After connecting, wait about 300 ms and discard any pending input before the first
   request.
-- Maximum payload per packet: 255 bytes. A full packet is 260 bytes, so the link needs an
-  ATT MTU of at least 263, or the device must split notifications. See
-  [Open questions](#open-questions).
+- Maximum payload per protocol frame: 255 bytes; maximum complete frame: 260 bytes.
+  The one-byte length field permits a bounded receiver to reconstruct frames across
+  notifications and retain subsequent frame bytes from a notification. This does not
+  establish how physical devices fragment responses.
+- Both write types are advertised. Known host software prefers write without response
+  when available. Whether either type is required by the device is unconfirmed.
+- Negotiated ATT MTU and maximum notification size are unknown. A single 260-byte
+  notification would require ATT MTU ≥ 263, but the protocol does not require the host
+  receiver to assume one notification per frame.
 
-Confidence: **likely** (timings and sizes from one implementation).
+Confidence: **likely** for timings, frame sizes and host write behavior;
+**uncertain** for physical-device fragmentation and write requirements.
 
 ## Session
 
@@ -284,10 +306,10 @@ deco time fields.
 
 ## Open questions
 
-1. GATT service and characteristic UUIDs, and whether writes need a response. Not in any
-   public source.
-2. How a 260-byte packet is carried over BLE: one notification at a large MTU, or several.
-   Known hosts expect one read to return a whole packet.
+1. Whether every rebadged model and firmware exposes the captured GATT route, and whether
+   writes require a response despite advertising both write types.
+2. How a 260-byte frame is carried over BLE: one notification at a large MTU, or several.
+   No successful transfer or MTU negotiation is present in the cited discovery captures.
 3. Contents of the 6-byte hardware-version response and the 4-byte newest-index response
    beyond bytes 0..1.
 4. Units of the layout-1 deco time fields (seconds assumed) and of layout-0 types 3 and 4.
@@ -298,3 +320,12 @@ deco time fields.
 - libdivecomputer (LGPL-2.1), <https://www.libdivecomputer.org/>, used as a factual reference;
   no code copied.
 - Deep Six Excursion product page, <https://www.deepsixgear.com/>.
+- Subsurface device-discovery report and attached capture, 9 November 2023,
+  <https://github.com/subsurface/subsurface/issues/3989>,
+  <https://github.com/subsurface/subsurface/files/13307475/excursion.log>.
+  The capture identifies `CENTAURI` and dctool revision
+  `bb98112c43fcffabe41f0fd172f40f7ab21272c1`; it ends before any protocol transfer.
+- Subsurface Excursion notification-setup diagnostic, pull request 3956,
+  <https://github.com/subsurface/subsurface/pull/3956>.
+- Subsurface BLE host behavior, revision `01ecbb3f6bf1e41cebcb717f4aa54217ad8e2f05`,
+  <https://github.com/Subsurface-divelog/subsurface/blob/01ecbb3f6bf1e41cebcb717f4aa54217ad8e2f05/core/qt-ble.cpp>.

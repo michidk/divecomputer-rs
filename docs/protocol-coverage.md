@@ -40,7 +40,13 @@ service select fixed memory framing using their identified version and product.
 Quad queries flash size and reconnects before applying its documented fallback. Ratio backups retain the
 identified firmware; Uwatec backups retain the device/host clock correlation.
 Uwatec bonding is managed by the browser/operating system, and downloaded records
-are emitted after the bounded bulk transfer completes. Other compiled
+are emitted after the bounded bulk transfer completes. COSMIQ now has a property-discovered browser UART route within its reported Nordic
+service, gated by the documented COSMIQ name during automatic selection so unrelated
+Nordic UART devices are not probed. Deep Six has a browser route using captured discovery UUIDs and the
+length-delimited frame adapter. Simulated GATT tests exercise downloads, identities,
+backup restoration and export; the captures establish Deep Six discovery only, and
+COSMIQ service confidence remains likely. Oceans S1 still lacks a sourced GATT mapping.
+Other compiled
 library sessions must not be presented as browser routes until their concrete
 carriages and required metadata are wired and verified.
 

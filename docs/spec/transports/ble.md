@@ -120,7 +120,8 @@ Worked example, HDLC-style escaping of message bytes `01 7E 02 7D`:
 name starts with the string; **exact** = equal; **prefix+digits** = prefix followed only by
 decimal digits; **prefix+hex** = prefix followed only by hexadecimal digits. Where the two
 sources use different match rules both are given. "Src": A = open-source reference library,
-B = observed application behaviour, P = public vendor/SIG document.
+B = observed application behaviour, P = public vendor/SIG document,
+R = the public discovery captures and application mappings listed in References.
 
 | Vendor / family | Service | Write (H→D) | Notify (D→H) | Other characteristics | Names | Notes | Src | Conf. |
 |-----------------|---------|-------------|--------------|-----------------------|-------|-------|-----|-------|
@@ -140,8 +141,8 @@ B = observed application behaviour, P = public vendor/SIG document.
 | Ratio / DiveSystem (iX3M 2021, iDive 2, iX3M 2, ATOM) | `49535343-fe7d-4ae5-8fa9-9fafd205e455` (Microchip transparent UART) | `49535343-8841-43f4-a8d4-ecbe34729bb3` | `49535343-1e4d-4bd9-ba61-23c647249616` | — | `DS`, `IX5M`, `RATIO-` (prefix+digits in A; prefix `IX5M`, `RATIO-` in B) | | A names, B UUIDs | likely |
 | Crest (`Crest-GA`), TI CC254x serial profile | `f000ffe0-…` (TI) | one of `…ffe1`/`…ffe2`/`…ffe3` | one of `…ffe1`/`…ffe2`/`…ffe3` | — | `Crest-GA` | B defines all six write/notify permutations and reaches none; full 128-bit base not confirmed. | B | uncertain |
 | McLean Extreme | not documented | | | | `McLean Extreme` (exact) | Also on BT classic. | A | uncertain |
-| Deep Six Excursion, Crest CR-4, Genesis Centauri, Scorpena Alpha | not documented | | | | `EXCURSION`, `Crest-CR4`, `CENTAURI`, `ALPHA` (exact) | | A | uncertain |
-| Deepblu Cosmiq+ | not documented | | | | `COSMIQ` (exact) | | A | uncertain |
+| Deep Six Excursion, Genesis Centauri; Crest CR-4 / Scorpena Alpha aliases unconfirmed | `f000ffe0-ab12-45ec-84c8-46483f4626e9` | `f000ffe1-ab12-45ec-84c8-46483f4626e9` | same characteristic | `ffe2` and `ffe3` also expose similar properties but are not selected | `EXCURSION`, `Crest-CR4`, `CENTAURI`, `ALPHA` (exact) | Captures establish discovery and selected roles, not a successful transfer or MTU. | A names, R GATT | verified discovery for Excursion / Centauri; aliases unconfirmed |
+| Deepblu COSMIQ+ | `6e400001-b5a3-f393-e0a9-e50e24dcca9e` | discover unique writable role | discover unique notifying role | — | `COSMIQ` (exact) | COSMIQ+ service mapping is reported by an independent application. Exact older Plus role UUIDs are unconfirmed; the browser rejects ambiguous properties. | A names, R service | likely service mapping |
 | Oceans S1 | not documented | | | | `S1` (prefix) | | A | uncertain |
 | Divesoft Freedom, Liberty | not documented | | | | `Freedom`, `Liberty` (prefix) | HDLC framing. | A | uncertain |
 | Halcyon Symbios (HUD = model 1, Handset = model 7) | not documented | | | | `H01…`, `H07…` (first three characters), or a name of at least 10 decimal digits whose characters 4-5 are the two-digit model | | A | uncertain |
@@ -189,7 +190,9 @@ Other UUIDs seen on these links:
   the renumbered layout seen in one source)?
 - HW OSTC: are Terminal I/O credits required by any firmware?
 - Uwatec multi-packet first-byte semantics (counter vs. length).
-- Service UUIDs for McLean, Deep Six, Deepblu, Oceans, Divesoft, Halcyon and Seac.
+- Remaining or provisional service/role mappings, especially Oceans S1, McLean and
+  older COSMIQ+ characteristic roles; family pages record their current evidence.
+- Successful Deep Six transfers, ATT MTU and UUID equivalence for Crest / Scorpena aliases.
 
 ## References
 
@@ -200,3 +203,11 @@ Other UUIDs seen on these links:
 - Telit (Stollmann) Terminal I/O profile documentation, https://www.telit.com/
 - Microchip RN4870/4871 transparent UART service, https://www.microchip.com/
 - Web Bluetooth specification and GATT blocklist, https://webbluetoothcg.github.io/web-bluetooth/
+
+- Public Deep Six / Centauri discovery capture, 2023-11-09,
+  https://github.com/subsurface/subsurface/files/13307475/excursion.log
+- Subsurface Deep Six diagnostic discussion, merged revision
+  `97a76a6615f3a4451b3f3d71fd4861ceb0a66f9e`,
+  https://github.com/subsurface/subsurface/pull/3956
+- COSMIQ+ Manager service mapping at `d5ab3f01c5ff755bc31ad3f32a3d478565ac9c92`,
+  https://github.com/mudq0209/cosmiq-manager/blob/d5ab3f01c5ff755bc31ad3f32a3d478565ac9c92/README.md

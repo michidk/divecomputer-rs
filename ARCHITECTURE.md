@@ -60,6 +60,18 @@ download dispatch. Generated Wasm must be rebuilt before new drivers become
 available in the preview. Existing generated Shearwater bindings remain usable
 while that build is pending.
 
+COSMIQ browser downloads discover unique writable and notifying roles within the
+reported Nordic UART service and limit writes to 20 bytes. Automatic selection
+requires the documented COSMIQ name because Nordic UART is not a device identity;
+its UUID remains an optional service permission, not a standalone chooser filter. Deep Six uses the
+captured `f000ffe0` / `f000ffe1` service and bidirectional characteristic; its
+existing frame adapter assembles length-delimited responses across notifications.
+Both routes retain identity and raw backup data. The browser resolves all accessible
+registered services before choosing a family, merges the compatible Mares routes,
+and uses documented names to distinguish Ratio from McLean on their shared service.
+An unresolved ambiguity fails before protocol commands. These routes have simulated
+GATT coverage; their hardware transfer validation remains open.
+
 Browser serial routes retain model identification for Cressi Edy/Leonardo, Suunto
 Solution/EON/Vyper/D-series, Sporasub, the legacy Oceanic cable protocols, Seac and
 Ratio. Solution/EON requires an explicit model because that wire cannot identify it.

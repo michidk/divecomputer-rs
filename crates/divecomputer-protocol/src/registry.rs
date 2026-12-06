@@ -149,7 +149,10 @@ pub enum BleRoles {
         notify: &'static str,
     },
     /// Discover a unique writable and unique notifying/indicating characteristic.
-    Discover,
+    Discover {
+        /// Conservative host write limit in bytes, independent of notification size.
+        max_write_len: usize,
+    },
     /// Command/notification channel with a second session-control notification channel.
     Auxiliary {
         /// Command characteristic, written with response.
@@ -172,7 +175,7 @@ pub enum BleRoles {
     },
 }
 
-/// Known BLE carriages of compiled drivers. COSMIQ is absent until UUIDs are confirmed.
+/// Known BLE carriages of compiled drivers, with their documented role policies.
 pub const BLE_PROFILES: &[BleProfile] = &[
     #[cfg(feature = "mclean-extreme")]
     BleProfile {
@@ -333,19 +336,19 @@ pub const BLE_PROFILES: &[BleProfile] = &[
     BleProfile {
         family: Family::SeacScreen,
         service: crate::seac_screen::SERVICE_UUID,
-        roles: BleRoles::Discover,
+        roles: BleRoles::Discover { max_write_len: 244 },
     },
     #[cfg(feature = "divesoft-freedom")]
     BleProfile {
         family: Family::DivesoftFreedom,
         service: "0000fcef-0000-1000-8000-00805f9b34fb",
-        roles: BleRoles::Discover,
+        roles: BleRoles::Discover { max_write_len: 244 },
     },
     #[cfg(feature = "cressi-goa")]
     BleProfile {
         family: Family::CressiGoa,
         service: "6e400001-b5a3-f393-e0a9-e50e24dc10b8",
-        roles: BleRoles::Discover,
+        roles: BleRoles::Discover { max_write_len: 244 },
     },
     #[cfg(feature = "mares-iconhd")]
     BleProfile {
@@ -354,6 +357,21 @@ pub const BLE_PROFILES: &[BleProfile] = &[
         roles: BleRoles::Known {
             write: crate::mares_iconhd::WRITE_UUID,
             notify: crate::mares_iconhd::NOTIFY_UUID,
+        },
+    },
+    #[cfg(feature = "deepblu-cosmiq")]
+    BleProfile {
+        family: Family::DeepbluCosmiq,
+        service: crate::deepblu_cosmiq::SERVICE_UUID,
+        roles: BleRoles::Discover { max_write_len: 20 },
+    },
+    #[cfg(feature = "deepsix-excursion")]
+    BleProfile {
+        family: Family::DeepsixExcursion,
+        service: crate::deepsix_excursion::SERVICE_UUID,
+        roles: BleRoles::Known {
+            write: crate::deepsix_excursion::CHARACTERISTIC_UUID,
+            notify: crate::deepsix_excursion::CHARACTERISTIC_UUID,
         },
     },
 ];

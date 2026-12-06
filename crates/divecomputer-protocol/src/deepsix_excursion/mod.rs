@@ -1,6 +1,6 @@
 //! Deep Six Excursion / Crest / Genesis / Scorpena binary BLE sessions.
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/deepsix-excursion.html>.
-//! Supply a packet link returning complete frames. UUIDs and BLE fragmentation are unknown.
+//! `FrameLink` assembles complete frames from a transparent notification byte stream.
 #![forbid(unsafe_code)]
 mod log;
 use alloc::{collections::BTreeSet, format, vec, vec::Vec};
@@ -15,6 +15,12 @@ use divecomputer_core::{
 mod stream;
 pub use log::parse;
 pub use stream::FrameLink;
+/// Primary BLE service observed in Excursion-family GATT discovery captures.
+/// See the specification's transport parameters; successful downloads remain unverified.
+pub const SERVICE_UUID: &str = "f000ffe0-ab12-45ec-84c8-46483f4626e9";
+/// Bidirectional BLE characteristic for host writes and device notifications.
+/// Captures advertise read, write, write without response and notify properties.
+pub const CHARACTERISTIC_UUID: &str = "f000ffe1-ab12-45ec-84c8-46483f4626e9";
 fn invalid(message: &str) -> Error {
     Error::Protocol(format!("Deep Six: {message}"))
 }

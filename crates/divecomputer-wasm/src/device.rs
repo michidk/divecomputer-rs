@@ -10,7 +10,9 @@ use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
 
 mod contexts;
+mod cosmiq;
 mod cressi;
+mod deepsix;
 mod discovered;
 mod divesoft;
 mod extra;
@@ -368,7 +370,9 @@ async fn connect_profile(
         BleRoles::Known { write, notify } => {
             WebBluetoothLink::connect(device, profile.service, write, notify).await
         }
-        BleRoles::Discover => WebBluetoothLink::discover(device, profile.service, 244).await,
+        BleRoles::Discover { max_write_len } => {
+            WebBluetoothLink::discover(device, profile.service, max_write_len).await
+        }
         _ => Err(divecomputer_core::Error::Unsupported(
             "unknown GATT role policy",
         )),
@@ -385,6 +389,12 @@ async fn download_family(
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
     match family {
+        "deepblu-cosmiq" => {
+            cosmiq::download(device, fingerprint, dives, callback, callback_error).await
+        }
+        "deepsix-excursion" => {
+            deepsix::download(device, fingerprint, dives, callback, callback_error).await
+        }
         "mclean-extreme" => {
             mclean::download(device, fingerprint, dives, callback, callback_error).await
         }

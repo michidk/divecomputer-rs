@@ -39,11 +39,13 @@ test("Suunto records retain raw data when their parser fails", () => {
 });
 
 
-test("COSMIQ backups keep their six-byte date fingerprint", () => {
-  const result = readSavedDives(backup({ family: "deepblu-cosmiq" }, "e9071d0b0c08"), (_data, metadata) => ({ family: metadata.family }));
-  expect(result.dives[0].fingerprint.length).toBe(6);
-  expect(result.dives[0].dive.family).toBe("deepblu-cosmiq");
-  expect(() => readSavedDives(backup({ family: "deepblu-cosmiq" }, "00000001"), () => ({}))).toThrow("fingerprint");
+test("COSMIQ and Deep Six backups keep their six-byte date fingerprints", () => {
+  for (const family of ["deepblu-cosmiq", "deepsix-excursion"]) {
+    const result = readSavedDives(backup({ family }, "e9071d0b0c08"), (_data, metadata) => ({ family: metadata.family }));
+    expect(result.dives[0].fingerprint.length).toBe(6);
+    expect(result.dives[0].dive.family).toBe(family);
+    expect(() => readSavedDives(backup({ family }, "00000001"), () => ({}))).toThrow("fingerprint");
+  }
 });
 
 test("Garmin and Halcyon backups preserve family context and fingerprint widths", () => {

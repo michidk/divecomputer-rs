@@ -4,6 +4,7 @@ import { storageChoices } from "./storage-profiles.js";
 import { usbChoices, usbFilters } from "./usb-profiles.js";
 import { hidChoices } from "./hid-profiles.js";
 import { connectGatt } from "./bluetooth-connection.js";
+import { resolveBluetoothFamily } from "./bluetooth-routing.js";
 const status = document.getElementById("status");
 const downloadButton = document.getElementById("download");
 const selectButton = document.getElementById("select-device");
@@ -257,17 +258,7 @@ try {
       const server = await connectGatt(device, setStatus);
       phase = "Device service discovery";
       setStatus(`Finding the download service on ${device.name || "dive computer"}…`);
-      let family;
-      for (const { family: candidate, service } of profiles) {
-        try {
-          await server.getPrimaryService(service);
-          family = candidate;
-          break;
-        } catch (error) {
-          if (error.name !== "NotFoundError") throw error;
-        }
-      }
-      if (!family) throw new Error("The selected device's download protocol is not implemented yet.");
+      const family = await resolveBluetoothFamily(server, profiles, device.name);
       phase = "Device download";
       setStatus(`Starting download from ${device.name || "dive computer"}…`);
       if (family === "tusa-dc-solar-link") {

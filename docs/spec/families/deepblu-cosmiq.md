@@ -18,8 +18,16 @@ Confidence: **likely**.
 
 ## Transport parameters
 
-- BLE. The data path runs through a Nordic-style UART service. The exact UUIDs have not been
-  confirmed (see [Open questions](#open-questions)).
+- BLE service: `6e400001-b5a3-f393-e0a9-e50e24dcca9e`. Public COSMIQ+ host
+  documentation identifies this service. Within it, discover a unique writable
+  characteristic and a unique notifying characteristic by their GATT properties.
+  Reject missing or ambiguous roles before sending commands.
+- Cosmiq 5 documentation specifies host-write characteristic
+  `6e400002-b5a3-f393-e0a9-e50e24dcca9e` and device-notify characteristic
+  `6e400003-b5a3-f393-e0a9-e50e24dcca9e`. Those exact role UUIDs have not been
+  established for older COSMIQ+ devices.
+- Browser hosts limit each write to 20 bytes. This is a conservative host policy;
+  the negotiated ATT MTU and actual write-length limit are not established.
 - Notifications are at most 20 bytes. One protocol line may be split over several
   notifications. The receiver concatenates notifications until one ends in `\n` (`0A`).
 - Response timeout: 1000 ms per notification. Flush input after connecting.
@@ -161,9 +169,10 @@ None known.
 
 ## Open questions
 
-1. GATT UUIDs. The device is assumed to use the Nordic UART service
-   (`6e400001-b5a3-f393-e0a9-e50e24dcca9e`, TX/RX `6e400002…`/`6e400003…`), but no public
-   source confirms this.
+1. Exact GATT characteristic UUIDs and property bitmasks across older COSMIQ+
+   generations, negotiated ATT MTU and maximum write length. The service is
+   supported by public host documentation; no captured GATT inventory or
+   hardware download has been verified for this implementation.
 2. The meaning of header bytes 0-1, 14-21 and 27-35 (likely average depth, temperatures and
    settings).
 3. The meaning of the set-time status byte.
@@ -173,3 +182,10 @@ None known.
 
 - libdivecomputer (LGPL-2.1), <https://www.libdivecomputer.org/>, used as a factual reference;
   no code copied.
+
+- COSMIQ+ Manager, public host documentation and BLE service discovery,
+  <https://github.com/mudq0209/cosmiq-manager/tree/d5ab3f01c5ff755bc31ad3f32a3d478565ac9c92>.
+- Cosmiq 5 Web Controller, public protocol documentation and characteristic roles,
+  <https://github.com/blue-notes-robot/cosmiq5-web/tree/9083a44f6f0660572325b793c768119657773af8>.
+  The project reports testing on Cosmiq 5 hardware; this does not establish exact
+  characteristic roles for every older COSMIQ+ generation.
