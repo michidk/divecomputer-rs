@@ -288,6 +288,7 @@ fn profile(dive: &core_dive::Dive, gas: &Gases) -> Option<Profile> {
     let mut temperature = Channel::default();
     let mut ppo2 = Channel::default();
     let mut cns = Channel::default();
+    let mut ceiling = Channel::default();
     let mut ndl = Channel::default();
     let mut tts = Channel::default();
     let mut gradient_factor = Channel::default();
@@ -302,6 +303,14 @@ fn profile(dive: &core_dive::Dive, gas: &Gases) -> Option<Profile> {
         );
         ppo2.push(t, floor(sample.ppo2.and_then(|p| scaled(p.bar(), 100.0))));
         cns.push(t, floor(sample.cns.and_then(|c| scaled(c, 10.0))));
+        // DiveJSON represents no obligation by a gap, not a zero ceiling.
+        ceiling.push(
+            t,
+            sample
+                .ceiling
+                .and_then(|d| scaled(d.metres(), 100.0))
+                .filter(|&depth| depth > 0),
+        );
         // A stop's time is not a no-decompression time and has no member.
         if let Some(Deco::Ndl { time }) = sample.deco {
             ndl.push(t, i64::try_from(seconds(time)).ok());
@@ -335,6 +344,7 @@ fn profile(dive: &core_dive::Dive, gas: &Gases) -> Option<Profile> {
     profile.temperature = temperature.series();
     profile.ppo2 = ppo2.series();
     profile.cns = cns.series();
+    profile.ceiling = ceiling.series();
     profile.ndl = ndl.series();
     profile.tts = tts.series();
     profile.gradient_factor = gradient_factor.series();

@@ -45,3 +45,16 @@ test("folder import checks file size before reading and retains records on callb
   let received;
   await expect(downloadFileDevice([file("watch/Garmin/Activity/a.fit",fit())],{family:"garmin-descent"},null,raw=>{received=raw;throw new Error("callback failed");})).rejects.toThrow("onDive threw");expect(received.data.length).toBe(fit().length);
 });
+
+test("Divesoft recorded ceiling survives parsing, backup import and DiveJSON export",async()=> {
+  const data=dlf(100);new DataView(data.buffer).setUint16(44,325,true);
+  const metadata={family:"divesoft-freedom",parserContext:{family:"divesoft-freedom",tail:"ceiling-setpoint"}};
+  const result=await downloadFileDevice([file("freedom/DiVeLoG/deco.dlf",data)],metadata,null,null);
+  verify(result,1);
+  expect(result.dives[0].dive.samples[0].ceiling).toBe(3.25);
+  expect(result.dives[0].dive.samples[0].deco == null).toBe(true);
+  const output=JSON.parse(exportDeviceDiveJson(result.dives.map(r=>r.data),result));
+  expect(output.dives[0].recordings[0].profile.ceiling).toEqual({times:[10000],values:[325]});
+  const preserved=await downloadFileDevice([file("freedom/DiVeLoG/deco.dlf",data)],{family:"divesoft-freedom",parserContext:{family:"divesoft-freedom",tail:"preserve"}},null,null);
+  expect(preserved.dives[0].dive.samples[0].ceiling == null).toBe(true);
+});

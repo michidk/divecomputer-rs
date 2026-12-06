@@ -157,7 +157,7 @@ fn samples(data: &[u8], model: u32, number: u32, dive: &mut Dive) -> Result<()> 
         } else {
             Deco::Stop {
                 depth: Depth::from_metres(f64::from(stop) / 100.0),
-                time: Duration::from_secs(u64::from(r.u16_le(16)?)),
+                time: Some(Duration::from_secs(u64::from(r.u16_le(16)?))),
             }
         });
         if model == 16 {

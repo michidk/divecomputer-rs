@@ -418,3 +418,71 @@ fn unknown_connected_negotiation_values_are_rejected() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn primary_point_ceilings_require_explicit_interpretation() -> Result<()> {
+    use divecomputer_core::{
+        dive::{Deco, EventKind},
+        units::Depth,
+    };
+    let mut positive = dlf_record(0, 0, 1, &[0; 12]);
+    positive[8..12].copy_from_slice(&(7u32 | (12 << 10)).to_le_bytes());
+    positive[12..14].copy_from_slice(&615u16.to_le_bytes());
+    positive[14] = 0x7f;
+    positive[15] = 130;
+    let mut cleared = positive;
+    cleared[..4].copy_from_slice(&((2u32 << 4) | (1023 << 21)).to_le_bytes());
+    cleared[12..14].copy_from_slice(&0u16.to_le_bytes());
+    let mut secondary = positive;
+    secondary[..4].copy_from_slice(&((3u32 << 4) | (1 << 21)).to_le_bytes());
+    let raw = dlf_records(&[positive, cleared, secondary], false);
+    let interpreted = parse(&raw, PointTail::CeilingSetpoint)?;
+    assert_eq!(interpreted.samples.len(), 3);
+    assert_eq!(
+        interpreted.samples[0].ceiling.map(Depth::metres),
+        Some(6.15)
+    );
+    assert_eq!(interpreted.samples[0].deco, None);
+    assert_eq!(
+        interpreted.samples[0].time_to_surface,
+        Some(Duration::from_secs(720))
+    );
+    assert_eq!(
+        interpreted.samples[0]
+            .setpoint
+            .map(divecomputer_core::units::Pressure::bar),
+        Some(1.3)
+    );
+    assert_eq!(interpreted.samples[1].ceiling.map(Depth::metres), Some(0.0));
+    assert_eq!(
+        interpreted.samples[1].deco,
+        Some(Deco::Ndl {
+            time: Duration::from_secs(420)
+        })
+    );
+    assert_eq!(interpreted.samples[2].ceiling, None);
+    assert_eq!(interpreted.samples[2].deco, None);
+
+    let preserved = parse(&raw, PointTail::Preserve)?;
+    assert!(
+        preserved
+            .samples
+            .iter()
+            .all(|sample| sample.ceiling.is_none() && sample.setpoint.is_none())
+    );
+    assert_eq!(
+        preserved.samples[0].deco,
+        Some(Deco::Ndl {
+            time: Duration::from_secs(420)
+        })
+    );
+    assert_eq!(preserved.events.len(), 2);
+    assert_eq!(
+        preserved.events[0].kind,
+        EventKind::Vendor {
+            code: 0x10000,
+            value: u32::from_le_bytes([0x67, 0x02, 0x7f, 130])
+        }
+    );
+    Ok(())
+}

@@ -4,7 +4,7 @@ use core::time::Duration;
 use divecomputer_core::{
     Error, Result,
     bytes::Reader,
-    dive::{Dive, DiveMode, Event, EventKind, GasMix, Salinity, Sample, Tank, TankPressure},
+    dive::{Deco, Dive, DiveMode, Event, EventKind, GasMix, Salinity, Sample, Tank, TankPressure},
     units::{Depth, GasFraction, Pressure, Temperature},
 };
 /// Parses an unchanged CRC-protected header followed by its profile ring bytes.
@@ -109,6 +109,7 @@ fn parse_profile(data: &[u8], context: Context, r: &Reader<'_>, dive: &mut Dive)
     let mut sample_count = 0u32;
     let mut event_count = 0u32;
     let mut setpoint = None;
+    let mut stop_depth = None;
     let mut pressures = Vec::new();
     let mut transmitters: Vec<u16> = Vec::new();
     while sample_count < samples || event_count < events {
@@ -126,6 +127,7 @@ fn parse_profile(data: &[u8], context: Context, r: &Reader<'_>, dive: &mut Dive)
                 f64::from(i16::from_le_bytes(reader.field(cursor.saturating_add(2))?)) / 10.0,
             ));
             sample.setpoint = setpoint;
+            sample.deco = stop_depth.map(|depth| Deco::Stop { depth, time: None });
             sample.pressures = core::mem::take(&mut pressures);
             reader.slice(cursor, context.samples.size())?;
             cursor = cursor.saturating_add(context.samples.size());
@@ -167,6 +169,7 @@ fn parse_profile(data: &[u8], context: Context, r: &Reader<'_>, dive: &mut Dive)
             &mut transmitters,
             &mut pressures,
             &mut setpoint,
+            &mut stop_depth,
         )?;
         cursor = body.saturating_add(payload);
         event_count = event_count.saturating_add(1);
@@ -186,6 +189,7 @@ fn parse_event(
     transmitters: &mut Vec<u16>,
     pressures: &mut Vec<TankPressure>,
     setpoint: &mut Option<Pressure>,
+    stop_depth: &mut Option<Depth>,
 ) -> Result<()> {
     match params.kind {
         1 => dive.events.push(Event::new(
@@ -243,7 +247,9 @@ fn parse_event(
         0 => {}
         _ => {
             let value = if params.kind == 5 {
-                u32::from(params.reader.u16_le(params.body)?)
+                let depth = params.reader.u16_le(params.body)?;
+                *stop_depth = (depth != 0).then(|| Depth::from_metres(f64::from(depth) / 100.0));
+                u32::from(depth)
             } else {
                 0
             };

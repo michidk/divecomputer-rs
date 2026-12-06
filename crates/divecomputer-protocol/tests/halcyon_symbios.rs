@@ -335,3 +335,43 @@ fn codec_vectors_and_malformed_records() {
     malformed[10] = 0;
     assert!(parse(&malformed).is_err());
 }
+
+#[test]
+fn recorded_ceilings_remain_distinct_from_unknown_next_stops() {
+    use divecomputer_core::{
+        dive::{Deco, EventKind},
+        units::Depth,
+    };
+    for value in [0u8, 3] {
+        let mut data = log(7);
+        let mut offset = 0;
+        while offset < data.len() {
+            if data[offset] == 10 {
+                data[offset + 3] = value;
+                break;
+            }
+            offset += usize::from(data[offset + 1]);
+        }
+        let dive = parse(&data).unwrap();
+        assert_eq!(
+            dive.samples[0].ceiling,
+            Some(Depth::from_metres(f64::from(value)))
+        );
+        assert_eq!(dive.samples[1].ceiling, None);
+        if value == 0 {
+            assert_eq!(
+                dive.samples[0].deco,
+                Some(Deco::Ndl {
+                    time: Duration::from_secs(1200)
+                })
+            );
+        } else {
+            assert_eq!(dive.samples[0].deco, None);
+            assert!(
+                dive.events
+                    .iter()
+                    .any(|e| e.kind == EventKind::Vendor { code: 10, value: 3 })
+            );
+        }
+    }
+}

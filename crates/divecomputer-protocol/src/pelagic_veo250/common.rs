@@ -53,7 +53,7 @@ pub(crate) fn deco(stop: u8, minutes: u16) -> Deco {
     } else {
         Deco::Stop {
             depth: Depth::from_feet(f64::from(stop)),
-            time,
+            time: Some(time),
         }
     }
 }

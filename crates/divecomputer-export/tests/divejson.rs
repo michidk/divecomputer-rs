@@ -256,7 +256,7 @@ fn rebreather_dive() -> Dive {
             } else {
                 Deco::Stop {
                     depth: Depth::from_metres(6.0),
-                    time: Duration::from_secs(60),
+                    time: Some(Duration::from_secs(60)),
                 }
             });
             sample.gradient_factor = Some(40);
@@ -383,4 +383,31 @@ fn tank_water_capacity_survives_export_and_invalid_values_stay_absent() {
             to_divejson(core::slice::from_ref(&dive), exported_at(), generator()).unwrap();
         assert_eq!(document.dives[0].cylinders[1].volume, expected);
     }
+}
+
+#[test]
+fn recorded_ceilings_export_independently_of_next_stops() {
+    let mut dive = rebreather_dive();
+    dive.events.clear();
+    dive.samples = [None, Some(3.25), None, Some(0.0), Some(6.0)]
+        .into_iter()
+        .zip(0u64..)
+        .map(|(ceiling, index)| {
+            let mut sample = Sample::default();
+            sample.time = Duration::from_secs(index * 10);
+            sample.depth = Some(Depth::from_metres(20.0));
+            sample.ceiling = ceiling.map(Depth::from_metres);
+            sample.deco = Some(Deco::Stop {
+                depth: Depth::from_metres(9.0),
+                time: None,
+            });
+            sample
+        })
+        .collect();
+    let document = to_divejson(&[dive], exported_at(), generator()).unwrap();
+    let profile = document.dives[0].recordings[0].profile.as_ref().unwrap();
+    let ceiling = profile.ceiling.as_ref().unwrap();
+    assert_eq!(ceiling.times, [10_000, 40_000]);
+    assert_eq!(ceiling.values, [325, 600]);
+    assert!(profile.ndl.is_none());
 }

@@ -1105,3 +1105,48 @@ fn gfdi_compact_requests_preserve_reply_sequences() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn fit_next_stop_keeps_depth_when_duration_is_missing() -> Result<()> {
+    use divecomputer_core::{dive::Deco, units::Depth};
+    let start = 0x40bd_a520;
+    let bytes = fit_messages(&[
+        (12, vec![(0, 0, vec![53])]),
+        (20, vec![fit_u32(253, start), fit_u32(93, 6000)]),
+        (
+            20,
+            vec![fit_u32(253, start + 1), fit_u32(93, 3000), fit_u32(94, 0)],
+        ),
+        (
+            20,
+            vec![fit_u32(253, start + 2), fit_u32(93, 3000), fit_u32(94, 60)],
+        ),
+        (
+            20,
+            vec![fit_u32(253, start + 3), fit_u32(93, 0), fit_u32(96, 480)],
+        ),
+    ]);
+    let dive = parse(&bytes)?;
+    assert_eq!(dive.samples.len(), 4);
+    for (sample, depth, time) in [
+        (&dive.samples[0], 6.0, None),
+        (&dive.samples[1], 3.0, Some(Duration::ZERO)),
+        (&dive.samples[2], 3.0, Some(Duration::from_secs(60))),
+    ] {
+        assert_eq!(
+            sample.deco,
+            Some(Deco::Stop {
+                depth: Depth::from_metres(depth),
+                time
+            })
+        );
+        assert_eq!(sample.ceiling, None);
+    }
+    assert_eq!(
+        dive.samples[3].deco,
+        Some(Deco::Ndl {
+            time: Duration::from_secs(480)
+        })
+    );
+    Ok(())
+}

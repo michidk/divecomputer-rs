@@ -307,14 +307,10 @@ fn sample(sample: &mut Sample, fields: &[Field<'_>]) -> Result<()> {
     }
     if let Some(depth) = number(fields, 93) {
         if depth != 0 {
-            if let Some(time) = number(fields, 94) {
-                sample.deco = Some(Deco::Stop {
-                    depth: Depth::from_metres(as_f64(depth)? / 1000.0),
-                    time: Duration::from_secs(time),
-                });
-            } else {
-                sample.deco = None;
-            }
+            sample.deco = Some(Deco::Stop {
+                depth: Depth::from_metres(as_f64(depth)? / 1000.0),
+                time: number(fields, 94).map(Duration::from_secs),
+            });
         } else if let Some(time) = number(fields, 96) {
             sample.deco = Some(Deco::Ndl {
                 time: Duration::from_secs(time),

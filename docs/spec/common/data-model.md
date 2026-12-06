@@ -105,7 +105,8 @@ belongs to the same time into one sample.
 | ppO2 | bar, per sensor index, plus optional "computed/voted" value | CCR |
 | setpoint | bar | CCR |
 | CNS | fraction | |
-| deco state | kind (`ndl`, `safety stop`, `deco stop`, `deep stop`) + stop depth (m) + time (s; NDL remaining or stop time) | |
+| deco state | kind (`ndl`, `safety stop`, `deco stop`, `deep stop`) + stop depth (m) + time (s; NDL remaining or stop time) | stop time is optional when only depth was recorded; a known zero is distinct from absence |
+| deco ceiling | m | separate from next-stop depth; zero explicitly clears the ceiling; absent means not recorded |
 | time to surface | s | |
 | remaining bottom / air time | s | air-integrated devices |
 | current gas mix | index | set when it changes |

@@ -153,6 +153,7 @@ fn point(bytes: &[u8], time: Duration, id: u32, tail: PointTail) -> Result<Sampl
         });
         if matches!(tail, PointTail::CeilingSetpoint) {
             let ceiling = r.u16_le(12)?;
+            sample.ceiling = Some(Depth::from_metres(f64::from(ceiling) / 100.0));
             if ceiling != 0 {
                 sample.deco = None;
             }

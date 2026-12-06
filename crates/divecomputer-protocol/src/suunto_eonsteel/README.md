@@ -45,8 +45,11 @@ Facts still requiring vendor documentation or hardware captures:
 
 - `TimeToSurface`, `GasTime`, `Heading`, tank volume and rated-pressure units remain
   disputed in the family specification. The parser leaves those values absent.
-  A nonzero ceiling establishes decompression; a TTS-only obligation currently
-  cannot be represented without resolving its units.
+  Recorded ceilings, including zero, remain independent sample values. A valid
+  NoDecTime remains NDL even when the same sample records a nonzero ceiling.
+  Ceiling alone supplies neither a next-stop depth nor a stop duration, so it
+  does not fabricate a stop. A TTS-only obligation remains unrepresented until
+  its units are resolved.
 - Gas insertion/removal events retain the recorded operation and index as vendor
   events, matching the baseline informational semantics. They do not mutate the
   header gas table or invent replacement compositions. Composition/renumbering
@@ -60,5 +63,5 @@ All evidence in `tests/suunto_eonsteel.rs` is **synthetic**, generated from the
 specification. It includes both HID and BLE replay, paging, multiple file chunks,
 CRC retry, fingerprints/cancellation, descriptor replacement, nested groups,
 extended lengths, signed temperature, nil values, pressures, enum-driven events,
-setpoints, cached custom setpoint switching, gas-edit informational events and malformed data. It is not a recorded device session and does not
+setpoints, recorded nonzero/zero/absent ceilings and independent NDL, cached custom setpoint switching, gas-edit informational events and malformed data. It is not a recorded device session and does not
 establish hardware or firmware compatibility. No hardware was available.

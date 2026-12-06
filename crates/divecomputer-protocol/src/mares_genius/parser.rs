@@ -257,7 +257,9 @@ fn parse_sample(
     sample.deco = Some(if stop {
         Deco::Stop {
             depth: Depth::from_metres(f64::from(deco_depth)),
-            time: Duration::from_secs(u64::from(deco_minutes).saturating_mul(60)),
+            time: Some(Duration::from_secs(
+                u64::from(deco_minutes).saturating_mul(60),
+            )),
         }
     } else {
         Deco::Ndl {

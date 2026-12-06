@@ -550,3 +550,37 @@ fn uart_fragmentation_and_coalescing() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn apos4_next_stop_keeps_depth_when_duration_is_unavailable() -> Result<()> {
+    run(async {
+        use divecomputer_core::{dive::Deco, units::Depth};
+        let mut session = Session::new(
+            Replay::new(vec![exchange(&[0x11, 0xed], &identity(0x90, 40_000_001))]),
+            VirtualClock::default(),
+            CommandSet::IX3m,
+        );
+        let id = session.identify().await?;
+        session.close().0.finished();
+        for (depth, raw_time, time) in [
+            (30u16, u16::MAX, None),
+            (30, 0, Some(Duration::ZERO)),
+            (30, 120, Some(Duration::from_secs(120))),
+            (0, u16::MAX, None),
+        ] {
+            let mut s = sample(64, 5, 21, 0);
+            s[21..23].copy_from_slice(&depth.to_le_bytes());
+            s[23..25].copy_from_slice(&raw_time.to_le_bytes());
+            let dive = parse(&[header(0x90, 40_000_001, 1, 42), s].concat(), &id)?;
+            assert_eq!(
+                dive.samples[0].deco,
+                (depth != 0).then_some(Deco::Stop {
+                    depth: Depth::from_metres(3.0),
+                    time
+                })
+            );
+            assert_eq!(dive.samples[0].ceiling, None);
+        }
+        Ok(())
+    })
+}

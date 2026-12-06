@@ -11084,14 +11084,14 @@
     },
     "shearwater-parser": {
       "path": "crates/divecomputer-protocol/src/shearwater/log.rs",
-      "sha256": "82d5515e6c73fa08fce25f3838105875f977b7494ba06d4f2b31432d4d0ac048",
+      "sha256": "b129b4e3b7fea8df8ee920ae4e1bd5330b85e8e1c4ec0f2507c2042380fb0425",
       "stage": "parser",
       "anchors": [
         "pub fn parse(data: &[u8]) -> Result<Dive>",
         "PREDATOR_SAMPLE_SIZE",
         "RECORD_FREEDIVE"
       ],
-      "review": "Block and native record parsers exist with synthetic unit inputs. This is not evidence of all firmware or sample-field parity.",
+      "review": "Block and native record parsers exist with synthetic unit inputs. This is not evidence of all firmware or sample-field parity. Reviewed optional stop-duration migration: each recorded duration remains present, with native and WASI synthetic tests passing.",
       "validation": "synthetic-unit-tests-present",
       "functions": [
         "pub fn parse(data: &[u8]) -> Result<Dive>"

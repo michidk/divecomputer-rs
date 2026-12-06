@@ -218,15 +218,26 @@ WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
 
 ### Export
 
+The shared `Sample` stores a recorded decompression ceiling independently of the next
+stop. A ceiling of zero records an explicit cleared obligation; an absent ceiling
+means the device did not supply it. `Deco::Stop::time` is optional so a depth-only
+stop does not acquire an invented zero duration. Known durations, including an
+explicit zero, remain present. Hosts constructing stops must wrap known durations
+in `Some`; parsers do not infer a ceiling from a next-stop depth.
+
 `divecomputer-export` maps the dive model onto other crates' typed models rather than
 writing formats itself. DiveJSON goes through the `divejson` crate, which validates every
 document it writes; UDDF is meant to come from `divejson`'s own DiveJSON-to-UDDF writer, so
 the dive model is mapped once. One core `Dive` becomes one DiveJSON dive with one
 recording:
 
-- Units: depth in centimetres, temperature in hundredths of a °C, tank pressure in tenths
+- Units: depth and recorded ceilings in centimetres, temperature in hundredths of a °C, tank pressure in tenths
   of a bar, ppO₂ in hundredths of a bar, CNS in tenths of a percent, NDL and TTS in
   seconds, times in milliseconds; rounding is half away from zero.
+- Ceiling channels contain positive recorded values only. Explicit zero and absent
+  ceilings become gaps as required by DiveJSON. Next-stop depth/time remain separate
+  and are not written as ceilings. UDDF has no independent ceiling field; its
+  required stop duration must not be invented to carry one.
 - `started_at` carries an offset only when the dive has `utc_offset`; otherwise it is a
   local date-time. A dive without a start cannot be exported.
 - Identity: `uuid5(DIVE_NAMESPACE, "dive:" + [brand, serial, device dive number, start])`,

@@ -445,7 +445,6 @@ struct State {
     gases: Vec<Gas>,
     elapsed: Duration,
     pause: Duration,
-    ceiling: Option<Depth>,
     cylinder: Option<usize>,
     event: Option<(String, String, u32)>,
     low_setpoint: Option<Pressure>,
@@ -467,7 +466,6 @@ impl State {
             gases: Vec::new(),
             elapsed: Duration::ZERO,
             pause: Duration::ZERO,
-            ceiling: None,
             cylinder: None,
             event: None,
             low_setpoint: None,
@@ -485,18 +483,6 @@ impl State {
         self.gases
             .last_mut()
             .ok_or_else(|| invalid("gas field before gas state"))
-    }
-    fn finish_sample(&mut self) {
-        if let Some(sample) = self.dive.samples.last_mut() {
-            if sample.deco.is_none() {
-                if let Some(depth) = self.ceiling.filter(|d| d.metres() > 0.0) {
-                    sample.deco = Some(Deco::Stop {
-                        depth,
-                        time: Duration::ZERO,
-                    });
-                }
-            }
-        }
     }
     fn field(&mut self, id: u16, descriptor: &Descriptor<'_>, bytes: &[u8]) -> Result<()> {
         let path = descriptor
@@ -585,7 +571,6 @@ impl State {
         bytes: &[u8],
     ) -> Result<()> {
         if path == "+Sample.Time" {
-            self.finish_sample();
             self.elapsed = self
                 .elapsed
                 .checked_add(Duration::from_millis(unsigned(bytes)?))
@@ -593,7 +578,6 @@ impl State {
             let mut sample = Sample::default();
             sample.time = self.elapsed;
             self.dive.samples.push(sample);
-            self.ceiling = None;
             self.cylinder = None;
             self.event = None;
             return Ok(());
@@ -634,7 +618,7 @@ impl State {
             "Ceiling" => {
                 let raw = u16::try_from(unsigned(bytes)?).map_err(|_| invalid("ceiling width"))?;
                 if raw != u16::MAX {
-                    self.ceiling = Some(Depth::from_metres(f64::from(raw) / 100.0));
+                    self.sample()?.ceiling = Some(Depth::from_metres(f64::from(raw) / 100.0));
                 }
             }
             "Cylinders+Cylinder.GasNumber" => {
@@ -758,7 +742,6 @@ impl State {
         Ok(index)
     }
     fn finish(mut self) -> Result<Dive> {
-        self.finish_sample();
         if let Some(duration) = self.dive.duration {
             self.dive.duration = Some(
                 duration

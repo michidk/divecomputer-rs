@@ -37,3 +37,7 @@ Integration validation passed in GitHub CI at commit
 `a55327c8c261a437ea0a2d45ce59374312d6a2ca`: workspace tests and strict Clippy,
 browser Wasm compilation, WASI tests and embedded `no_std` builds. Fixtures remain
 synthetic; captured-session and model/firmware evidence remain open.
+
+APOS4 next-stop depths are retained when their duration is unavailable. The common
+stop duration is optional; recorded zero and unknown durations remain distinct.
+Next-stop depth is not exported as a decompression ceiling.

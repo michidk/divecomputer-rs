@@ -291,3 +291,66 @@ fn detects_firmware_before_constructing_download_context() -> Result<()> {
     assert!(Model::from_code(4).is_err());
     Ok(())
 }
+
+#[test]
+fn recorded_stop_depth_persists_until_cleared_without_inventing_duration() -> Result<()> {
+    use divecomputer_core::{
+        dive::{Deco, EventKind},
+        units::Depth,
+    };
+    let mut h = header();
+    h[8..12].copy_from_slice(&6u32.to_le_bytes());
+    h[12..16].copy_from_slice(&3u32.to_le_bytes());
+    checksum(&mut h, 0x6748_8404, 2);
+    let mut raw = h;
+    let sample = [0xc4, 0x09, 180, 0];
+    raw.extend(sample);
+    raw.extend([5, 0x80, 0, 0, 0, 0]);
+    raw.extend(615u16.to_le_bytes());
+    raw.extend(sample);
+    raw.extend(sample);
+    raw.extend([5, 0x80, 0, 0, 0, 0]);
+    raw.extend(300u16.to_le_bytes());
+    raw.extend(sample);
+    raw.extend([5, 0x80, 0, 0, 0, 0]);
+    raw.extend(0u16.to_le_bytes());
+    raw.extend(sample);
+    raw.extend(sample);
+    let dive = parse(&raw, &context()?)?;
+    assert_eq!(dive.samples.len(), 6);
+    assert_eq!(dive.samples[0].deco, None);
+    assert_eq!(
+        dive.samples[1].deco,
+        Some(Deco::Stop {
+            depth: Depth::from_metres(6.15),
+            time: None
+        })
+    );
+    assert_eq!(dive.samples[2].deco, dive.samples[1].deco);
+    assert_eq!(
+        dive.samples[3].deco,
+        Some(Deco::Stop {
+            depth: Depth::from_metres(3.0),
+            time: None
+        })
+    );
+    assert_eq!(dive.samples[4].deco, None);
+    assert_eq!(dive.samples[5].deco, None);
+    assert!(dive.samples.iter().all(|sample| sample.ceiling.is_none()));
+    assert_eq!(
+        dive.events
+            .iter()
+            .map(|event| event.time.as_secs())
+            .collect::<Vec<_>>(),
+        [2, 4, 5]
+    );
+    assert_eq!(
+        dive.events[0].kind,
+        EventKind::Vendor {
+            code: 5,
+            value: 615
+        }
+    );
+    assert_eq!(dive.events[2].kind, EventKind::Vendor { code: 5, value: 0 });
+    Ok(())
+}

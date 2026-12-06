@@ -705,7 +705,7 @@ impl LogDecoder<'_> {
                         } else {
                             Deco::Stop {
                                 depth: Depth::from_metres(f64::from(r.u8(0)?)),
-                                time: Duration::from_secs(u64::from(r.u8(1)?) * 60),
+                                time: Some(Duration::from_secs(u64::from(r.u8(1)?) * 60)),
                             }
                         });
                     }

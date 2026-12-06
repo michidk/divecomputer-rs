@@ -172,7 +172,7 @@ fn decode_descriptors(
                             sample.time_to_surface = Some(time);
                             Deco::Stop {
                                 depth: depth(payload.u16_le(3)?),
-                                time: Duration::from_secs(u64::from(payload.u16_le(5)?)),
+                                time: Some(Duration::from_secs(u64::from(payload.u16_le(5)?))),
                             }
                         } else {
                             Deco::Ndl { time }

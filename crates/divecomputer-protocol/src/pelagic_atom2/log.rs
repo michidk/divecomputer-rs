@@ -557,7 +557,7 @@ fn decode_deco(parsed: &mut Sample, sample: &[u8], code: u16) -> Result<()> {
         } else {
             Deco::Stop {
                 depth: Depth::from_feet(f64::from(stop) * 10.0),
-                time,
+                time: Some(time),
             }
         });
     }

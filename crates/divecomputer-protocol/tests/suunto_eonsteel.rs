@@ -612,9 +612,13 @@ fn synthetic_pressure_deco_events_and_setpoint() -> Result<()> {
             .map(divecomputer_core::units::Pressure::bar),
         Some(1.3)
     );
-    assert!(
-        matches!(dive.samples[1].deco,Some(divecomputer_core::dive::Deco::Stop{depth,..}) if (depth.metres() - 3.0).abs() < f64::EPSILON)
+    assert_eq!(
+        dive.samples[1]
+            .ceiling
+            .map(divecomputer_core::units::Depth::metres),
+        Some(3.0)
     );
+    assert_eq!(dive.samples[1].deco, None);
     assert_eq!(dive.events.len(), 2);
     assert_eq!(
         dive.events[0].kind,
@@ -769,5 +773,41 @@ fn custom_setpoint_configuration_waits_for_explicit_selection() -> Result<()> {
     let dive = parse(&raw(&file))?;
     assert_eq!(dive.samples[3].setpoint.map(Pressure::bar), Some(0.7));
     assert_eq!(dive.samples[4].setpoint.map(Pressure::bar), Some(1.2));
+    Ok(())
+}
+
+#[test]
+fn recorded_ceiling_is_independent_of_ndl_and_never_invents_a_stop() -> Result<()> {
+    use divecomputer_core::{dive::Deco, units::Depth};
+    let mut file = sbem();
+    scalar(&mut file, 12, "Samples.Sample.Ceiling", "uint16");
+    field(&mut file, 12, &600u16.to_le_bytes());
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 12, &0u16.to_le_bytes());
+    field(&mut file, 9, &12i16.to_le_bytes());
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 12, &u16::MAX.to_le_bytes());
+    field(&mut file, 6, &1000u16.to_le_bytes());
+    field(&mut file, 12, &300u16.to_le_bytes());
+    field(&mut file, 9, &5i16.to_le_bytes());
+    let dive = parse(&raw(&file))?;
+    assert_eq!(dive.samples[1].ceiling.map(Depth::metres), Some(6.0));
+    assert_eq!(dive.samples[1].deco, None);
+    assert_eq!(dive.samples[2].ceiling.map(Depth::metres), Some(0.0));
+    assert_eq!(
+        dive.samples[2].deco,
+        Some(Deco::Ndl {
+            time: Duration::from_secs(720)
+        })
+    );
+    assert_eq!(dive.samples[3].ceiling, None);
+    assert_eq!(dive.samples[3].deco, None);
+    assert_eq!(dive.samples[4].ceiling.map(Depth::metres), Some(3.0));
+    assert_eq!(
+        dive.samples[4].deco,
+        Some(Deco::Ndl {
+            time: Duration::from_secs(300)
+        })
+    );
     Ok(())
 }

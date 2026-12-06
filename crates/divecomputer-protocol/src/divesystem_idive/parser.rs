@@ -235,10 +235,10 @@ impl ProfileState {
         let stop_depth = word(record, 21)?;
         let stop_time = word(record, 23)?;
         // NDL for APOS4 is not documented. Never turn stop_time into an NDL.
-        if stop_depth != 0 && stop_time != u16::MAX {
+        if stop_depth != 0 {
             sample.deco = Some(Deco::Stop {
                 depth: Depth::from_metres(f64::from(stop_depth) / 10.0),
-                time: Duration::from_secs(u64::from(stop_time)),
+                time: (stop_time != u16::MAX).then(|| Duration::from_secs(u64::from(stop_time))),
             });
         }
         let tts = word(record, 25)?;

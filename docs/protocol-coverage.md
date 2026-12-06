@@ -11,7 +11,12 @@ and test locations separately from the reviewed evidence required by the strict 
 A registered module is not proof of every model or advertised transport route.
 
 Current integration includes native workspace tests, strict Clippy, browser Wasm
-compilation and simulated device sessions. A user reports a completed i770R browser
+compilation and simulated device sessions. The common model now retains recorded ceilings
+independently of next stops and permits unknown stop durations. EON, Divesoft,
+Cochran and Symbios preserve ceilings; Liquivision, Garmin and APOS4 retain
+depth-only next stops. Symbios ceiling units still follow the documented assumed
+metre scale. DiveJSON receives positive true ceilings; next-stop depths are not
+substituted, and UDDF still cannot carry a ceiling without inventing a stop duration. A user reports a completed i770R browser
 download. A supplied incomplete raw backup reproduces nine i770R parser failures.
 The parser now decodes that device's binary surface-interval seconds, and actual
 rebuilt Wasm parses all 38 received records. The private backup is not a public

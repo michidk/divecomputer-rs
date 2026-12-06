@@ -286,6 +286,9 @@ pub struct Sample {
     pub cns: Option<f64>,
     /// No-decompression limit or the next decompression stop.
     pub deco: Option<Deco>,
+    /// Recorded decompression ceiling, independent of the next stop depth.
+    /// Zero means the device explicitly reported no ceiling; `None` means unknown.
+    pub ceiling: Option<Depth>,
     /// Time to surface.
     #[cfg_attr(feature = "serde", serde(with = "millis_opt"))]
     pub time_to_surface: Option<Duration>,
@@ -334,9 +337,12 @@ pub enum Deco {
     Stop {
         /// Depth of the next stop.
         depth: Depth,
-        /// Time at that stop.
-        #[cfg_attr(feature = "serde", serde(with = "millis"))]
-        time: Duration,
+        /// Time at that stop, when recorded. Unknown duration is not a zero-time stop.
+        #[cfg_attr(
+            feature = "serde",
+            serde(with = "millis_opt", skip_serializing_if = "Option::is_none")
+        )]
+        time: Option<Duration>,
     },
 }
 

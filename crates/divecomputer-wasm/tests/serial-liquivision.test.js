@@ -60,3 +60,16 @@ test("Liquivision picker keeps all conflicting format and pacing choices explici
   expect(new Set(choices.map(c=>JSON.stringify(c.metadata.parserContext))).size).toBe(8);
   for(const choice of choices){expect(choice.metadata.modelCode).toBeNull();expect(choice.metadata.parserContext.key).toBeNull();}
 });
+
+test("Liquivision depth-only stop serializes without an invented duration or ceiling",()=> {
+  const image=memory(),header=image.slice(0x1000,0x1060),v=new DataView(header.buffer);
+  v.setUint32(12,1,true);
+  v.setUint32(0,crc32([4,0x84,0x48,0x67,...header.slice(4,94)]),true);
+  const data=Uint8Array.from([...header,5,128,0,0,0,0,0x58,2,0xc4,9,180,0]);
+  const metadata={family:context.family,modelCode:2,serial:"42",parserContext:{...context,key}};
+  const dive=parseDeviceDive(data,metadata);
+  expect(dive.samples[0].deco).toEqual({kind:"stop",depth:6});
+  expect(dive.samples[0].ceiling == null).toBe(true);
+  const restored=readSavedDives(backup({...metadata,dives:[{data,fingerprint:data.slice(0,4)}]}),parseDeviceDive);
+  expect(restored.dives[0].dive.samples[0].deco).toEqual({kind:"stop",depth:6});
+});

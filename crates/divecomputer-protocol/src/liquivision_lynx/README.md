@@ -19,9 +19,11 @@ reply, including after a failed transfer. `into_inner` returns backend resources
 `parse(data, &context)` checks counts, dates, modes and event boundaries. It decodes depth,
 temperature, gas mixes/switches, setpoints, bookmarks and transmitter pressures. Event
 values apply to the next sample. Unknown timestamps and extended sample bytes stay raw.
-Deco events with only depth preserve their value as a vendor event, because the common
-stop type requires a time that this record does not contain. RGBM and incomplete GF
-settings remain raw. The optional DOWNLOADGASX strategy is not required by the implemented
+Deco-stop events set the next-stop depth for following samples until another event
+changes or clears it. Stop duration remains absent because the record contains only
+depth. Zero clears the stop without inventing an NDL value. These events also retain
+their raw value as vendor events; they do not populate the separate ceiling field.
+RGBM and incomplete GF settings remain raw. The optional DOWNLOADGASX strategy is not required by the implemented
 pointer-driven download and its payload is not guessed.
 
 Synthetic tests replay all 2048 memory segment reads plus wake/INFO/MOREINFO/FINISH, verify

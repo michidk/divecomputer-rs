@@ -22,12 +22,18 @@ records and stop at documented markers; unreliable summary values stay absent. T
 `TickEpoch` option selects either published tick-counter interpretation or leaves the date
 absent by default. Two-digit field dates remain local and have no guessed zone. Uncertain
 EMC cycle meanings stay raw by default; choose `EmcCycle::Interpret` to decode the described
-NDL/stop cycle. Conductivity-derived density and altitude-derived pressure are assumptions,
+NDL/stop cycle. Ceiling events retain their 10-foot changes across samples,
+starting absent until an event establishes a value. Decompression begin/end events
+control stop state; the end event explicitly clears the ceiling to zero. TM
+ceiling events establish only a ceiling; no next-stop depth or duration is inferred.
+Commander/EMC event durations and interpreted EMC cycle durations remain recorded
+values, including an explicit zero duration. Conductivity-derived density and altitude-derived pressure are assumptions,
 so neither is fabricated as a measured field. Unknown events remain vendor events.
 
 Synthetic tests replay identification, both config pages and a complete Commander memory
 download, asserting per-byte commands, BREAK and the high-speed switch. They cover model
-IDs, command vectors, fingerprints, epoch choices and malformed profiles/pointers. They
+IDs, command vectors, fingerprints, epoch choices, persistent/cleared ceilings,
+actual stop durations, trailing ceiling decreases after deco end, EMC cycle NDL and malformed profiles/pointers. They
 are not hardware captures. Physical device checks, capture-derived snapshots and fuzz-run
 evidence remain outstanding.
 

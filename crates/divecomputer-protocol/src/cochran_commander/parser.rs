@@ -149,8 +149,10 @@ struct State {
     scale: f64,
     temperature: f64,
     seconds: u64,
-    ceiling: u32,
-    deco: Option<Deco>,
+    ceiling: Option<u32>,
+    ceiling_counter: u32,
+    ndl: Option<Duration>,
+    stop_time: Option<Duration>,
     in_deco: bool,
 }
 impl State {
@@ -164,7 +166,18 @@ impl State {
             f64::from(i32::try_from(self.depth).map_err(|_| invalid("depth range"))?) / self.scale,
         ));
         sample.temperature = Some(Temperature::from_fahrenheit(self.temperature));
-        sample.deco = self.deco;
+        sample.ceiling = self.ceiling.map(|feet| Depth::from_feet(f64::from(feet)));
+        sample.deco = if self.in_deco && self.stop_time.is_some() {
+            sample
+                .ceiling
+                .filter(|depth| depth.metres() > 0.0)
+                .map(|depth| Deco::Stop {
+                    depth,
+                    time: self.stop_time,
+                })
+        } else {
+            self.ndl.map(|time| Deco::Ndl { time })
+        };
         dive.samples.push(sample);
         Ok(())
     }
@@ -195,8 +208,10 @@ fn parse_tm(profile: &[u8], header: &Reader<'_>, dive: &mut Dive) -> Result<()> 
         scale: 2.0,
         temperature: f64::from(reader.u8(0)?) / 2.0,
         seconds: 0,
-        ceiling: 0,
-        deco: None,
+        ceiling: None,
+        ceiling_counter: 0,
+        ndl: None,
+        stop_time: None,
         in_deco: false,
     };
     for byte in profile
@@ -249,8 +264,10 @@ fn parse_profile(
         scale: if emc { 256.0 } else { 4.0 },
         temperature: f64::from(initial_temperature),
         seconds: 0,
-        ceiling: 0,
-        deco: None,
+        ceiling: None,
+        ceiling_counter: 0,
+        ndl: None,
+        stop_time: None,
         in_deco: false,
     };
     let reader = Reader::new(profile);
@@ -284,16 +301,10 @@ fn parse_profile(
             } else if cycle == 21 {
                 let minutes = u32::from(u16::from_le_bytes([cycle_low, value])).saturating_add(1);
                 if state.in_deco {
-                    if state.ceiling != 0 {
-                        state.deco = Some(Deco::Stop {
-                            depth: Depth::from_feet(f64::from(state.ceiling)),
-                            time: Duration::from_secs(u64::from(minutes).saturating_mul(60)),
-                        });
-                    }
+                    state.stop_time =
+                        Some(Duration::from_secs(u64::from(minutes).saturating_mul(60)));
                 } else {
-                    state.deco = Some(Deco::Ndl {
-                        time: Duration::from_secs(u64::from(minutes).saturating_mul(60)),
-                    });
+                    state.ndl = Some(Duration::from_secs(u64::from(minutes).saturating_mul(60)));
                 }
             } else if cycle == 23 && state.in_deco {
                 dive.events.push(Event::new(
@@ -322,24 +333,37 @@ fn parse_event(
     let time = Duration::from_secs(state.seconds);
     match code {
         0xab | 0xad => {
-            state.ceiling = if code == 0xab {
-                state.ceiling.checked_add(10)
+            // A new obligation can start before C5; a trailing AD after D8 still
+            // refers to the previous counter and must not subtract from zero.
+            if code == 0xab && !state.in_deco && state.ceiling == Some(0) {
+                state.ceiling_counter = 0;
+            }
+            state.ceiling_counter = if code == 0xab {
+                state.ceiling_counter.checked_add(10)
             } else {
-                state.ceiling.checked_sub(10)
+                state.ceiling_counter.checked_sub(10)
             }
             .ok_or_else(|| invalid("ceiling depth underflow/overflow"))?;
-            if !tm {
+            state.ceiling = Some(state.ceiling_counter);
+            state.stop_time = if tm {
+                None
+            } else {
                 let minutes = reader.u16_le(offset.saturating_add(1))?;
-                state.deco = Some(Deco::Stop {
-                    depth: Depth::from_feet(f64::from(state.ceiling)),
-                    time: Duration::from_secs(u64::from(minutes).saturating_mul(60)),
-                });
-            }
+                Some(Duration::from_secs(u64::from(minutes).saturating_mul(60)))
+            };
         }
-        0xc5 => state.in_deco = true,
+        0xc5 => {
+            if !state.in_deco && state.ceiling == Some(0) {
+                state.ceiling_counter = 0;
+            }
+            state.in_deco = true;
+            state.ndl = None;
+        }
         0xd8 => {
             state.in_deco = false;
-            state.deco = None;
+            state.ceiling = Some(0);
+            state.stop_time = None;
+            state.ndl = None;
         }
         0xc7 => dive.mode = Some(DiveMode::Gauge),
         0xcd | 0xef | 0xf3 => {

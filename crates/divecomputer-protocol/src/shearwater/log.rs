@@ -1006,7 +1006,7 @@ impl<'c> Walk<'c> {
         } else {
             Some(Deco::Stop {
                 depth: c.units.depth(f64::from(next_stop)),
-                time: stop_time,
+                time: Some(stop_time),
             })
         };
         sample.time_to_surface = Some(minutes(u32::from(f.u16(4, "time to surface")?)));
@@ -1409,7 +1409,7 @@ mod tests {
             s.deco,
             Some(Deco::Stop {
                 depth: Depth::from_metres(6.0),
-                time: Duration::from_secs(120)
+                time: Some(Duration::from_secs(120))
             })
         );
         assert_eq!(s.time_to_surface, Some(Duration::from_secs(300)));

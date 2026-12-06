@@ -294,12 +294,14 @@ impl State {
                     .as_mut()
                     .ok_or_else(|| invalid("deco sample state"))?;
                 sample.cns = Some(f64::from(r.u8(4)?));
+                sample.ceiling = Some(Depth::from_metres(f64::from(ceiling)));
                 sample.time_to_surface = Some(Duration::from_secs(u64::from(r.u16_le(8)?)));
                 if ceiling == 0 {
                     sample.deco = Some(Deco::Ndl {
                         time: Duration::from_secs(u64::from(r.u8(2)?).saturating_mul(60)),
                     });
                 } else {
+                    sample.deco = None;
                     self.event(EventKind::Vendor {
                         code: 10,
                         value: u32::from(ceiling),
