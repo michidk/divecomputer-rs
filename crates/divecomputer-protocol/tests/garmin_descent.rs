@@ -1054,3 +1054,54 @@ fn apnea_accepts_compressed_lap_end_timestamp() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn gfdi_compact_requests_preserve_reply_sequences() -> Result<()> {
+    run(async {
+        let mut identity = vec![0; 12];
+        identity.extend([0, 0, 0]);
+        let input = vec![
+            encode_message(0x9f18, &identity)?,
+            encode_message(0x8032, &[0])?,
+            encode_message(0x852b, &[0x34, 0x12])?,
+            encode_message(5000, &[0x8a, 0x13, 0, 0, 16, 0, 0, 0])?,
+            encode_message(
+                0x9604,
+                &[
+                    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                ],
+            )?,
+        ]
+        .into();
+        let mut session = Session::connect(
+            Link {
+                input,
+                writes: vec![],
+            },
+            2048,
+            4096,
+            10,
+        )
+        .await?;
+        session
+            .download(None, 10, |_| ControlFlow::Continue(()))
+            .await?;
+        let link = session.close();
+        // Identity, configuration, protobuf and file-data replies retain the
+        // sequence and compact encoding, including sequence zero after wrap.
+        for (index, expected, original) in [
+            (0, 0x9f00u16, 5024u16),
+            (1, 0x8000, 5050),
+            (7, 0x8500, 5043),
+            (8, 0x9600, 5004),
+        ] {
+            let wire = &link.writes[index];
+            let frame = divecomputer_core::cobs::decode(&wire[1..wire.len() - 1], 2048)?;
+            assert_eq!(u16::from_le_bytes([frame[2], frame[3]]), expected);
+            assert_eq!(u16::from_le_bytes([frame[4], frame[5]]), original);
+            assert_eq!(frame[6], 0);
+            assert_eq!(decode_message(&wire[1..wire.len() - 1], 2048)?.0, 5000);
+        }
+        Ok(())
+    })
+}

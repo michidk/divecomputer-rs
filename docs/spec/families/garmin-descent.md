@@ -165,6 +165,11 @@ Every GFDI message, before COBS encoding, has this layout (all integers little-e
 | len−2 | u16le | CRC (see [Framing and integrity](#framing-and-integrity)) |
 
 A **response** (id 5000) payload always starts with `<original id:u16le> <status:u8>`.
+For a compact request, the response also uses compact encoding: its low id byte
+is zero and its high byte echoes the request high byte, including the compact flag
+and sequence. The payload still uses the expanded original id. A noncompact
+request receives the ordinary `5000` header. This correlation applies to handshake,
+unsolicited-message and file-data acknowledgements. Confidence: **likely**.
 Status values: 0 ACK, 1 NAK, 2 unsupported, 3 decode error, 4 CRC error, 5 length error.
 
 Messages used for log download:

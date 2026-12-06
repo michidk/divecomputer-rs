@@ -24,6 +24,17 @@ pub fn encode_message(kind: u16, payload: &[u8]) -> Result<Vec<u8>> {
 /// # Errors
 /// Rejects malformed COBS, CRC, length or a decoded message over `maximum`.
 pub fn decode_message(encoded: &[u8], maximum: usize) -> Result<(u16, Vec<u8>)> {
+    let (kind, data) = decode_wire_message(encoded, maximum)?;
+    Ok((message_kind(kind), data))
+}
+fn message_kind(kind: u16) -> u16 {
+    if kind & 0x8000 != 0 {
+        5000u16.saturating_add(kind & 255)
+    } else {
+        kind
+    }
+}
+fn decode_wire_message(encoded: &[u8], maximum: usize) -> Result<(u16, Vec<u8>)> {
     let bytes = cobs::decode(encoded, maximum)?;
     let r = Reader::new(&bytes);
     if bytes.len() < 6
@@ -33,14 +44,10 @@ pub fn decode_message(encoded: &[u8], maximum: usize) -> Result<(u16, Vec<u8>)> 
         return Err(invalid("GFDI length or CRC"));
     }
     let kind = r.u16_le(2)?;
-    let kind = if kind & 0x8000 != 0 {
-        5000u16.saturating_add(kind & 255)
-    } else {
-        kind
-    };
     Ok((kind, r.slice(4, bytes.len().saturating_sub(6))?.to_vec()))
 }
-/// Bonded GFDI V0/V1 link. Authentication and newer multi-link services are unsupported.
+/// Bonded GFDI V0/V1 stream, including streams carried by registered multi-link links.
+/// Authentication and compressed transfers are unsupported.
 pub struct Session<P> {
     link: P,
     pending: Vec<u8>,
@@ -76,7 +83,7 @@ impl<P: PacketLink> Session<P> {
         let mut configuration = false;
         for _ in 0..message_budget {
             let (kind, data) = session.receive().await?;
-            match kind {
+            match message_kind(kind) {
                 5024 => {
                     validate_identity(&data)?;
                     let mut host = 112u16.to_le_bytes().to_vec();
@@ -133,10 +140,16 @@ impl<P: PacketLink> Session<P> {
         Ok(())
     }
     async fn ack(&mut self, kind: u16, tail: &[u8]) -> Result<()> {
-        let mut data = kind.to_le_bytes().to_vec();
+        let mut data = message_kind(kind).to_le_bytes().to_vec();
         data.push(0);
         data.extend(tail);
-        self.send(5000, &data).await
+        // Compact responses echo the request sequence in the high byte.
+        let response = if kind & 0x8000 != 0 {
+            kind & 0xff00
+        } else {
+            5000
+        };
+        self.send(response, &data).await
     }
     async fn receive(&mut self) -> Result<(u16, Vec<u8>)> {
         let mut encoded = Vec::new();
@@ -162,7 +175,7 @@ impl<P: PacketLink> Session<P> {
                         .get(index.saturating_add(1)..)
                         .ok_or_else(|| invalid("GFDI notification tail"))?
                         .to_vec();
-                    return decode_message(&encoded, self.frame_limit);
+                    return decode_wire_message(&encoded, self.frame_limit);
                 }
                 encoded.push(byte);
                 if encoded.len()
@@ -177,7 +190,7 @@ impl<P: PacketLink> Session<P> {
         }
     }
     async fn unsolicited(&mut self, kind: u16, data: &[u8]) -> Result<()> {
-        match kind {
+        match message_kind(kind) {
             5000 => {
                 if Reader::new(data).u8(2)? != 0 {
                     return Err(invalid("GFDI rejected host message"));
@@ -206,7 +219,7 @@ impl<P: PacketLink> Session<P> {
         let mut size = None;
         for _ in 0..self.message_budget {
             let (kind, data) = self.receive().await?;
-            if kind == 5000 && Reader::new(&data).u16_le(0)? == 5002 {
+            if message_kind(kind) == 5000 && Reader::new(&data).u16_le(0)? == 5002 {
                 let r = Reader::new(&data);
                 if data.len() != 8 || r.u8(2)? != 0 || r.u8(3)? != 0 {
                     return Err(invalid("GFDI download rejected"));
@@ -226,7 +239,7 @@ impl<P: PacketLink> Session<P> {
         let mut unrelated = 0usize;
         while output.len() < size {
             let (kind, data) = self.receive().await?;
-            if kind != 5004 {
+            if message_kind(kind) != 5004 {
                 unrelated = unrelated.saturating_add(1);
                 if unrelated > self.message_budget {
                     return Err(invalid("GFDI unsolicited budget"));
@@ -255,7 +268,7 @@ impl<P: PacketLink> Session<P> {
                     .map_err(|_| invalid("GFDI file offset"))?
                     .to_le_bytes(),
             );
-            self.ack(5004, &ack).await?;
+            self.ack(kind, &ack).await?;
         }
         Ok(output)
     }
