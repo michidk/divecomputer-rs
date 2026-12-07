@@ -64,7 +64,7 @@ impl CharacteristicMock {
     }
     #[zbus(property)]
     fn flags(&self) -> Vec<&str> {
-        vec!["write", "notify"]
+        vec!["write", "write-without-response", "notify"]
     }
     fn start_notify(&self) {
         self.subscribed.store(true, Ordering::Release);
@@ -82,7 +82,11 @@ impl CharacteristicMock {
             || options
                 .get("type")
                 .and_then(|value| <&str>::try_from(value).ok())
-                != Some("request")
+                != Some(if bytes == b"control" {
+                    "command"
+                } else {
+                    "request"
+                })
         {
             return Err(zbus::fdo::Error::Failed(
                 "subscribe before acknowledged writes".into(),
@@ -149,6 +153,10 @@ fn actual_bus_discovery_subscription_packets_and_disconnect()
         assert!(connected.load(Ordering::Acquire));
         assert!(subscribed.load(Ordering::Acquire));
         assert_eq!(link.max_packet_len(), 20);
+        assert!(link.send_without_response(&[]).await.is_err());
+        assert!(link.send_without_response(&[0; 21]).await.is_err());
+        link.send_without_response(b"control").await?;
+        assert_eq!(link.receive(Duration::from_secs(2)).await?, b"control");
         link.send(b"request").await?;
         assert_eq!(link.receive(Duration::from_secs(2)).await?, b"request");
         {
@@ -369,7 +377,10 @@ async fn exercise_pair(
                     .is_pending()
             );
         }
+        assert!(credits.send_without_response(&[2]).await.is_err());
         credits.send(&[2]).await?;
+        data.send_without_response(b"control").await?;
+        assert_eq!(data.receive(Duration::from_secs(2)).await?, b"control");
         data.send(b"profile").await?;
         assert_eq!(credits.receive(Duration::from_secs(2)).await?, [2]);
         assert_eq!(data.receive(Duration::from_secs(2)).await?, b"profile");

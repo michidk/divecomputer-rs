@@ -396,6 +396,27 @@ impl Drop for WebBluetoothLink {
     }
 }
 
+impl divecomputer_core::transport::UnacknowledgedPacketLink for WebBluetoothLink {
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        if packet.len() > self.max_write_len {
+            return Err(Error::Protocol(
+                "GATT write exceeds host packet limit".into(),
+            ));
+        }
+        if !self.write.properties().write_without_response() {
+            return Err(Error::Unsupported(
+                "GATT characteristic cannot write without response",
+            ));
+        }
+        self.write
+            .write_value_without_response_with_u8_slice(packet)
+            .map_err(js_error)?
+            .await
+            .map_err(js_error)?;
+        Ok(())
+    }
+}
+
 impl core::fmt::Debug for WebBluetoothLink {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("WebBluetoothLink")

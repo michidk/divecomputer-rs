@@ -14,8 +14,9 @@ export async function resolveBluetoothFamily(server, profiles, name = "") {
   }
   for (const profile of profiles) {
     if (accessibleServices.has(profile.service)) {
-      // Nordic UART alone is not a COSMIQ identity.
+      // Nordic UART alone does not identify a dive computer.
       if (profile.family === "deepblu-cosmiq" && !/^COSMIQ$/i.test(name)) continue;
+      if (profile.family === "oceans-s1" && !/^S1/i.test(name)) continue;
       // Both Mares families use the same version-query router in the browser binding.
       families.add(profile.family === "mares-iconhd" ? "mares-genius" : profile.family);
     }

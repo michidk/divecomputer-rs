@@ -67,3 +67,10 @@ test("Ratio and Uwatec backups retain firmware and clock policies", () => {
     expect(() => readSavedDives(backup(metadata, "0001"), () => ({}))).toThrow("fingerprint");
   }
 });
+
+test("Oceans backups retain eight-byte timestamp fingerprints without inventing a serial", () => {
+  const restored = readSavedDives(backup({family: "oceans-s1", serial: null}, "000000006553f100"), (_bytes, metadata) => ({serial: metadata.serial}));
+  expect(restored.dives[0].fingerprint.length).toBe(8);
+  expect(restored.dives[0].dive.serial).toBeNull();
+  expect(() => readSavedDives(backup({family: "oceans-s1"}, "00000001"), () => ({}))).toThrow("fingerprint");
+});

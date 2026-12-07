@@ -24,6 +24,7 @@ mod mares;
 mod mclean;
 mod metadata;
 mod models;
+mod oceans;
 pub mod ostc;
 mod pelagic;
 pub mod serial;
@@ -389,6 +390,7 @@ async fn download_family(
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
     match family {
+        "oceans-s1" => oceans::download(device, fingerprint, dives, callback, callback_error).await,
         "deepblu-cosmiq" => {
             cosmiq::download(device, fingerprint, dives, callback, callback_error).await
         }
