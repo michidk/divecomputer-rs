@@ -224,7 +224,7 @@ fn fragmented_lines_coalesced_bulk_tail_and_chunked_commands() -> Result<()> {
             })
             .await?;
         assert_eq!(records.len(), 1);
-        assert_eq!(parse(records[0].data(), 10)?.number, Some(4294967294));
+        assert_eq!(parse(records[0].data(), 10)?.number, Some(4_294_967_294));
         let link = session.close();
         assert!(link.writes.is_empty());
         assert!(link.input.is_empty());
