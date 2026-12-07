@@ -62,11 +62,16 @@ pub struct NativeBleChannel {
     overflow: Arc<AtomicBool>,
     listener: JoinHandle<()>,
     write_limit: usize,
-    command: bool,
+    write_kind: WriteKind,
     without_response: bool,
     timeout: Duration,
     poisoned: bool,
     closed: bool,
+}
+#[derive(Clone, Copy)]
+enum WriteKind {
+    Request,
+    Command,
 }
 impl NativeBle {
     /// Lists devices in `BlueZ`'s current OS cache. This does not start scanning.
@@ -463,7 +468,11 @@ impl NativeBleChannel {
             overflow,
             listener,
             write_limit,
-            command: roles.command,
+            write_kind: if roles.command {
+                WriteKind::Command
+            } else {
+                WriteKind::Request
+            },
             without_response: roles.without_response,
             timeout,
             poisoned: false,
@@ -524,7 +533,7 @@ impl NativeBleChannel {
     }
 }
 impl NativeBleChannel {
-    async fn write_packet(&mut self, packet: &[u8], command: bool) -> Result<()> {
+    async fn write_packet(&mut self, packet: &[u8], kind: WriteKind) -> Result<()> {
         self.ready()?;
         if packet.is_empty() || packet.len() > self.write_limit {
             return Err(Error::Unsupported(
@@ -533,9 +542,12 @@ impl NativeBleChannel {
         }
         let options: HashMap<&str, Value<'_>> = HashMap::from([(
             "type",
-            Value::from(if command { "command" } else { "request" }),
+            Value::from(match kind {
+                WriteKind::Command => "command",
+                WriteKind::Request => "request",
+            }),
         )]);
-        if command && !self.without_response {
+        if matches!(kind, WriteKind::Command) && !self.without_response {
             return Err(Error::Unsupported(
                 "BLE characteristic cannot write without response",
             ));
@@ -556,7 +568,7 @@ impl PacketLink for NativeBleChannel {
         self.write_limit
     }
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
-        self.write_packet(packet, self.command).await
+        self.write_packet(packet, self.write_kind).await
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
         self.ready()?;
@@ -594,7 +606,7 @@ impl PacketLink for NativeBle {
 }
 impl UnacknowledgedPacketLink for NativeBleChannel {
     async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
-        self.write_packet(packet, true).await
+        self.write_packet(packet, WriteKind::Command).await
     }
 }
 impl UnacknowledgedPacketLink for NativeBle {
