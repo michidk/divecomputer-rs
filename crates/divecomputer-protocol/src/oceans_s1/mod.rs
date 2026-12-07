@@ -8,7 +8,8 @@ use alloc::{
 };
 use core::{ops::ControlFlow, time::Duration};
 use divecomputer_core::{
-    Error, Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive, transport::PacketLink,
+    Error, Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive,
+    transport::UnacknowledgedPacketLink,
 };
 mod log;
 pub use log::{extract, parse};
@@ -16,14 +17,21 @@ fn invalid(message: &str) -> Error {
     Error::Protocol(format!("Oceans S1: {message}"))
 }
 const TIMEOUT: Duration = Duration::from_secs(4);
-/// Packet session supplied by a host with verified BLE characteristic IDs.
+/// S1 UART service, from the vendor-app transport described in the specification.
+pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+/// Host command and XMODEM control output characteristic.
+pub const WRITE_UUID: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+/// Device command replies and XMODEM notifications.
+pub const NOTIFY_UUID: &str = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+/// Packet session using acknowledged commands and unacknowledged bulk controls.
+/// Hosts must configure ordinary `PacketLink::send` to use writes with response.
 pub struct Session<P> {
     link: P,
     pending: VecDeque<u8>,
     ready: bool,
     max_bytes: usize,
 }
-impl<P: PacketLink> Session<P> {
+impl<P: UnacknowledgedPacketLink> Session<P> {
     /// Purges the packet link and sets a positive bulk-transfer byte limit.
     ///
     /// # Errors
@@ -59,15 +67,26 @@ impl<P: PacketLink> Session<P> {
         } else {
             format!("{command} {args}\n")
         };
-        if request.len() > self.link.max_packet_len() {
-            return Err(invalid("command exceeds characteristic write size"));
+        let chunk_size = self.link.max_packet_len();
+        if chunk_size == 0 {
+            return Err(invalid("zero characteristic write size"));
         }
-        self.link.send(request.as_bytes()).await?;
-        let packet = self.link.receive(TIMEOUT).await?;
-        if packet.len() > 256 {
-            return Err(invalid("command response exceeds 256 bytes"));
+        for chunk in request.as_bytes().chunks(chunk_size) {
+            self.link.send(chunk).await?;
         }
-        let text = core::str::from_utf8(&packet)
+        let mut line = Vec::new();
+        loop {
+            if line.len() == 256 {
+                return Err(invalid("command response exceeds 256 bytes"));
+            }
+            let byte = self.bytes(1).await?;
+            let byte = Reader::new(&byte).u8(0)?;
+            line.push(byte);
+            if byte == b'\n' {
+                break;
+            }
+        }
+        let text = core::str::from_utf8(&line)
             .map_err(|_| invalid("non-UTF8 response"))?
             .trim_end_matches(['\r', '\n']);
         let prefix = format!("{command}>");
@@ -80,14 +99,14 @@ impl<P: PacketLink> Session<P> {
         if self.response(command, args).await? != "xmr" {
             return Err(invalid("expected bulk announcement"));
         }
-        self.link.send(&[0x43]).await?;
+        self.link.send_without_response(&[0x43]).await?;
         let mut output = Vec::new();
         let mut sequence = 1u8;
         loop {
             let marker = self.bytes(1).await?;
             let first = Reader::new(&marker).u8(0)?;
             if first == 4 {
-                self.link.send(&[6]).await?;
+                self.link.send_without_response(&[6]).await?;
                 if !self.pending.is_empty() {
                     return Err(invalid("bytes after EOT"));
                 }
@@ -114,7 +133,7 @@ impl<P: PacketLink> Session<P> {
             }
             output.extend(payload);
             sequence = sequence.wrapping_add(1);
-            self.link.send(&[6]).await?;
+            self.link.send_without_response(&[6]).await?;
         }
     }
     /// Reads the firmware string without interpreting the undocumented hexadecimal field.

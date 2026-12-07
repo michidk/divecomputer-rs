@@ -45,7 +45,13 @@ service, gated by the documented COSMIQ name during automatic selection so unrel
 Nordic UART devices are not probed. Deep Six has a browser route using captured discovery UUIDs and the
 length-delimited frame adapter. Simulated GATT tests exercise downloads, identities,
 backup restoration and export; the captures establish Deep Six discovery only, and
-COSMIQ service confidence remains likely. Oceans S1 still lacks a sourced GATT mapping.
+COSMIQ service confidence remains likely. Oceans S1 now uses the pinned vendor-app
+Nordic UART mapping, acknowledged commands and unacknowledged XMODEM controls.
+Its bounded LF replies preserve bulk tails across notifications. Browser replay tests
+cover downloads, fingerprints, backups, export and cleanup; native BLE also supports
+explicit per-write mode selection. The S1 mapping remains likely, without hardware
+capture or confirmed download padding. Its reviewed source and simulated replay are
+registered separately from the still-missing recorded device evidence.
 Other compiled
 library sessions must not be presented as browser routes until their concrete
 carriages and required metadata are wired and verified.

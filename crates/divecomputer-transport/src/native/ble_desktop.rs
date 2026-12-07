@@ -8,7 +8,10 @@ use btleplug::{
     platform::{Adapter, Manager, Peripheral},
 };
 use core::{future::Future, time::Duration};
-use divecomputer_core::{Error, Result, transport::PacketLink};
+use divecomputer_core::{
+    Error, Result,
+    transport::{PacketLink, UnacknowledgedPacketLink},
+};
 use futures_util::StreamExt;
 use std::sync::{
     Arc,
@@ -54,6 +57,7 @@ pub struct NativeBleChannel {
     listener: JoinHandle<()>,
     write_limit: usize,
     write_type: WriteType,
+    without_response: bool,
     timeout: Duration,
     poisoned: bool,
     closed: bool,
@@ -167,7 +171,7 @@ impl NativeBle {
         let mut lease = ConnectionLease(Some((peripheral.clone(), device.adapter.clone())));
         bounded(peripheral.connect(), timeout).await?;
         bounded(peripheral.discover_services(), timeout).await?;
-        let (write, notify, command) =
+        let (write, notify, command, without_response) =
             discover_roles(&peripheral.services(), service, mode, endpoints)?;
         let write_limit = payload_limit(write_limit, peripheral.mtu())?;
         let primary = NativeBleChannel::subscribe(
@@ -175,6 +179,7 @@ impl NativeBle {
             write,
             notify,
             command,
+            without_response,
             write_limit,
             timeout,
         )
@@ -221,7 +226,7 @@ impl NativeBle {
         )
         .await?;
         let result = async {
-            let (write, notify, command) = discover_roles(
+            let (write, notify, command, without_response) = discover_roles(
                 &link.peripheral.services(),
                 Some(second.endpoints.service),
                 second.mode,
@@ -233,6 +238,7 @@ impl NativeBle {
                 write,
                 notify,
                 command,
+                without_response,
                 write_limit,
                 timeout,
             )
@@ -352,6 +358,7 @@ impl NativeBleChannel {
         write: btleplug::api::Characteristic,
         notify: btleplug::api::Characteristic,
         command: bool,
+        without_response: bool,
         write_limit: usize,
         timeout: Duration,
     ) -> Result<Self> {
@@ -380,6 +387,7 @@ impl NativeBleChannel {
             overflow,
             listener,
             write_limit,
+            without_response,
             write_type: if command {
                 WriteType::WithoutResponse
             } else {
@@ -425,25 +433,35 @@ impl NativeBleChannel {
         Ok(())
     }
 }
-impl PacketLink for NativeBleChannel {
-    fn max_packet_len(&self) -> usize {
-        self.write_limit
-    }
-    async fn send(&mut self, packet: &[u8]) -> Result<()> {
+impl NativeBleChannel {
+    async fn write_packet(&mut self, packet: &[u8], write_type: WriteType) -> Result<()> {
         self.ready()?;
         if packet.is_empty() || packet.len() > self.write_limit {
             return Err(Error::Unsupported(
                 "BLE packet exceeds selected write capacity",
             ));
         }
+        if matches!(write_type, WriteType::WithoutResponse) && !self.without_response {
+            return Err(Error::Unsupported(
+                "BLE characteristic cannot write without response",
+            ));
+        }
         self.poisoned = true;
         bounded(
-            self.peripheral.write(&self.write, packet, self.write_type),
+            self.peripheral.write(&self.write, packet, write_type),
             self.timeout,
         )
         .await?;
         self.poisoned = false;
         Ok(())
+    }
+}
+impl PacketLink for NativeBleChannel {
+    fn max_packet_len(&self) -> usize {
+        self.write_limit
+    }
+    async fn send(&mut self, packet: &[u8]) -> Result<()> {
+        self.write_packet(packet, self.write_type).await
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
         self.ready()?;
@@ -487,6 +505,17 @@ impl PacketLink for NativeBle {
         } else {
             self.primary.purge().await
         }
+    }
+}
+impl UnacknowledgedPacketLink for NativeBleChannel {
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        self.write_packet(packet, WriteType::WithoutResponse).await
+    }
+}
+impl UnacknowledgedPacketLink for NativeBle {
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        self.ready()?;
+        self.primary.send_without_response(packet).await
     }
 }
 impl divecomputer_core::transport::AuxiliaryPacketLink for NativeBle {
@@ -590,6 +619,7 @@ fn discover_roles(
     btleplug::api::Characteristic,
     btleplug::api::Characteristic,
     bool,
+    bool,
 )> {
     let mut candidates = Vec::new();
     for item in services {
@@ -615,7 +645,7 @@ fn discover_roles(
                 .find(|value| value.uuid.to_string() == roles.notify)
                 .cloned()
                 .ok_or(Error::Disconnected)?;
-            candidates.push((write, notify, roles.command));
+            candidates.push((write, notify, roles.command, roles.without_response));
         }
     }
     if candidates.len() != 1 {
@@ -685,9 +715,11 @@ mod tests {
             None,
         );
         assert!(
-            selected.is_ok_and(|(write, notify, command)| write.uuid == Uuid::from_u128(2)
+            selected.is_ok_and(|(write, notify, command, without_response)| write.uuid
+                == Uuid::from_u128(2)
                 && notify.uuid == Uuid::from_u128(3)
-                && command)
+                && command
+                && without_response)
         );
         let endpoints =
             BleUartCharacteristics::new(Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));

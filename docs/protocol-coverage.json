@@ -11109,7 +11109,7 @@
     },
     "web-bluetooth": {
       "path": "crates/divecomputer-transport/src/web/ble.rs",
-      "sha256": "461e671e29ca6683191373901febba1d66c45ee611d224f8b1dc6cb862a4d2ef",
+      "sha256": "b566a837776ac77173a6e511acac39737cc4c8feace4fcdf65beeaa3531ea199",
       "stage": "transport",
       "anchors": [
         "pub struct WebBluetoothLink",
@@ -11229,6 +11229,146 @@
           "anchors": [
             "mod predator;",
             "pub use predator::extract_predator;"
+          ]
+        }
+      ]
+    },
+    "oceans-s1-download": {
+      "path": "crates/divecomputer-protocol/src/oceans_s1/mod.rs",
+      "sha256": "1bcdfb9d12aaefcb3815663f9a71c33881da8a4e2d14f9c9ff638ff6a326afdb",
+      "stage": "download",
+      "anchors": [
+        "async fn response(",
+        "async fn bulk(",
+        "pub async fn download("
+      ],
+      "review": "Reviewed bounded LF reply and 512-byte block assembly, sequence/complement and CRC validation, phase-specific writes, timestamp fingerprints, cancellation and session poisoning. Five native synthetic session/parser tests pass. Download padding and retry behavior remain unresolved; no device capture.",
+      "validation": "source-reviewed",
+      "functions": [
+        "async fn response(",
+        "async fn bulk(",
+        "pub async fn download("
+      ],
+      "registration": [
+        {
+          "path": "crates/divecomputer-protocol/src/lib.rs",
+          "sha256": "aeeb24dc3adf499d2e65ccf1d2fa2669aafe37350adee184bcd022e139883bc7",
+          "anchors": [
+            "#[cfg(feature = \"oceans-s1\")]",
+            "pub mod oceans_s1;"
+          ]
+        },
+        {
+          "path": "crates/divecomputer-protocol/Cargo.toml",
+          "sha256": "cb891dfb753a493859a5b5e5cb58d79e07d00a4121481379011db17e170f3d2a",
+          "anchors": [
+            "oceans-s1 = []"
+          ]
+        }
+      ]
+    },
+    "oceans-s1-parser": {
+      "path": "crates/divecomputer-protocol/src/oceans_s1/log.rs",
+      "sha256": "16d2b41d98cadca718bbbde73433e804b6f456c80a1679a82d2683b806cdd6e1",
+      "stage": "parser",
+      "anchors": [
+        "pub fn extract(",
+        "pub fn parse(",
+        "fn parse_header("
+      ],
+      "review": "Reviewed text record boundaries, checked decimal/date conversion and sample/continuation expansion limits. Unknown event masks remain vendor events; no recorded hardware fixture or complete semantic parity claim.",
+      "validation": "source-reviewed",
+      "functions": [
+        "pub fn extract(",
+        "pub fn parse(",
+        "fn parse_header("
+      ],
+      "registration": [
+        {
+          "path": "crates/divecomputer-protocol/src/lib.rs",
+          "sha256": "aeeb24dc3adf499d2e65ccf1d2fa2669aafe37350adee184bcd022e139883bc7",
+          "anchors": [
+            "#[cfg(feature = \"oceans-s1\")]",
+            "pub mod oceans_s1;"
+          ]
+        },
+        {
+          "path": "crates/divecomputer-protocol/Cargo.toml",
+          "sha256": "cb891dfb753a493859a5b5e5cb58d79e07d00a4121481379011db17e170f3d2a",
+          "anchors": [
+            "oceans-s1 = []"
+          ]
+        },
+        {
+          "path": "crates/divecomputer-protocol/src/oceans_s1/mod.rs",
+          "sha256": "1bcdfb9d12aaefcb3815663f9a71c33881da8a4e2d14f9c9ff638ff6a326afdb",
+          "anchors": [
+            "mod log;",
+            "pub use log::{extract, parse};"
+          ]
+        }
+      ]
+    },
+    "oceans-s1-browser": {
+      "path": "crates/divecomputer-wasm/src/device/oceans.rs",
+      "sha256": "d795cec73cadbf243278890042c45fc2133cb122454d566618cba7e8ad187cbb",
+      "stage": "transport",
+      "anchors": [
+        "pub(super) async fn download("
+      ],
+      "review": "Reviewed exact registered vendor-app UART roles, acknowledged command default, explicit unacknowledged bulk controls, bounds, metadata and link-drop cleanup. Actual-Wasm synthetic GATT replay, backup and export tests pass. UUID confidence is likely; no hardware validation.",
+      "validation": "source-reviewed",
+      "functions": [
+        "pub(super) async fn download("
+      ],
+      "registration": [
+        {
+          "path": "crates/divecomputer-wasm/src/device.rs",
+          "sha256": "75ddbb105f5ff01dc581c45b8758aa43441017714f02265c28616a8b1ba5e4c3",
+          "anchors": [
+            "mod oceans;",
+            "\"oceans-s1\" => oceans::download("
+          ]
+        },
+        {
+          "path": "crates/divecomputer-wasm/Cargo.toml",
+          "sha256": "c452b3dcc68120ec8b103c177bf045d02a1cf07c27049041c0ed9eaf924092e2",
+          "anchors": [
+            "\"oceans-s1\""
+          ]
+        },
+        {
+          "path": "crates/divecomputer-protocol/src/registry.rs",
+          "sha256": "3ab019e6e7abe8eb2168ef0b38dfd2dbf600052c5e0a08037e57110cb1d3c1df",
+          "anchors": [
+            "family: Family::OceansS1,",
+            "service: crate::oceans_s1::SERVICE_UUID,"
+          ]
+        }
+      ]
+    },
+    "oceans-s1-simulation": {
+      "path": "crates/divecomputer-protocol/tests/oceans_s1.rs",
+      "sha256": "13b8dc2761133b5d4213ecc4a89290fa4f70047014f7bd5637d88976818dfda3",
+      "stage": "replay",
+      "anchors": [
+        "fn fragmented_blocks_download_and_timestamp_stop()",
+        "fn fragmented_lines_coalesced_bulk_tail_and_chunked_commands()",
+        "fn corrupt_crc_fails_without_ack_and_prevents_reuse()"
+      ],
+      "review": "Specification-derived synthetic inputs, not recorded device traffic. Tests check timestamp stopping, consumer cancellation, chunked writes, fragmented reply lines, preserved bulk tails, bad CRC and poisoning.",
+      "validation": "simulated-session",
+      "functions": [
+        "fn fragmented_blocks_download_and_timestamp_stop()",
+        "fn fragmented_lines_coalesced_bulk_tail_and_chunked_commands()",
+        "fn corrupt_crc_fails_without_ack_and_prevents_reuse()"
+      ],
+      "registration": [
+        {
+          "path": "crates/divecomputer-protocol/tests/oceans_s1.rs",
+          "sha256": "13b8dc2761133b5d4213ecc4a89290fa4f70047014f7bd5637d88976818dfda3",
+          "anchors": [
+            "#![cfg(feature = \"oceans-s1\")]"
           ]
         }
       ]
@@ -11660,20 +11800,32 @@
       "spec": "docs/spec/families/oceans-s1.md",
       "status": "partial",
       "paths": {
-        "download": [],
-        "parser": [],
-        "transport": [],
-        "replay": []
+        "download": [
+          "oceans-s1-download"
+        ],
+        "parser": [
+          "oceans-s1-parser"
+        ],
+        "transport": [
+          "web-bluetooth",
+          "oceans-s1-browser"
+        ],
+        "replay": [
+          "oceans-s1-simulation"
+        ]
       },
       "model_routes": [],
       "limitations": [
-        "No reviewed executable implementation or model-route evidence in this baseline."
+        "Vendor-app-derived Nordic UART roles and write modes have likely confidence; no physical S1 GATT or traffic capture.",
+        "Device download padding and retransmission behavior remain unresolved. Unknown padding and corrupt blocks are rejected.",
+        "Browser sample expansion is capped at 100,000 per dive.",
+        "No recorded-session replay or complete model/firmware/route attestation."
       ],
       "implementation": {
         "source": "crates/divecomputer-protocol/src/oceans_s1",
         "registration": "crates/divecomputer-protocol/src/lib.rs",
         "synthetic_tests": "crates/divecomputer-protocol/tests/oceans_s1.rs",
-        "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
+        "evidence_level": "Source-reviewed session, parser and browser route with native and actual-Wasm synthetic replays. Recorded device replay and per-model firmware/route attestations remain absent."
       }
     },
     {

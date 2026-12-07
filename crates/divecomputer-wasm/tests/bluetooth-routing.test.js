@@ -93,3 +93,18 @@ test("generic Nordic UART requires the documented COSMIQ name for automatic disp
   const combined = [{family:"shearwater",service:"shearwater"},...profiles];
   expect(await resolveBluetoothFamily(fakeGatt([service,"shearwater"]),combined,"Perdix")).toBe("shearwater");
 });
+
+test("shared Nordic UART selects S1 or COSMIQ by documented names", async () => {
+  const service = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+  const profiles = ["oceans-s1", "deepblu-cosmiq"].map(family => ({ family, service }));
+  for (const candidates of [profiles, [...profiles].reverse()]) {
+    for (const name of ["S1", "s1-1234", "S1234"]) {
+      expect(await resolveBluetoothFamily(fakeGatt([service]), candidates, name)).toBe("oceans-s1");
+    }
+    expect(await resolveBluetoothFamily(fakeGatt([service]), candidates, "COSMIQ")).toBe("deepblu-cosmiq");
+    for (const name of ["", "UART board", "Oceans", "COSMIQ renamed"]) {
+      await expect(resolveBluetoothFamily(fakeGatt([service]), candidates, name)).rejects.toThrow("not implemented");
+    }
+    expect(await resolveBluetoothFamily(fakeGatt([service, "shearwater"]), [...candidates, {family: "shearwater", service: "shearwater"}], "Perdix")).toBe("shearwater");
+  }
+});

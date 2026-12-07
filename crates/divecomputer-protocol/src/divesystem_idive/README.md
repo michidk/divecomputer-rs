@@ -41,3 +41,7 @@ synthetic; captured-session and model/firmware evidence remain open.
 APOS4 next-stop depths are retained when their duration is unavailable. The common
 stop duration is optional; recorded zero and unknown durations remain distinct.
 Next-stop depth is not exported as a decompression ceiling.
+
+Legacy 42- and 54-byte samples also retain positive next-stop depths. Their offset-23
+field remains uninterpreted because references disagree about its meaning; no stop
+duration, NDL or time-to-surface is inferred from it.

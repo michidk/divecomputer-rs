@@ -4,7 +4,10 @@ use super::ble_shared::{
     Roles, receive_packet, select_explicit_roles, select_roles,
 };
 use core::{future::Future, time::Duration};
-use divecomputer_core::{Error, Result, transport::PacketLink};
+use divecomputer_core::{
+    Error, Result,
+    transport::{PacketLink, UnacknowledgedPacketLink},
+};
 use futures_util::StreamExt;
 use std::{
     collections::HashMap,
@@ -59,10 +62,16 @@ pub struct NativeBleChannel {
     overflow: Arc<AtomicBool>,
     listener: JoinHandle<()>,
     write_limit: usize,
-    command: bool,
+    write_kind: WriteKind,
+    without_response: bool,
     timeout: Duration,
     poisoned: bool,
     closed: bool,
+}
+#[derive(Clone, Copy)]
+enum WriteKind {
+    Request,
+    Command,
 }
 impl NativeBle {
     /// Lists devices in `BlueZ`'s current OS cache. This does not start scanning.
@@ -459,7 +468,12 @@ impl NativeBleChannel {
             overflow,
             listener,
             write_limit,
-            command: roles.command,
+            write_kind: if roles.command {
+                WriteKind::Command
+            } else {
+                WriteKind::Request
+            },
+            without_response: roles.without_response,
             timeout,
             poisoned: false,
             closed: false,
@@ -518,11 +532,8 @@ impl NativeBleChannel {
         Ok(())
     }
 }
-impl PacketLink for NativeBleChannel {
-    fn max_packet_len(&self) -> usize {
-        self.write_limit
-    }
-    async fn send(&mut self, packet: &[u8]) -> Result<()> {
+impl NativeBleChannel {
+    async fn write_packet(&mut self, packet: &[u8], kind: WriteKind) -> Result<()> {
         self.ready()?;
         if packet.is_empty() || packet.len() > self.write_limit {
             return Err(Error::Unsupported(
@@ -531,8 +542,16 @@ impl PacketLink for NativeBleChannel {
         }
         let options: HashMap<&str, Value<'_>> = HashMap::from([(
             "type",
-            Value::from(if self.command { "command" } else { "request" }),
+            Value::from(match kind {
+                WriteKind::Command => "command",
+                WriteKind::Request => "request",
+            }),
         )]);
+        if matches!(kind, WriteKind::Command) && !self.without_response {
+            return Err(Error::Unsupported(
+                "BLE characteristic cannot write without response",
+            ));
+        }
         self.poisoned = true;
         bounded(
             self.write
@@ -542,6 +561,14 @@ impl PacketLink for NativeBleChannel {
         .await?;
         self.poisoned = false;
         Ok(())
+    }
+}
+impl PacketLink for NativeBleChannel {
+    fn max_packet_len(&self) -> usize {
+        self.write_limit
+    }
+    async fn send(&mut self, packet: &[u8]) -> Result<()> {
+        self.write_packet(packet, self.write_kind).await
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
         self.ready()?;
@@ -575,6 +602,17 @@ impl PacketLink for NativeBle {
         } else {
             self.primary.purge().await
         }
+    }
+}
+impl UnacknowledgedPacketLink for NativeBleChannel {
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        self.write_packet(packet, WriteKind::Command).await
+    }
+}
+impl UnacknowledgedPacketLink for NativeBle {
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        self.ready()?;
+        self.primary.send_without_response(packet).await
     }
 }
 impl divecomputer_core::transport::AuxiliaryPacketLink for NativeBle {

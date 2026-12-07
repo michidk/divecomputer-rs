@@ -18,12 +18,20 @@ Confidence: **likely**.
 
 ## Transport parameters
 
-- BLE. The service and characteristic UUIDs are not publicly documented (see
-  [Open questions](#open-questions)).
+- BLE service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`.
+- Host write characteristic `6e400002-b5a3-f393-e0a9-e50e24dcca9e`.
+- Device notification characteristic `6e400003-b5a3-f393-e0a9-e50e24dcca9e`.
+- The vendor-app command path writes with response. Its XMODEM socket writes host
+  control bytes without response on the same characteristic.
+- Writes are split at ATT MTU minus 3. The fallback MTU is 23, giving 20-byte writes.
 - Receive timeout: 4000 ms. Flush input after connecting.
-- A command response is expected in a single notification of up to 256 bytes. An XMODEM block
-  (517 bytes) spans several notifications. The receiver accumulates bytes until the block
-  is complete.
+- The vendor app accumulates command notifications into lines and bulk notifications
+  into raw bytes. Notifications need not align with lines or XMODEM blocks.
+- A different host expects a complete inline reply in one notification, without
+  requiring a terminator. This is a host assumption, not evidence that the device omits
+  line endings. The browser implementation uses LF-terminated replies, accepts a preceding
+  CR and limits each reply to 256 bytes including its terminator. Bytes following a line
+  remain available for the bulk transfer.
 
 Confidence: **likely**.
 
@@ -174,7 +182,8 @@ None known.
 
 ## Open questions
 
-1. GATT UUIDs and write type.
+1. Hardware confirmation of the vendor-app GATT roles, properties and write modes.
+   Whether any firmware emits command replies without LF remains unconfirmed.
 2. XMODEM padding byte (classically `1A`). It is unclear whether hosts must strip it.
 3. Device behaviour on NAK, and whether the device ever sends STX/1024-byte blocks.
 4. The meaning of the third `version` field.
@@ -186,3 +195,13 @@ None known.
   no code copied.
 - XMODEM/CRC protocol description (Chuck Forsberg, "XMODEM/YMODEM Protocol Reference", 1988),
   <http://pauillac.inria.fr/~doligez/zmodem/ymodem.txt>.
+
+- Oceans vendor site, <https://www.oceans.io/>, links the Android package
+  `io.oceans.Oceans`. Numeric transport facts were independently extracted from the
+  mirrored vendor app, version 3.3.0, version code 104149, armeabi-v7a:
+  <https://apkpure.net/oceans-%E2%80%93-the-scuba-community/io.oceans.Oceans/download/3.3.0>.
+  XAPK SHA-256 `33adb0aa9d92140f2a2c76153f03fd11e359c20d89964f7585a44241045e1f47`;
+  base APK SHA-256 `361ed82695b1343013a445287bfcef836f4a13c3983f37297ea920238d86ef02`;
+  Hermes bundle SHA-256 `cb83095bdf60a7edda209022a0b27d5c9f2d61e40e203e0ae8960747b4296a71`.
+  Confidence remains **likely**, without a live device capture. Firmware-upload
+  padding of `1A` does not establish device-to-host dive-download padding.
