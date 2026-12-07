@@ -584,3 +584,40 @@ fn apos4_next_stop_keeps_depth_when_duration_is_unavailable() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn legacy_next_stop_preserves_depth_without_interpreting_disputed_time() -> Result<()> {
+    run(async {
+        use divecomputer_core::{dive::Deco, units::Depth};
+        for (model, set, size) in [(3, CommandSet::IDive, 42), (0x21, CommandSet::IX3m, 54)] {
+            let mut session = Session::new(
+                Replay::new(vec![exchange(
+                    &[if model < 0x21 { 0x10 } else { 0x11 }, 0xed],
+                    &identity(model, 30_000_001),
+                )]),
+                VirtualClock::default(),
+                set,
+            );
+            let id = session.identify().await?;
+            session.close().0.finished();
+            for depth in [0u16, 30, 60] {
+                for raw_time in [0u16, 120, u16::MAX] {
+                    let mut s = sample(size, 5, 21, 0);
+                    s[21..23].copy_from_slice(&depth.to_le_bytes());
+                    s[23..25].copy_from_slice(&raw_time.to_le_bytes());
+                    let dive = parse(&[header(model, 30_000_001, 1, 42), s].concat(), &id)?;
+                    assert_eq!(
+                        dive.samples[0].deco,
+                        (depth != 0).then_some(Deco::Stop {
+                            depth: Depth::from_metres(f64::from(depth) / 10.0),
+                            time: None,
+                        })
+                    );
+                    assert_eq!(dive.samples[0].time_to_surface, None);
+                    assert_eq!(dive.samples[0].ceiling, None);
+                }
+            }
+        }
+        Ok(())
+    })
+}

@@ -175,6 +175,20 @@ impl ProfileState {
             sample.setpoint = Some(Pressure::from_millibar(f64::from(word(record, 19)?)));
         }
         self.gas(dive, record, mode, time)?;
+        let stop_depth = word(record, 21)?;
+        if stop_depth != 0 {
+            let stop_time = if record.len() == 64 {
+                let seconds = word(record, 23)?;
+                (seconds != u16::MAX).then(|| Duration::from_secs(u64::from(seconds)))
+            } else {
+                // Legacy offset 23 is disputed; the stop depth is unambiguous.
+                None
+            };
+            sample.deco = Some(Deco::Stop {
+                depth: Depth::from_metres(f64::from(stop_depth) / 10.0),
+                time: stop_time,
+            });
+        }
         if record.len() == 64 {
             self.apos4(dive, record, &mut sample)?;
         }
@@ -232,15 +246,6 @@ impl ProfileState {
         Ok(())
     }
     fn apos4(&mut self, dive: &mut Dive, record: &[u8], sample: &mut Sample) -> Result<()> {
-        let stop_depth = word(record, 21)?;
-        let stop_time = word(record, 23)?;
-        // NDL for APOS4 is not documented. Never turn stop_time into an NDL.
-        if stop_depth != 0 {
-            sample.deco = Some(Deco::Stop {
-                depth: Depth::from_metres(f64::from(stop_depth) / 10.0),
-                time: (stop_time != u16::MAX).then(|| Duration::from_secs(u64::from(stop_time))),
-            });
-        }
         let tts = word(record, 25)?;
         if tts != u16::MAX {
             sample.time_to_surface = Some(Duration::from_secs(u64::from(tts)));
