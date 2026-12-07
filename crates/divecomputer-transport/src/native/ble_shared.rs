@@ -87,6 +87,7 @@ pub(super) struct Roles {
     pub(super) write: String,
     pub(super) notify: String,
     pub(super) command: bool,
+    pub(super) without_response: bool,
 }
 pub(super) async fn receive_packet(
     incoming: &mut mpsc::Receiver<Vec<u8>>,
@@ -200,6 +201,7 @@ pub(super) fn select_roles(
         write: write.path.clone(),
         notify: notify.path.clone(),
         command: matches!(mode, BleWriteMode::WithoutResponse) || !write.has("write"),
+        without_response: write.has("write-without-response"),
     }))
 }
 
@@ -247,6 +249,7 @@ pub(super) fn select_explicit_roles(
         write: write.path.clone(),
         notify: notify.path.clone(),
         command,
+        without_response: write.has("write-without-response"),
     })
 }
 
@@ -272,6 +275,7 @@ mod tests {
             .ok()
             .flatten();
         assert!(roles.as_ref().is_some_and(|roles| !roles.command
+            && roles.without_response
             && roles.write == "/write"
             && roles.notify == "/notify"));
         assert!(
@@ -333,7 +337,10 @@ mod tests {
         assert!(select_roles(&values, BleWriteMode::PreferResponse).is_err());
         assert!(
             select_explicit_roles(&values, endpoints, BleWriteMode::PreferResponse).is_ok_and(
-                |roles| roles.write == "/write" && roles.notify == "/notify" && !roles.command
+                |roles| roles.write == "/write"
+                    && roles.notify == "/notify"
+                    && !roles.command
+                    && !roles.without_response
             )
         );
         assert!(select_explicit_roles(&values, endpoints, BleWriteMode::WithoutResponse).is_err());

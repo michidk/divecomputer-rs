@@ -570,3 +570,10 @@ and preserves notification tails for bulk reads. Automatic Nordic UART dispatch
 requires the documented COSMIQ name or S1 prefix. The S1 mapping comes from a pinned
 mirrored vendor app and remains hardware-unverified. Raw S1 backups retain eight-byte
 timestamp fingerprints; browser parsing limits continuation expansion to 100,000 samples.
+
+Native BLE connections and their borrowed channels also implement explicit writes
+without response. Discovery retains the selected characteristic's support for that
+mode. Per-write selection leaves the configured default unchanged and shares the
+existing capacity checks, deadlines and poisoning after failed or canceled writes.
+Linux synthetic D-Bus tests check mode selection, unsupported-mode rejection and
+subsequent default writes; macOS/Windows use the same selected-property contract.
