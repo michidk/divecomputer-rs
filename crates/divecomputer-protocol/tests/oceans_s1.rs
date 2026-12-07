@@ -5,7 +5,11 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
-use divecomputer_core::{Error, Result, checksum::CRC_16_XMODEM, transport::PacketLink};
+use divecomputer_core::{
+    Error, Result,
+    checksum::CRC_16_XMODEM,
+    transport::{PacketLink, UnacknowledgedPacketLink},
+};
 use divecomputer_protocol::oceans_s1::{Session, extract, parse};
 use std::{
     collections::VecDeque,
@@ -29,16 +33,25 @@ struct Link {
 }
 impl PacketLink for Link {
     fn max_packet_len(&self) -> usize {
-        244
+        20
     }
     async fn receive(&mut self, _: Duration) -> Result<Vec<u8>> {
         self.input.pop_front().ok_or(Error::Timeout)
     }
     async fn send(&mut self, bytes: &[u8]) -> Result<()> {
+        assert!(bytes.len() <= 20);
+        assert!(bytes != [0x43] && bytes != [6]);
         assert_eq!(Some(bytes.to_vec()), self.writes.pop_front());
         Ok(())
     }
     async fn purge(&mut self) -> Result<()> {
+        Ok(())
+    }
+}
+impl UnacknowledgedPacketLink for Link {
+    async fn send_without_response(&mut self, bytes: &[u8]) -> Result<()> {
+        assert!(bytes == [0x43] || bytes == [6]);
+        assert_eq!(Some(bytes.to_vec()), self.writes.pop_front());
         Ok(())
     }
 }
@@ -160,6 +173,81 @@ fn corrupt_crc_fails_without_ack_and_prevents_reuse() -> Result<()> {
                 .is_err()
         );
         assert_eq!(session.close().writes.len(), 0);
+        Ok(())
+    })
+}
+
+#[test]
+fn fragmented_lines_coalesced_bulk_tail_and_chunked_commands() -> Result<()> {
+    run(async {
+        let text = PROFILE.replace("dive 12,", "dive 4294967294,");
+        let blocks = transfer(text.as_bytes());
+        let mut announcement = b"dllist>xmr\r\n".to_vec();
+        announcement.extend(&blocks[0]);
+        let mut input = vec![
+            b"version>".to_vec(),
+            b"ok 1.6\r".to_vec(),
+            b"\n".to_vec(),
+            announcement,
+        ];
+        input.extend(blocks.iter().skip(1).cloned());
+        input.push(b"dlget>xm".to_vec());
+        input.push(b"r\n".to_vec());
+        input.extend(blocks);
+        let mut writes = VecDeque::from([
+            b"version\n".to_vec(),
+            b"dllist\n".to_vec(),
+            vec![0x43],
+            vec![6],
+            vec![6],
+        ]);
+        writes.extend(
+            b"dlget 4294967294 4294967295\n"
+                .chunks(20)
+                .map(<[u8]>::to_vec),
+        );
+        writes.extend([vec![0x43], vec![6], vec![6]]);
+        let mut session = Session::connect(
+            Link {
+                input: input.into(),
+                writes,
+            },
+            2048,
+        )
+        .await?;
+        assert_eq!(session.version().await?, "1.6");
+        let mut records = Vec::new();
+        session
+            .download(None, |raw| {
+                records.push(raw);
+                ControlFlow::Break(())
+            })
+            .await?;
+        assert_eq!(records.len(), 1);
+        assert_eq!(parse(records[0].data(), 10)?.number, Some(4294967294));
+        let link = session.close();
+        assert!(link.writes.is_empty());
+        assert!(link.input.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn oversized_and_unterminated_command_lines_poison_session() -> Result<()> {
+    run(async {
+        for input in [vec![vec![b'a'; 257]], vec![b"version>ok 1.6".to_vec()]] {
+            let mut session = Session::connect(
+                Link {
+                    input: input.into(),
+                    writes: VecDeque::from([b"version\n".to_vec()]),
+                },
+                512,
+            )
+            .await?;
+            assert!(session.version().await.is_err());
+            assert!(session.version().await.is_err());
+            assert!(session.close().writes.is_empty());
+        }
         Ok(())
     })
 }

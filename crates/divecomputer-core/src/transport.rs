@@ -191,6 +191,17 @@ pub trait PacketLink {
     async fn purge(&mut self) -> Result<()>;
 }
 
+/// A packet link that can explicitly write without a transport acknowledgement.
+/// [`PacketLink::send`] retains its host-configured write policy. A protocol
+/// requiring acknowledged commands must ask its host to configure that policy.
+pub trait UnacknowledgedPacketLink: PacketLink {
+    /// Sends one packet without response on the same output channel.
+    ///
+    /// # Errors
+    /// Unsupported write mode, oversized packet or transport failure.
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()>;
+}
+
 /// A packet link with a separate unacknowledged control writer.
 /// Both receive characteristics feed [`PacketLink::receive`] in transport arrival
 /// order. Reading the control channel separately would lose that ordering.

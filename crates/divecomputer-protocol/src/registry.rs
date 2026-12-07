@@ -374,4 +374,13 @@ pub const BLE_PROFILES: &[BleProfile] = &[
             notify: crate::deepsix_excursion::CHARACTERISTIC_UUID,
         },
     },
+    #[cfg(feature = "oceans-s1")]
+    BleProfile {
+        family: Family::OceansS1,
+        service: crate::oceans_s1::SERVICE_UUID,
+        roles: BleRoles::Known {
+            write: crate::oceans_s1::WRITE_UUID,
+            notify: crate::oceans_s1::NOTIFY_UUID,
+        },
+    },
 ];

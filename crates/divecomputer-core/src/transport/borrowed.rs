@@ -87,3 +87,9 @@ impl<T: super::AuxiliaryPacketLink + ?Sized> super::AuxiliaryPacketLink for &mut
         (**self).send_auxiliary(packet).await
     }
 }
+
+impl<T: super::UnacknowledgedPacketLink + ?Sized> super::UnacknowledgedPacketLink for &mut T {
+    async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
+        (**self).send_without_response(packet).await
+    }
+}

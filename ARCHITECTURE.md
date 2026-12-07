@@ -560,3 +560,13 @@ of a caller runtime. Platform socket-address construction is the single private
 unsafe exception; other crates retain crate-level `forbid(unsafe_code)`. OS pairing
 and SDP discovery remain host responsibilities. Loopback OS socket tests and ABI
 checks are synthetic transport evidence, with Bluetooth hardware validation open.
+
+
+Oceans S1 uses one Nordic UART channel with acknowledged text commands and
+unacknowledged XMODEM controls. Core's `UnacknowledgedPacketLink` exposes the explicit
+second write mode on the same channel; the browser backend implements it without
+changing the default mode. The session chunks commands, assembles bounded LF replies
+and preserves notification tails for bulk reads. Automatic Nordic UART dispatch
+requires the documented COSMIQ name or S1 prefix. The S1 mapping comes from a pinned
+mirrored vendor app and remains hardware-unverified. Raw S1 backups retain eight-byte
+timestamp fingerprints; browser parsing limits continuation expansion to 100,000 samples.
