@@ -54,10 +54,10 @@ jobs:
           bun-version: "1.4.5"
 
       - name: Install web build tools
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           # wasm-bindgen must match Cargo.toml; build-web.sh verifies it.
-          tool: mdbook@0.5.4,wasm-bindgen-cli@0.2.129
+          tool: mdbook@0.5.4,wasm-bindgen-cli@0.2.130
 
       - name: Build documentation and browser tools
         run: sh scripts/build-pages.sh
