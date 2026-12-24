@@ -431,7 +431,7 @@ mod tests {
         let (mut link, mut peer) = pair()?;
         let mut abandoned = [0; 8];
         {
-            let mut read = Box::pin(link.read(&mut abandoned, TIMEOUT));
+            let mut read = core::pin::pin!(link.read(&mut abandoned, TIMEOUT));
             assert!(start(read.as_mut()));
         }
         peer.write_all(b"abcd").map_err(|error| io_error(&error))?;
@@ -450,7 +450,7 @@ mod tests {
         let (mut link, mut peer) = pair()?;
         let mut bytes = [0; 8];
         {
-            let mut read = Box::pin(link.read(&mut bytes, TIMEOUT));
+            let mut read = core::pin::pin!(link.read(&mut bytes, TIMEOUT));
             assert!(start(read.as_mut()));
         }
         assert!(matches!(
@@ -496,13 +496,13 @@ mod tests {
         let guard = socket.lock().map_err(|_| Error::Disconnected)?;
         let mut bytes = [0; 8];
         {
-            let mut read = Box::pin(link.read(&mut bytes, TIMEOUT));
+            let mut read = core::pin::pin!(link.read(&mut bytes, TIMEOUT));
             assert!(start(read.as_mut()));
         }
         // A retained read keeps the worker socket occupied. The write is canceled
         // whether its worker was queued or already started; retries must fail.
         {
-            let mut write = Box::pin(link.write(b"command"));
+            let mut write = core::pin::pin!(link.write(b"command"));
             let _ = start(write.as_mut());
         }
         drop(guard);
@@ -539,7 +539,7 @@ mod tests {
         let guard = socket.lock().map_err(|_| Error::Disconnected)?;
         let mut bytes = [0; 8];
         {
-            let mut read = Box::pin(link.read(&mut bytes, TIMEOUT));
+            let mut read = core::pin::pin!(link.read(&mut bytes, TIMEOUT));
             assert!(start(read.as_mut()));
         }
         // The held mutex makes worker queuing deterministic.
