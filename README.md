@@ -60,6 +60,17 @@ desktop or Android. The file converter works without Bluetooth.
 
 ## Supported dive computers
 
+### Verified devices
+
+✅ marks a model with a successful download confirmed on physical hardware.
+
+| Device | Verified transport | Status |
+| --- | --- | --- |
+| [Shearwater Perdix 2](docs/spec/families/shearwater.md) | Bluetooth Low Energy | ✅ Verified |
+| [Aqualung i770R](docs/spec/families/pelagic-atom2.md) | Bluetooth Low Energy | ✅ Verified |
+
+### Device families
+
 | Manufacturer | Devices | Transports | Specification |
 | --- | --- | --- | --- |
 | Suunto | Solution, Eon, Vyper, Cobra, Gekko, Zoop, D-series, HelO2, EON Steel, EON Core, D5 | serial, USB HID, BLE | [Solution/Eon](docs/spec/families/suunto-solution-eon.md), [Vyper](docs/spec/families/suunto-vyper.md), [D9](docs/spec/families/suunto-d9.md), [EON Steel](docs/spec/families/suunto-eonsteel.md) |
