@@ -4,15 +4,18 @@ Download, parse and export dive computer logs through one Rust dependency. Part 
 [divecomputer-rs](https://github.com/michidk/divecomputer-rs), implementing the
 [Dive Computer Protocols](https://michidk.github.io/divecomputer-rs/) specification.
 
+[crates.io](https://crates.io/crates/divecomputer) ·
+[API documentation](https://docs.rs/divecomputer/)
+
 This is the project's single publishable Rust crate. It contains the shared model,
 protocol implementations, transport backends and exporters; select what you need with
 feature flags.
 
-From an application next to a checkout of this repository:
+Add the published crate to your application:
 
 ```toml
 [dependencies]
-divecomputer = { path = "../divecomputer-rs/crates/divecomputer", features = ["shearwater", "ble", "export"] }
+divecomputer = { version = "0.2", features = ["shearwater", "ble", "export"] }
 ```
 
 Shearwater is enabled by default. Transports and export are optional. To import saved
@@ -72,7 +75,7 @@ UDDF conversion enable `std`. For embedded parsing and DiveJSON export:
 
 ```toml
 [dependencies]
-divecomputer = { path = "../divecomputer-rs/crates/divecomputer", default-features = false, features = ["all-protocols", "export"] }
+divecomputer = { version = "0.2", default-features = false, features = ["all-protocols", "export"] }
 ```
 
 ## Export parsed dives

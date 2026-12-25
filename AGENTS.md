@@ -56,9 +56,11 @@ code; see [Clean-room rules](#clean-room-rules).
    through crates.io Trusted Publishing.
 
 Only `crates/divecomputer/Cargo.toml` belongs in `manifest_paths` in the three release
-workflow headers. The crate needs one crates.io Trusted Publisher for this repository's
-`publish-cratesio.yml` workflow and `publish-crates.io` environment, including a pending
-publisher before its first release. The Wasm bindings are not published to crates.io.
+workflow headers. The first crates.io publication requires an API token with permission
+to publish new crates. After that upload, configure a Trusted Publisher for this
+repository's `publish-cratesio.yml` workflow and `publish-crates.io` environment;
+Trusted Publishing requires an existing crate. The Wasm bindings are not published
+to crates.io. See the [crates.io authentication guide](https://crates.io/docs/trusted-publishing).
 
 ## Working style
 

@@ -8,6 +8,8 @@
 <p align="center">
   <a href="docs/README.md">Specification</a> ·
   <a href="crates/divecomputer/README.md">Rust guide</a> ·
+  <a href="https://crates.io/crates/divecomputer">crates.io</a> ·
+  <a href="https://docs.rs/divecomputer/">API docs</a> ·
   <a href="#supported-dive-computers">Supported dive computers</a> ·
   <a href="#rust-library">Rust library</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -95,11 +97,11 @@ summary.
 
 Use [`divecomputer`](crates/divecomputer) as your application's Rust dependency.
 It provides the shared dive model, protocol families, transport backends and DiveJSON
-export through one API. From an application next to a checkout of this repository:
+export through one API. Add the published crate to your application:
 
 ```toml
 [dependencies]
-divecomputer = { path = "../divecomputer-rs/crates/divecomputer", features = ["shearwater", "ble", "export"] }
+divecomputer = { version = "0.2", features = ["shearwater", "ble", "export"] }
 ```
 
 Shearwater is enabled by default. Omit `ble` when importing saved logs, choose other
