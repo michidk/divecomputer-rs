@@ -3,7 +3,7 @@
 # params:
 #   library_only: true
 #   publish_release: true
-#   manifest_paths: [crates/divecomputer-core/Cargo.toml]
+#   manifest_paths: [crates/divecomputer-core/Cargo.toml, crates/divecomputer-protocol/Cargo.toml, crates/divecomputer-transport/Cargo.toml, crates/divecomputer-export/Cargo.toml, crates/divecomputer/Cargo.toml]
 # @end-orcastrate
 
 name: Release
@@ -67,6 +67,34 @@ jobs:
           metadata="$(cargo metadata --locked --no-deps --format-version 1)"
 
           version="$(jq -er --arg manifest 'crates/divecomputer-core/Cargo.toml' \
+            '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$version" != "${TAG_NAME#v}" ]]; then
+            printf '::error::Cargo version %s does not match tag %s.\n' "$version" "$TAG_NAME"
+            exit 1
+          fi
+
+          version="$(jq -er --arg manifest 'crates/divecomputer-protocol/Cargo.toml' \
+            '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$version" != "${TAG_NAME#v}" ]]; then
+            printf '::error::Cargo version %s does not match tag %s.\n' "$version" "$TAG_NAME"
+            exit 1
+          fi
+
+          version="$(jq -er --arg manifest 'crates/divecomputer-transport/Cargo.toml' \
+            '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$version" != "${TAG_NAME#v}" ]]; then
+            printf '::error::Cargo version %s does not match tag %s.\n' "$version" "$TAG_NAME"
+            exit 1
+          fi
+
+          version="$(jq -er --arg manifest 'crates/divecomputer-export/Cargo.toml' \
+            '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$version" != "${TAG_NAME#v}" ]]; then
+            printf '::error::Cargo version %s does not match tag %s.\n' "$version" "$TAG_NAME"
+            exit 1
+          fi
+
+          version="$(jq -er --arg manifest 'crates/divecomputer/Cargo.toml' \
             '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + $manifest)) | .version' <<< "$metadata")"
           if [[ "$version" != "${TAG_NAME#v}" ]]; then
             printf '::error::Cargo version %s does not match tag %s.\n' "$version" "$TAG_NAME"

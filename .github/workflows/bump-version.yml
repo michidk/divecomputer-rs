@@ -1,8 +1,8 @@
 # @orcastrate
 # template: rust/bump-version
 # params:
-#   manifest_paths: [crates/divecomputer-core/Cargo.toml]
-#   co_authors: ["Michael Lohr <michael@lohr.dev>"]
+#   manifest_paths: [crates/divecomputer-core/Cargo.toml, crates/divecomputer-protocol/Cargo.toml, crates/divecomputer-transport/Cargo.toml, crates/divecomputer-export/Cargo.toml, crates/divecomputer/Cargo.toml]
+#   co_authors: ["Michael Lohr <michael@lohr.dev>", "Codex <codex@openai.com>"]
 # @end-orcastrate
 
 name: Bump Version & Tag
@@ -89,6 +89,18 @@ jobs:
           versions+=("$(jq -er --arg manifest 'crates/divecomputer-core/Cargo.toml' \
             '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")")
 
+          versions+=("$(jq -er --arg manifest 'crates/divecomputer-protocol/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")")
+
+          versions+=("$(jq -er --arg manifest 'crates/divecomputer-transport/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")")
+
+          versions+=("$(jq -er --arg manifest 'crates/divecomputer-export/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")")
+
+          versions+=("$(jq -er --arg manifest 'crates/divecomputer/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")")
+
           current="$(printf '%s\n' "${versions[@]}" | sort -u)"
           if [[ "$current" == *$'\n'* || -z "$current" ]]; then
             echo '::error::Release packages must share the same version.'
@@ -149,11 +161,51 @@ jobs:
           packages+=(--package "$(jq -er --arg manifest 'crates/divecomputer-core/Cargo.toml' \
             '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .name' <<< "$metadata")")
 
+          packages+=(--package "$(jq -er --arg manifest 'crates/divecomputer-protocol/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .name' <<< "$metadata")")
+
+          packages+=(--package "$(jq -er --arg manifest 'crates/divecomputer-transport/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .name' <<< "$metadata")")
+
+          packages+=(--package "$(jq -er --arg manifest 'crates/divecomputer-export/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .name' <<< "$metadata")")
+
+          packages+=(--package "$(jq -er --arg manifest 'crates/divecomputer/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .name' <<< "$metadata")")
+
           cargo set-version "${packages[@]}" "$VERSION"
           cargo update --workspace
           metadata="$(cargo metadata --locked --no-deps --format-version 1)"
 
           actual="$(jq -er --arg manifest 'crates/divecomputer-core/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo '::error::Cargo version does not match the requested version.'
+            exit 1
+          fi
+
+          actual="$(jq -er --arg manifest 'crates/divecomputer-protocol/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo '::error::Cargo version does not match the requested version.'
+            exit 1
+          fi
+
+          actual="$(jq -er --arg manifest 'crates/divecomputer-transport/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo '::error::Cargo version does not match the requested version.'
+            exit 1
+          fi
+
+          actual="$(jq -er --arg manifest 'crates/divecomputer-export/Cargo.toml' \
+            '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")"
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo '::error::Cargo version does not match the requested version.'
+            exit 1
+          fi
+
+          actual="$(jq -er --arg manifest 'crates/divecomputer/Cargo.toml' \
             '.packages[] | select(.manifest_path == (env.GITHUB_WORKSPACE + "/" + $manifest)) | .version' <<< "$metadata")"
           if [[ "$actual" != "$VERSION" ]]; then
             echo '::error::Cargo version does not match the requested version.'
@@ -167,7 +219,7 @@ jobs:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           CO_AUTHORS: >-
-            ["Michael Lohr <michael@lohr.dev>"]
+            ["Michael Lohr <michael@lohr.dev>", "Codex <codex@openai.com>"]
         run: |
           python3 - <<'PYCOMMIT'
           import base64

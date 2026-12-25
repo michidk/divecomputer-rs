@@ -1,7 +1,7 @@
 # @orcastrate
 # template: rust/publish-crate
 # params:
-#   manifest_paths: [crates/divecomputer-core/Cargo.toml]
+#   manifest_paths: [crates/divecomputer-core/Cargo.toml, crates/divecomputer-protocol/Cargo.toml, crates/divecomputer-transport/Cargo.toml, crates/divecomputer-export/Cargo.toml, crates/divecomputer/Cargo.toml]
 # @end-orcastrate
 
 name: Publish to crates.io
@@ -83,6 +83,86 @@ jobs:
           package_name="$(jq -r '.name' <<< "$package")"
           printf 'name=%s\nversion=%s\n' "$package_name" "$package_version" >> "$GITHUB_OUTPUT"
 
+      - name: Verify package version (crates/divecomputer-protocol/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: package1
+        env:
+          MANIFEST_PATH: crates/divecomputer-protocol/Cargo.toml
+        run: |
+          package="$(
+            cargo metadata --no-deps --format-version 1 |
+              jq -ec '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + env.MANIFEST_PATH))'
+          )"
+          package_version="$(jq -r '.version' <<< "$package")"
+          tag_version="${TAG_NAME#v}"
+
+          if [[ "$package_version" != "$tag_version" ]]; then
+            printf 'Cargo package version %s does not match tag %s\n' "$package_version" "$TAG_NAME" >&2
+            exit 1
+          fi
+          package_name="$(jq -r '.name' <<< "$package")"
+          printf 'name=%s\nversion=%s\n' "$package_name" "$package_version" >> "$GITHUB_OUTPUT"
+
+      - name: Verify package version (crates/divecomputer-transport/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: package2
+        env:
+          MANIFEST_PATH: crates/divecomputer-transport/Cargo.toml
+        run: |
+          package="$(
+            cargo metadata --no-deps --format-version 1 |
+              jq -ec '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + env.MANIFEST_PATH))'
+          )"
+          package_version="$(jq -r '.version' <<< "$package")"
+          tag_version="${TAG_NAME#v}"
+
+          if [[ "$package_version" != "$tag_version" ]]; then
+            printf 'Cargo package version %s does not match tag %s\n' "$package_version" "$TAG_NAME" >&2
+            exit 1
+          fi
+          package_name="$(jq -r '.name' <<< "$package")"
+          printf 'name=%s\nversion=%s\n' "$package_name" "$package_version" >> "$GITHUB_OUTPUT"
+
+      - name: Verify package version (crates/divecomputer-export/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: package3
+        env:
+          MANIFEST_PATH: crates/divecomputer-export/Cargo.toml
+        run: |
+          package="$(
+            cargo metadata --no-deps --format-version 1 |
+              jq -ec '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + env.MANIFEST_PATH))'
+          )"
+          package_version="$(jq -r '.version' <<< "$package")"
+          tag_version="${TAG_NAME#v}"
+
+          if [[ "$package_version" != "$tag_version" ]]; then
+            printf 'Cargo package version %s does not match tag %s\n' "$package_version" "$TAG_NAME" >&2
+            exit 1
+          fi
+          package_name="$(jq -r '.name' <<< "$package")"
+          printf 'name=%s\nversion=%s\n' "$package_name" "$package_version" >> "$GITHUB_OUTPUT"
+
+      - name: Verify package version (crates/divecomputer/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: package4
+        env:
+          MANIFEST_PATH: crates/divecomputer/Cargo.toml
+        run: |
+          package="$(
+            cargo metadata --no-deps --format-version 1 |
+              jq -ec '.packages[] | select((.manifest_path | gsub("\\\\"; "/")) == ((env.GITHUB_WORKSPACE | gsub("\\\\"; "/")) + "/" + env.MANIFEST_PATH))'
+          )"
+          package_version="$(jq -r '.version' <<< "$package")"
+          tag_version="${TAG_NAME#v}"
+
+          if [[ "$package_version" != "$tag_version" ]]; then
+            printf 'Cargo package version %s does not match tag %s\n' "$package_version" "$TAG_NAME" >&2
+            exit 1
+          fi
+          package_name="$(jq -r '.name' <<< "$package")"
+          printf 'name=%s\nversion=%s\n' "$package_name" "$package_version" >> "$GITHUB_OUTPUT"
+
 
       - name: Cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -114,3 +194,111 @@ jobs:
         env:
           MANIFEST_PATH: crates/divecomputer-core/Cargo.toml
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth0.outputs.token }}
+
+      - name: Check whether the version is already published (crates/divecomputer-protocol/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: registry1
+        env:
+          PACKAGE_NAME: ${{ steps.package1.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.package1.outputs.version }}
+        run: |
+          status="$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+            --user-agent 'michidk-workflows' "https://crates.io/api/v1/crates/$PACKAGE_NAME/$PACKAGE_VERSION")"
+          case "$status" in
+            200) echo 'published=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) printf 'Registry lookup failed with HTTP %s\n' "$status" >&2; exit 1 ;;
+          esac
+
+      - name: Authenticate with crates.io (crates/divecomputer-protocol/Cargo.toml)
+        if: ${{ steps.registry1.outputs.published != 'true' }}
+        id: crates-io-auth1
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Upload to crates.io (crates/divecomputer-protocol/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) && steps.registry1.outputs.published == 'false' }}
+        run: cargo publish --locked --manifest-path "$MANIFEST_PATH"
+        env:
+          MANIFEST_PATH: crates/divecomputer-protocol/Cargo.toml
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth1.outputs.token }}
+
+      - name: Check whether the version is already published (crates/divecomputer-transport/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: registry2
+        env:
+          PACKAGE_NAME: ${{ steps.package2.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.package2.outputs.version }}
+        run: |
+          status="$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+            --user-agent 'michidk-workflows' "https://crates.io/api/v1/crates/$PACKAGE_NAME/$PACKAGE_VERSION")"
+          case "$status" in
+            200) echo 'published=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) printf 'Registry lookup failed with HTTP %s\n' "$status" >&2; exit 1 ;;
+          esac
+
+      - name: Authenticate with crates.io (crates/divecomputer-transport/Cargo.toml)
+        if: ${{ steps.registry2.outputs.published != 'true' }}
+        id: crates-io-auth2
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Upload to crates.io (crates/divecomputer-transport/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) && steps.registry2.outputs.published == 'false' }}
+        run: cargo publish --locked --manifest-path "$MANIFEST_PATH"
+        env:
+          MANIFEST_PATH: crates/divecomputer-transport/Cargo.toml
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth2.outputs.token }}
+
+      - name: Check whether the version is already published (crates/divecomputer-export/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: registry3
+        env:
+          PACKAGE_NAME: ${{ steps.package3.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.package3.outputs.version }}
+        run: |
+          status="$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+            --user-agent 'michidk-workflows' "https://crates.io/api/v1/crates/$PACKAGE_NAME/$PACKAGE_VERSION")"
+          case "$status" in
+            200) echo 'published=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) printf 'Registry lookup failed with HTTP %s\n' "$status" >&2; exit 1 ;;
+          esac
+
+      - name: Authenticate with crates.io (crates/divecomputer-export/Cargo.toml)
+        if: ${{ steps.registry3.outputs.published != 'true' }}
+        id: crates-io-auth3
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Upload to crates.io (crates/divecomputer-export/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) && steps.registry3.outputs.published == 'false' }}
+        run: cargo publish --locked --manifest-path "$MANIFEST_PATH"
+        env:
+          MANIFEST_PATH: crates/divecomputer-export/Cargo.toml
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth3.outputs.token }}
+
+      - name: Check whether the version is already published (crates/divecomputer/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) }}
+        id: registry4
+        env:
+          PACKAGE_NAME: ${{ steps.package4.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.package4.outputs.version }}
+        run: |
+          status="$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+            --user-agent 'michidk-workflows' "https://crates.io/api/v1/crates/$PACKAGE_NAME/$PACKAGE_VERSION")"
+          case "$status" in
+            200) echo 'published=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) printf 'Registry lookup failed with HTTP %s\n' "$status" >&2; exit 1 ;;
+          esac
+
+      - name: Authenticate with crates.io (crates/divecomputer/Cargo.toml)
+        if: ${{ steps.registry4.outputs.published != 'true' }}
+        id: crates-io-auth4
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Upload to crates.io (crates/divecomputer/Cargo.toml)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.auth-only) && steps.registry4.outputs.published == 'false' }}
+        run: cargo publish --locked --manifest-path "$MANIFEST_PATH"
+        env:
+          MANIFEST_PATH: crates/divecomputer/Cargo.toml
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth4.outputs.token }}

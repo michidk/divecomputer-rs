@@ -2,7 +2,6 @@
 name = "divecomputer-export"
 description = "Export downloaded dives to open dive-log formats (DiveJSON)"
 readme = "README.md"
-publish = false
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -12,6 +11,7 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+include = ["/src", "/tests", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [dependencies]
 divecomputer-core.workspace = true
@@ -20,7 +20,7 @@ thiserror.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-divecomputer-protocol.workspace = true
+divecomputer-protocol = { workspace = true, features = ["shearwater"] }
 insta.workspace = true
 
 [lints]

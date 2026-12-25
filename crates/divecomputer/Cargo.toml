@@ -1,0 +1,143 @@
+[package]
+name = "divecomputer"
+description = "Download, parse and export dive computer logs with optional native and browser transports"
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+include = ["/src", "/tests", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[features]
+# Protocol APIs only by default: no OS backend or executor is pulled in.
+default = ["shearwater"]
+## Serialize the shared dive model.
+serde = ["divecomputer-core/serde"]
+## Convert dives to DiveJSON and expose its model and text writer.
+export = ["dep:divecomputer-export", "dep:divejson"]
+## Enable backend adapters; normally selected by a transport feature below.
+transport = ["dep:divecomputer-transport"]
+## BLE: native Linux/macOS/Windows and browser Web Bluetooth.
+ble = ["transport", "divecomputer-transport/ble", "divecomputer-transport/ble-native"]
+## Serial: native Linux/macOS/Windows and browser Web Serial.
+serial = ["transport", "divecomputer-transport/serial", "divecomputer-transport/serial-native"]
+## USB: native Linux/macOS/Windows and browser WebUSB.
+usb = ["transport", "divecomputer-transport/usb", "divecomputer-transport/usb-native"]
+## HID: native Linux/macOS/Windows and browser WebHID.
+hid = ["transport", "divecomputer-transport/hid", "divecomputer-transport/hid-native"]
+## Mounted device directories on native/WASI, uploaded files in the browser.
+files = ["transport", "divecomputer-transport/files"]
+## Direct Bluetooth classic RFCOMM on Linux and Windows.
+rfcomm = ["transport", "divecomputer-transport/rfcomm-native"]
+## Direct USB UART adapters over caller-selected USB endpoints.
+usb-serial = ["transport", "divecomputer-transport/usb-serial"]
+## Read-only SCSI sectors over caller-selected USB bulk endpoints.
+mass-storage = ["transport", "divecomputer-transport/mass-storage"]
+## Read-only PTP/MTP over caller-selected USB bulk endpoints.
+mtp = ["transport", "divecomputer-transport/mtp"]
+## USB IrDA bridge packets over a caller-supplied backend.
+irda = ["transport", "divecomputer-transport/irda"]
+
+## Every implemented protocol family, without enabling OS backends.
+all-protocols = [
+    "shearwater",
+    "pelagic-atom2",
+    "suunto-eonsteel",
+    "deepblu-cosmiq",
+    "divesystem-idive",
+    "uwatec-smart",
+    "cressi-goa",
+    "cressi-edy",
+    "cressi-leonardo",
+    "suunto-solution-eon",
+    "suunto-vyper",
+    "suunto-d9",
+    "mares-iconhd",
+    "mares-genius",
+    "mares-nemo-puck-darwin",
+    "pelagic-veo250",
+    "pelagic-vtpro",
+    "pelagic-i330r",
+    "sporasub-sp2",
+    "atomics-cobalt",
+    "cochran-commander",
+    "liquivision-lynx",
+    "deepsix-excursion",
+    "seac-screen",
+    "halcyon-symbios",
+    "reefnet-sensus",
+    "hw-ostc3",
+    "hw-ostc-legacy",
+    "diverite-nitekq",
+    "citizen-aqualand",
+    "mclean-extreme",
+    "tecdiving-divecomputereu",
+    "oceans-s1",
+    "xdeep-black",
+    "zeagle-n2ition3",
+    "tusa-dc-solar-link",
+    "uwatec-aladin-memomouse",
+    "divesoft-freedom",
+    "garmin-descent",
+]
+
+shearwater = ["divecomputer-protocol/shearwater"]
+pelagic-atom2 = ["divecomputer-protocol/pelagic-atom2"]
+suunto-eonsteel = ["divecomputer-protocol/suunto-eonsteel"]
+deepblu-cosmiq = ["divecomputer-protocol/deepblu-cosmiq"]
+divesystem-idive = ["divecomputer-protocol/divesystem-idive"]
+uwatec-smart = ["divecomputer-protocol/uwatec-smart"]
+cressi-goa = ["divecomputer-protocol/cressi-goa"]
+cressi-edy = ["divecomputer-protocol/cressi-edy"]
+cressi-leonardo = ["divecomputer-protocol/cressi-leonardo"]
+suunto-solution-eon = ["divecomputer-protocol/suunto-solution-eon"]
+suunto-vyper = ["divecomputer-protocol/suunto-vyper"]
+suunto-d9 = ["divecomputer-protocol/suunto-d9"]
+mares-iconhd = ["divecomputer-protocol/mares-iconhd"]
+mares-genius = ["divecomputer-protocol/mares-genius"]
+mares-nemo-puck-darwin = ["divecomputer-protocol/mares-nemo-puck-darwin"]
+pelagic-veo250 = ["divecomputer-protocol/pelagic-veo250"]
+pelagic-vtpro = ["divecomputer-protocol/pelagic-vtpro"]
+pelagic-i330r = ["divecomputer-protocol/pelagic-i330r"]
+sporasub-sp2 = ["divecomputer-protocol/sporasub-sp2"]
+atomics-cobalt = ["divecomputer-protocol/atomics-cobalt"]
+cochran-commander = ["divecomputer-protocol/cochran-commander"]
+liquivision-lynx = ["divecomputer-protocol/liquivision-lynx"]
+deepsix-excursion = ["divecomputer-protocol/deepsix-excursion"]
+seac-screen = ["divecomputer-protocol/seac-screen"]
+halcyon-symbios = ["divecomputer-protocol/halcyon-symbios"]
+reefnet-sensus = ["divecomputer-protocol/reefnet-sensus"]
+hw-ostc3 = ["divecomputer-protocol/hw-ostc3"]
+hw-ostc-legacy = ["divecomputer-protocol/hw-ostc-legacy"]
+diverite-nitekq = ["divecomputer-protocol/diverite-nitekq"]
+citizen-aqualand = ["divecomputer-protocol/citizen-aqualand"]
+mclean-extreme = ["divecomputer-protocol/mclean-extreme"]
+tecdiving-divecomputereu = ["divecomputer-protocol/tecdiving-divecomputereu"]
+oceans-s1 = ["divecomputer-protocol/oceans-s1"]
+xdeep-black = ["divecomputer-protocol/xdeep-black"]
+zeagle-n2ition3 = ["divecomputer-protocol/zeagle-n2ition3"]
+tusa-dc-solar-link = ["divecomputer-protocol/tusa-dc-solar-link"]
+uwatec-aladin-memomouse = ["divecomputer-protocol/uwatec-aladin-memomouse"]
+divesoft-freedom = ["divecomputer-protocol/divesoft-freedom"]
+garmin-descent = ["divecomputer-protocol/garmin-descent"]
+
+[dependencies]
+divecomputer-core.workspace = true
+divecomputer-protocol = { workspace = true, default-features = false }
+divecomputer-transport = { workspace = true, default-features = false, optional = true }
+divecomputer-export = { workspace = true, optional = true }
+divejson = { workspace = true, optional = true }
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu", "wasm32-unknown-unknown"]
+rustc-args = ["--cfg=web_sys_unstable_apis"]
+rustdoc-args = ["--cfg=web_sys_unstable_apis"]

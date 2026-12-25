@@ -5,6 +5,9 @@ to open dive-log formats. Today that is [DiveJSON](https://divejson.org), throug
 [`divejson`](https://github.com/michidk/divejson-rs) crate. The crate is `no_std` with
 `alloc` and reads only the dive model of `divecomputer-core`.
 
+Applications should enable `export` on the [`divecomputer` facade](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer).
+It exposes this conversion API and the DiveJSON model and writer under `export`.
+
 ```rust,ignore
 let dive = divecomputer_protocol::shearwater::parse(raw.data())?;
 let exported_at = "2026-11-25T12:00:00+01:00".parse()?; // the caller's clock, with offset

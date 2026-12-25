@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="docs/README.md">Specification</a> ·
+  <a href="crates/divecomputer/README.md">Rust guide</a> ·
   <a href="#supported-dive-computers">Supported dive computers</a> ·
   <a href="#rust-library">Rust library</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -92,23 +93,42 @@ summary.
 
 ## Rust library
 
-The crates implement the specification. They are not on crates.io yet; use them from a
-checkout of this repository.
+Use [`divecomputer`](crates/divecomputer) as your application's Rust dependency.
+It provides the shared dive model, protocol families, transport backends and DiveJSON
+export through one API. From an application next to a checkout of this repository:
 
-| Crate | What it does |
-| --- | --- |
-| [`divecomputer-core`](crates/divecomputer-core) | Checksums and CRCs from the [checksum catalogue](docs/spec/common/checksums.md), SLIP framing, the transport traits protocols are written against, and the parsed dive model. `no_std`; runs natively, on embedded targets and in WebAssembly. |
-| [`divecomputer-protocol`](crates/divecomputer-protocol) | Downloads dives from the Shearwater Petrel family and parses Shearwater logs, Predator logs included. |
-| [`divecomputer-transport`](crates/divecomputer-transport) | Web Bluetooth backend for the transport traits. |
-| [`divecomputer-export`](crates/divecomputer-export) | Writes parsed dives as [DiveJSON](https://divejson.org). |
-| [`divecomputer-wasm`](crates/divecomputer-wasm) | JavaScript bindings: Shearwater download over Web Bluetooth, parsing, DiveJSON and UDDF export, and a browser test page. |
+```toml
+[dependencies]
+divecomputer = { path = "../divecomputer-rs/crates/divecomputer", features = ["shearwater", "ble", "export"] }
+```
+
+Shearwater is enabled by default. Omit `ble` when importing saved logs, choose other
+families by name, or select `all-protocols`. `default-features = false` removes the
+default family. See the [facade guide](crates/divecomputer/README.md) for all features,
+export examples and browser build configuration.
 
 ```rust
-use divecomputer_core::checksum::{CRC_16_XMODEM, Xor8};
+use divecomputer::{Dive, Result, registry::Parser};
 
-assert_eq!(CRC_16_XMODEM.checksum(b"123456789"), 0x31C3);
-assert_eq!(Xor8::of(&[0x05, 0x00, 0x16, 0x14]).value(), 0x07);
+fn import_shearwater(bytes: &[u8]) -> Result<Dive> {
+    Parser::Shearwater.parse(bytes)
+}
 ```
+
+### Workspace crates
+
+Rust applications normally need only `divecomputer`. It selects the implementation
+crates below through feature flags; Cargo handles those dependencies automatically.
+JavaScript applications use the separate Wasm bindings.
+
+| Crate | Role |
+| --- | --- |
+| [`divecomputer`](crates/divecomputer) | Recommended Rust application API: shared model, selected protocols, optional transports and DiveJSON export. |
+| [`divecomputer-wasm`](crates/divecomputer-wasm) | JavaScript bindings for browser downloads, parsing, DiveJSON and UDDF export, and browser tools. |
+| [`divecomputer-core`](crates/divecomputer-core) | Shared implementation: dive model, units, transport traits, checksums and framing. `no_std`. [crates.io](https://crates.io/crates/divecomputer-core) · [API docs](https://docs.rs/divecomputer-core) |
+| [`divecomputer-protocol`](crates/divecomputer-protocol) | Protocol implementation: family-specific download sessions and log parsers. |
+| [`divecomputer-transport`](crates/divecomputer-transport) | Transport implementation: native and browser backends for BLE, serial, USB, HID and files. |
+| [`divecomputer-export`](crates/divecomputer-export) | Export implementation: maps parsed dives to [DiveJSON](https://divejson.org). |
 
 `divecomputer-export` and `divecomputer-wasm` build against the
 [divejson-rs](https://github.com/michidk/divejson-rs) and

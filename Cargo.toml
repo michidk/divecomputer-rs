@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Michael Lohr <michael@lohr.dev>"]
 edition = "2024"
 rust-version = "1.85"
@@ -27,10 +27,10 @@ socket2 = "0.6.1"
 async-io = "2.6.0"
 windows-sys = { version = "0.61", features = ["Win32_Devices_Bluetooth"] }
 crc = { version = "3.4", default-features = false }
-divecomputer-core = { version = "0.1.0", path = "crates/divecomputer-core" }
-divecomputer-export = { version = "0.1.0", path = "crates/divecomputer-export" }
-divecomputer-protocol = { version = "0.1.0", path = "crates/divecomputer-protocol" }
-divecomputer-transport = { version = "0.1.0", path = "crates/divecomputer-transport" }
+divecomputer-core = { version = "0.2.0", path = "crates/divecomputer-core" }
+divecomputer-export = { version = "0.2.0", path = "crates/divecomputer-export" }
+divecomputer-protocol = { version = "0.2.0", path = "crates/divecomputer-protocol", default-features = false }
+divecomputer-transport = { version = "0.2.0", path = "crates/divecomputer-transport", default-features = false }
 divejson = { version = "0.1.0", default-features = false }
 insta = "1"
 js-sys = "=0.3.106"

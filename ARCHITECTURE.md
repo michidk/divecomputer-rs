@@ -103,7 +103,7 @@ stages both tools under `tools/` with the mdBook documentation. Decisions marked
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ divecomputer            facade: device registry, Downloader   │
+│ divecomputer            facade: model, protocols, backends    │
 ├──────────────────────────────┬────────────────────────────────┤
 │ divecomputer-protocol        │ divecomputer-export            │
 │  one module per family:      │  UDDF, Subsurface XML, CSV,    │
@@ -133,9 +133,38 @@ cannot reach a platform API.
 | `divecomputer-protocol` | One module per protocol family (`suunto::eonsteel`, `shearwater`, ...), each behind a Cargo feature named after the family | yes (+`alloc`) | Generic over core transport traits |
 | `divecomputer-transport` | Concrete transports. Features `serial`, `usb`, `hid`, `ble`, `files`; backend chosen by target | no | The only crate that touches OS or browser APIs |
 | `divecomputer-export` | Writers for exchange formats | yes (+`alloc`) | Consumes only the core dive model |
-| `divecomputer` | Facade: re-exports, device descriptor registry, `Downloader` that connects a descriptor, a transport and a protocol | no | What most users depend on |
+| `divecomputer` | Application facade: shared model, family registry and protocol APIs, optional transport backends and DiveJSON export | yes, without transport backends | What most Rust applications depend on |
 | `divecomputer-wasm` | `wasm-bindgen` bindings and npm package | no | Thin; no logic of its own |
 | `divecomputer-cli` | Command-line tool | no | Also the recorder for test sessions |
+
+### Application facade
+
+Applications depend on `divecomputer`; the lower-level crates remain implementation
+dependencies. Documentation presents the facade as the primary Rust API. Registry
+releases must also publish its implementation dependencies in dependency order.
+
+`divecomputer` re-exports existing implementations without adding a dispatch layer.
+`Dive`, `RawDive`, units and the core error type are available at the facade root.
+`protocol` exposes family modules and `registry` exposes the existing typed parser
+dispatch. `transport` always exposes core traits and adds concrete backends when a
+transport feature is enabled. `export` provides DiveJSON conversion plus the `divejson`
+model and text writer, so consumers need only one direct dependency.
+
+The default enables only `shearwater`. Each protocol family has a forwarding feature;
+`all-protocols` selects them all without enabling concrete transports. `serde` forwards
+core model serialization. `ble`, `serial`, `usb` and `hid` select the corresponding
+native and browser backends; target gates in the backend crate select the platform.
+Native BLE requires Tokio. `files`, `rfcomm`, `usb-serial`, `mass-storage`, `mtp` and
+`irda` expose the existing file and device adapters. Dependency defaults are disabled
+in the facade so selecting one family does not implicitly select Shearwater or BLE.
+
+The facade is `no_std` with `alloc` for parsing and export; concrete transports may
+require `std` and platform APIs. Consumers still select devices and invoke the
+family-specific download functions with their transports. A unified `Downloader`
+and a complete model descriptor registry remain planned. The facade and its implementation
+dependencies share one workspace version and coordinated registry release. The Wasm
+bindings remain private on crates.io; application examples use a checkout until the
+facade release is available.
 
 Protocol families are modules behind features rather than separate crates. Forty-plus
 crates would multiply release and version work without improving isolation, because all

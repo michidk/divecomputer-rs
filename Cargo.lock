@@ -312,8 +312,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "divecomputer"
+version = "0.2.0"
+dependencies = [
+ "divecomputer-core",
+ "divecomputer-export",
+ "divecomputer-protocol",
+ "divecomputer-transport",
+ "divejson",
+]
+
+[[package]]
 name = "divecomputer-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crc",
  "jiff",
@@ -323,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "divecomputer-export"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "divecomputer-core",
  "divecomputer-protocol",
@@ -335,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "divecomputer-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "divecomputer-core",
  "jiff",
@@ -343,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "divecomputer-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-io",
  "blocking",
@@ -366,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "divecomputer-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "divecomputer-core",
  "divecomputer-export",

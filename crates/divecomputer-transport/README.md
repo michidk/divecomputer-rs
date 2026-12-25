@@ -4,6 +4,9 @@ Transport backends for the protocols in `divecomputer-protocol`, part of
 [divecomputer-rs](https://github.com/michidk/divecomputer-rs). Each backend implements a
 transport trait from `divecomputer-core`.
 
+Applications should use the [`divecomputer` facade](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer), which
+exposes these backends under `transport` through its transport feature flags.
+
 | Feature | Target | Backend |
 | --- | --- | --- |
 | `ble-native` | Linux / macOS / Windows | `native::NativeBle`, OS GATT UART carriage |

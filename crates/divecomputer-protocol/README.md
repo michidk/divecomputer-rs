@@ -5,6 +5,9 @@ Dive computer download protocols, part of
 module behind a Cargo feature of the same name, implemented from the
 [Dive Computer Protocols](https://michidk.github.io/divecomputer-rs/) specification.
 
+Applications should use the [`divecomputer` facade](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer), which
+exposes these APIs under `protocol` and forwards the family feature flags.
+
 Protocols are `async` and generic over the transport traits in `divecomputer-core`, so
 callers can provide native or browser adapters. The crate is `no_std` and has no
 runtime dependency. A protocol adapter does not supply an OS transport backend.

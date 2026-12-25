@@ -29,10 +29,11 @@ code; see [Clean-room rules](#clean-room-rules).
   errors, transport traits, raw dives, the parsed dive model and units),
   `divecomputer-protocol` (Shearwater download and log parser),
   `divecomputer-transport` (Web Bluetooth and a browser clock), `divecomputer-export`
-  (DiveJSON export of the dive model, through the `divejson` crate) and
-  `divecomputer-wasm` (JavaScript bindings and a test page in `www/`). All but core are
-  `publish = false` until they are ready; the other crates in ARCHITECTURE.md are added
-  as they are built. `divejson` and its `uddf` dependency use published crates.io
+  (DiveJSON export of the dive model, through the `divejson` crate),
+  `divecomputer-wasm` (JavaScript bindings and a test page in `www/`) and `divecomputer`
+  (application facade with optional families, transports and export). These Rust
+  libraries are released together; only `divecomputer-wasm` remains `publish = false`.
+  The other crates in ARCHITECTURE.md are added as they are built. `divejson` and its `uddf` dependency use published crates.io
   releases; no sibling checkouts are required.
   Browser-only code is gated on `all(target_arch = "wasm32", target_os = "unknown")`.
   Protocol integration tests live in `crates/<crate>/tests/`. Workspace-wide settings
@@ -58,6 +59,13 @@ code; see [Clean-room rules](#clean-room-rules).
    GitHub release with git-cliff notes.
 4. The published release triggers **Publish to crates.io** (`publish-cratesio.yml`)
    through crates.io Trusted Publishing.
+
+The coordinated crate release order is `divecomputer-core`, `divecomputer-protocol`,
+`divecomputer-transport`, `divecomputer-export`, then `divecomputer`. Every package needs
+its own crates.io Trusted Publisher for this repository's `publish-cratesio.yml`
+workflow and `publish-crates.io` environment, including pending publishers for new
+crate names. Configure those before running the release. The Wasm bindings are not
+part of the crates.io release.
 
 When a new crate becomes publishable, add its manifest to `manifest_paths` in the
 frontmatter of `bump-version.yml`, `release.yml` and `publish-cratesio.yml`, in

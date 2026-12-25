@@ -20,6 +20,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  facade-features:
+    name: Application facade (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            args: ""
+          - name: minimal
+            args: --no-default-features
+          - name: pelagic
+            args: --no-default-features --features pelagic-atom2
+          - name: parsing-and-export
+            args: --no-default-features --features all-protocols,export,serde
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Test isolated facade features and README examples
+        run: cargo test --locked -p divecomputer ${{ matrix.args }}
+      - name: Check facade API documentation
+        run: cargo doc --locked -p divecomputer --no-deps ${{ matrix.args }}
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
   wasm:
     name: WebAssembly
     runs-on: ubuntu-latest
@@ -67,6 +93,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Check native device APIs
         run: cargo clippy --locked -p divecomputer-transport --features serial-native,hid-native,usb-native,ble-native,usb-serial,rfcomm-native --all-targets -- -D warnings
+      - name: Check facade native backend features
+        run: cargo check --locked -p divecomputer --features ble,serial,usb,hid,rfcomm --all-targets
       - name: Test native serial I/O and HID lifecycle
         run: cargo test --locked -p divecomputer-transport --features serial-native,hid-native,usb-native,ble-native,usb-serial,rfcomm-native
       - name: Retain the resolved workspace lockfile
@@ -94,6 +122,9 @@ jobs:
 
       - name: Build for a target without std
         run: cargo build -p divecomputer-core -p divecomputer-protocol -p divecomputer-export --all-features --target thumbv7em-none-eabihf
+
+      - name: Build facade parsing and export without std
+        run: cargo build -p divecomputer --no-default-features --features all-protocols,export,serde --target thumbv7em-none-eabihf
 
   deny:
     name: Dependency policy

@@ -22,6 +22,7 @@ pub(crate) fn word(data: &[u8], at: usize) -> Result<u16> {
 pub(crate) fn dword(data: &[u8], at: usize) -> Result<u32> {
     divecomputer_core::bytes::Reader::new(data).u32_le(at)
 }
+#[cfg(feature = "pelagic-vtpro")]
 pub(crate) fn bcd(value: u8) -> Result<u8> {
     if value & 15 > 9 || value >> 4 > 9 {
         return Err(invalid("invalid BCD"));
@@ -82,7 +83,9 @@ pub enum DownloadOutcome {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Cable {
     Veo,
+    #[cfg_attr(not(feature = "pelagic-vtpro"), allow(dead_code))]
     Vt,
+    #[cfg_attr(not(feature = "pelagic-vtpro"), allow(dead_code))]
     Ai500,
 }
 #[derive(Clone, Copy)]
@@ -102,6 +105,7 @@ pub(crate) const VEO: Layout = Layout {
     exclusive: true,
     packed: false,
 };
+#[cfg(feature = "pelagic-vtpro")]
 pub(crate) const VT: Layout = Layout {
     log_begin: 0x240,
     log_end: 0x440,
@@ -110,12 +114,14 @@ pub(crate) const VT: Layout = Layout {
     exclusive: false,
     packed: true,
 };
+#[cfg(feature = "pelagic-vtpro")]
 pub(crate) const WISDOM: Layout = Layout {
     log_begin: 0x3d0,
     log_end: 0x5d0,
     profile_begin: 0x5d0,
     ..VT
 };
+#[cfg(feature = "pelagic-vtpro")]
 pub(crate) const AI500: Layout = Layout {
     log_begin: 0,
     log_end: 0,

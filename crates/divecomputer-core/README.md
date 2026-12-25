@@ -3,6 +3,13 @@
 Shared building blocks for dive computer protocols, part of
 [divecomputer-rs](https://github.com/michidk/divecomputer-rs).
 
+For application development, use the [`divecomputer` facade](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer).
+It re-exports this crate's dive model, units and transport traits, alongside optional
+protocols, backends and exporters. This crate supplies their shared implementation.
+
+[crates.io](https://crates.io/crates/divecomputer-core) ·
+[API documentation](https://docs.rs/divecomputer-core)
+
 It provides:
 
 - every checksum and CRC used by dive computers, each named after its entry in the
