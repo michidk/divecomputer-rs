@@ -1,8 +1,8 @@
 //! Atomic Cobalt WebUSB application route with awaited interface cleanup.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use divecomputer_core::Error;
-use divecomputer_protocol::atomics_cobalt::{Context, Model, Session};
-use divecomputer_transport::web::WebUsbBulk;
+use divecomputer::Error;
+use divecomputer::protocol::atomics_cobalt::{Context, Model, Session};
+use divecomputer::transport::web::WebUsbBulk;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::UsbDevice;

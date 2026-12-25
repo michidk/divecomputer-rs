@@ -2,7 +2,7 @@
 use super::super::metadata::mares::{LEGACY_CHOICES, MEMORY_CHOICES};
 use super::super::metadata::ostc::{Generation, Options};
 use super::super::{ParserContext, RawMetadata, metadata::LegacySuuntoModel};
-use divecomputer_protocol::pelagic_atom2::Model;
+use divecomputer::protocol::pelagic_atom2::Model;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 

@@ -4,8 +4,9 @@ Download, parse and export dive computer logs through one Rust dependency. Part 
 [divecomputer-rs](https://github.com/michidk/divecomputer-rs), implementing the
 [Dive Computer Protocols](https://michidk.github.io/divecomputer-rs/) specification.
 
-Use this crate as your application's direct Rust dependency. It re-exports the shared
-model and selected implementation crates, which Cargo includes automatically.
+This is the project's single publishable Rust crate. It contains the shared model,
+protocol implementations, transport backends and exporters; select what you need with
+feature flags.
 
 From an application next to a checkout of this repository:
 
@@ -44,7 +45,7 @@ clock and interpretation context where required. The functions under
 | Feature | Effect |
 | --- | --- |
 | `shearwater` (default) | Shearwater parsing and download sessions using caller-supplied transport traits |
-| Family name, such as `pelagic-atom2` or `garmin-descent` | Enables that family's APIs under `protocol`; names match the [protocol crate's features](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer-protocol) |
+| Family name, such as `pelagic-atom2` or `garmin-descent` | Enables that family's APIs under `protocol`; see the [protocol guide](src/protocol/README.md) |
 | `all-protocols` | Every implemented family; enables no concrete transport backend |
 | `serde` | Serialization of the shared dive model |
 | `export` | DiveJSON conversion plus model types and JSON writing under `export::divejson` |
@@ -55,16 +56,19 @@ clock and interpretation context where required. The functions under
 | `files` | Mounted device directories on native/WASI, uploaded files in the browser |
 | `rfcomm` | Bluetooth classic RFCOMM on Linux and Windows |
 | `usb-serial`, `mass-storage`, `mtp`, `irda` | Device adapters over caller-supplied USB/transport capabilities |
-| `transport` | Backend crate without selecting a device transport; other transport features enable it automatically |
+| `transport` | Enables `std` and browser backend prerequisites; transport features select their adapters automatically |
+| `uddf` | Enables `std`, export and the DiveJSON-to-UDDF writer under `export::divejson::uddf` |
+| `std` | Enables the standard library without selecting a concrete transport |
 
 `Dive`, `RawDive`, `dive`, `units`, `Error` and `Result` are available without any
 features. `transport` always exposes the core transport traits. Concrete backends
 appear under `transport::native`, `transport::web` and the selected adapter modules.
 Platform availability and runtime requirements are described in the
-[transport guide](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer-transport). Native BLE requires Tokio with
+[transport guide](src/transport/README.md). Native BLE requires Tokio with
 I/O and time enabled; applications select devices and own their connection lifecycle.
 
-With no transport features, parsing and export are `no_std` with `alloc`. For example:
+Without `std`, parsing and DiveJSON export are `no_std` with `alloc`. Transports and
+UDDF conversion enable `std`. For embedded parsing and DiveJSON export:
 
 ```toml
 [dependencies]

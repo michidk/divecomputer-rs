@@ -1,9 +1,9 @@
 //! Family-aware browser dispatch and raw-record parsing.
 
 use core::ops::ControlFlow;
-use divecomputer_core::dive::RawDive;
-use divecomputer_protocol::suunto_eonsteel::{self, Carriage, Session};
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::dive::RawDive;
+use divecomputer::protocol::suunto_eonsteel::{self, Carriage, Session};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -264,7 +264,7 @@ fn emit(
 #[wasm_bindgen(js_name = bluetoothProfiles)]
 pub fn bluetooth_profiles() -> Result<JsValue, JsError> {
     let profiles = Array::new();
-    for profile in divecomputer_protocol::registry::BLE_PROFILES {
+    for profile in divecomputer::protocol::registry::BLE_PROFILES {
         let object = Object::new();
         Reflect::set(&object, &"family".into(), &profile.family.id().into())
             .map_err(|error| JsError::new(&format!("profile metadata: {error:?}")))?;
@@ -284,7 +284,7 @@ async fn download_registered(
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
     let mut selected = None;
-    for profile in divecomputer_protocol::registry::BLE_PROFILES
+    for profile in divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .filter(|profile| profile.family.id() == family)
     {
@@ -294,7 +294,7 @@ async fn download_registered(
                     link,
                     matches!(
                         profile.roles,
-                        divecomputer_protocol::registry::BleRoles::Multilink
+                        divecomputer::protocol::registry::BleRoles::Multilink
                     ),
                 ));
                 break;
@@ -328,7 +328,7 @@ async fn download_registered(
         )
         .await
     } else {
-        let mut session = divecomputer_protocol::halcyon_symbios::Symbios::connect(
+        let mut session = divecomputer::protocol::halcyon_symbios::Symbios::connect(
             link,
             WebClock,
             16 * 1024 * 1024,
@@ -363,9 +363,9 @@ async fn download_registered(
 
 async fn connect_profile(
     device: &BluetoothDevice,
-    profile: &divecomputer_protocol::registry::BleProfile,
-) -> divecomputer_core::Result<WebBluetoothLink> {
-    use divecomputer_protocol::registry::BleRoles;
+    profile: &divecomputer::protocol::registry::BleProfile,
+) -> divecomputer::Result<WebBluetoothLink> {
+    use divecomputer::protocol::registry::BleRoles;
     match profile.roles {
         BleRoles::Multilink => garmin::connect(device).await,
         BleRoles::Known { write, notify } => {
@@ -374,9 +374,7 @@ async fn connect_profile(
         BleRoles::Discover { max_write_len } => {
             WebBluetoothLink::discover(device, profile.service, max_write_len).await
         }
-        _ => Err(divecomputer_core::Error::Unsupported(
-            "unknown GATT role policy",
-        )),
+        _ => Err(divecomputer::Error::Unsupported("unknown GATT role policy")),
     }
 }
 

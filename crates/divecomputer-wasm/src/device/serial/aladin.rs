@@ -2,9 +2,9 @@
 use super::Download;
 use crate::device::{ParserContext, contexts, metadata::aladin::Route};
 use core::ops::ControlFlow;
-use divecomputer_core::Error;
-use divecomputer_protocol::uwatec_aladin_memomouse::Session;
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::Error;
+use divecomputer::protocol::uwatec_aladin_memomouse::Session;
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

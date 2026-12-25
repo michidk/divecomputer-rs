@@ -1,6 +1,6 @@
 //! Oceans S1 text commands and XMODEM over its vendor-app UART mapping.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_protocol::oceans_s1::Session;
+use divecomputer::protocol::oceans_s1::Session;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -17,7 +17,7 @@ pub(super) async fn download(
             "Oceans S1 fingerprint must contain eight bytes",
         ));
     }
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "oceans-s1")
         .ok_or_else(|| JsError::new("Oceans S1 GATT profile missing"))?;

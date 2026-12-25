@@ -1,11 +1,11 @@
 //! Mares binary memory and legacy push/ASCII cable downloads.
 use super::Download;
 use crate::device::ParserContext;
-use divecomputer_core::Error;
-use divecomputer_protocol::{
+use divecomputer::Error;
+use divecomputer::protocol::{
     mares_genius as genius, mares_iconhd as memory, mares_nemo_puck_darwin as legacy,
 };
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

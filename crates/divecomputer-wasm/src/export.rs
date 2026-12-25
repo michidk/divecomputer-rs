@@ -153,7 +153,7 @@ fn device_document(
         .map_err(|error| JsError::new(&format!("exported_at: {error}")))?;
     let mut generator = divejson::Generator::new("divecomputer-rs");
     generator.version = Some(env!("CARGO_PKG_VERSION").into());
-    Ok(divecomputer_export::to_divejson(
+    Ok(divecomputer::export::to_divejson(
         &recordings,
         exported_at,
         generator,

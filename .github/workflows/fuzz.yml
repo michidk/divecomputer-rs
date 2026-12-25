@@ -3,15 +3,13 @@ on:
   push:
     paths:
       - 'fuzz/**'
-      - 'crates/divecomputer-protocol/**'
-      - 'crates/divecomputer-core/**'
+      - 'crates/divecomputer/**'
       - 'Cargo.*'
       - '.github/workflows/fuzz.yml'
   pull_request:
     paths:
       - 'fuzz/**'
-      - 'crates/divecomputer-protocol/**'
-      - 'crates/divecomputer-core/**'
+      - 'crates/divecomputer/**'
       - 'Cargo.*'
       - '.github/workflows/fuzz.yml'
   workflow_dispatch:

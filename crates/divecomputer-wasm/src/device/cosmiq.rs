@@ -1,7 +1,7 @@
 //! COSMIQ ASCII sessions over discovered roles in the registered BLE service.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_core::transport::PacketStream;
-use divecomputer_protocol::deepblu_cosmiq::{FINGERPRINT_SIZE, Session};
+use divecomputer::protocol::deepblu_cosmiq::{FINGERPRINT_SIZE, Session};
+use divecomputer::transport::PacketStream;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -16,7 +16,7 @@ pub(super) async fn download(
     if fingerprint.is_some_and(|value| value.len() != FINGERPRINT_SIZE) {
         return Err(JsError::new("COSMIQ fingerprint must contain six bytes"));
     }
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "deepblu-cosmiq")
         .ok_or_else(|| JsError::new("COSMIQ GATT profile missing"))?;

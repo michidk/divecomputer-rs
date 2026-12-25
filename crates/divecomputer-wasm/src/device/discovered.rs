@@ -1,7 +1,7 @@
 //! BLE sessions whose characteristic roles are discovered by GATT properties.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_protocol::seac_screen::{BleStream, Carriage, Screen};
-use divecomputer_transport::web::WebClock;
+use divecomputer::protocol::seac_screen::{BleStream, Carriage, Screen};
+use divecomputer::transport::web::WebClock;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -17,7 +17,7 @@ pub(super) async fn download(
     if fingerprint.is_some_and(|value| value.len() != 4) {
         return Err(JsError::new("Seac fingerprint must contain four bytes"));
     }
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == family)
         .ok_or_else(|| JsError::new("Missing registered GATT carriage"))?;

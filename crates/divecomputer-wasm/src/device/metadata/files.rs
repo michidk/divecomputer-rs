@@ -1,10 +1,10 @@
 //! Stored-file interpretation and lossless Black two-file backup envelopes.
-use divecomputer_core::{
+use divecomputer::protocol::{divesoft_freedom as divesoft, xdeep_black as black};
+use divecomputer::{
     Error, Result,
     bytes::Reader,
     dive::{Dive, RawDive},
 };
-use divecomputer_protocol::{divesoft_freedom as divesoft, xdeep_black as black};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

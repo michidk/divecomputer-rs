@@ -1,7 +1,7 @@
 //! Browser carriages for Ratio UART and Uwatec packet sessions.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use divecomputer_protocol::{divesystem_idive as idive, uwatec_smart as smart};
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::protocol::{divesystem_idive as idive, uwatec_smart as smart};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -14,7 +14,7 @@ pub(super) async fn download(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == family)
         .ok_or_else(|| JsError::new("Missing registered GATT carriage"))?;

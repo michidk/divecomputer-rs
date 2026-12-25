@@ -2,10 +2,10 @@
 
 use core::ops::ControlFlow;
 
-use divecomputer_protocol::shearwater::{
+use divecomputer::protocol::shearwater::{
     self, BleStream, CHARACTERISTIC_UUID, SERVICE_UUID, Shearwater, Variant,
 };
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -100,7 +100,7 @@ struct ParseError {
 
 /// Parses a raw Shearwater dive (the `data` of a downloaded dive) into a plain object.
 ///
-/// Field names follow the Rust dive model in `divecomputer-core` in `snake_case`. Units:
+/// Field names follow the Rust dive model in `divecomputer` in `snake_case`. Units:
 /// depth m, temperature °C, pressure bar, gas percent, times and durations in
 /// milliseconds, `start` an ISO 8601 local date-time without offset, `utc_offset` seconds.
 /// Unknown values are `null`.

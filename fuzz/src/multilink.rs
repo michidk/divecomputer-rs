@@ -1,6 +1,6 @@
 //! Bounded scripted inputs exercise registration and stateful ML/MLR decoding.
-use divecomputer_core::{Error, Result, transport::PacketLink};
-use divecomputer_protocol::garmin_descent::multilink::{Multilink, Reliability};
+use divecomputer::protocol::garmin_descent::multilink::{Multilink, Reliability};
+use divecomputer::{Error, Result, transport::PacketLink};
 use std::{
     collections::VecDeque,
     future::Future,

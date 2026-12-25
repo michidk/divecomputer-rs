@@ -1,12 +1,12 @@
 //! Cable UART sessions sharing the browser stream and lossless raw-record callbacks.
 use super::Download;
 use crate::device::ParserContext;
-use divecomputer_core::{
+use divecomputer::protocol::{cressi_goa, divesystem_idive as idive, seac_screen};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
+use divecomputer::{
     Error,
     transport::{SerialControl, SerialSettings},
 };
-use divecomputer_protocol::{cressi_goa, divesystem_idive as idive, seac_screen};
-use divecomputer_transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

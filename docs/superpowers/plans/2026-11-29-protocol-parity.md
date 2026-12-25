@@ -36,7 +36,7 @@ Files: scripts/check-protocol-coverage.py, docs/protocol-coverage.json, docs/pro
 
 ## Task 2: Pelagic Atom2 / Aqualung i770R
 
-Files: crates/divecomputer-protocol/src/pelagic_atom2/, crates/divecomputer-protocol/tests/pelagic_atom2.rs.
+Files: crates/divecomputer/src/protocol/pelagic_atom2/, crates/divecomputer/tests/pelagic_atom2.rs.
 - [ ] Implement BLE packet framing, version/access handshake, validated reads, high-memory commands, ring-buffer download, fingerprints, and cleanup from the Pelagic specs.
 - [ ] Parse the i770R header, footer, samples, gases, tanks, events, and units into the core model.
 - [ ] Verify independent byte fixtures, malformed-input cases, wrapping, incremental download, and cancellation with a simulated device.
@@ -44,7 +44,7 @@ Files: crates/divecomputer-protocol/src/pelagic_atom2/, crates/divecomputer-prot
 
 ## Task 3: Remaining families, in independently verified batches
 
-Files: crates/divecomputer-protocol/src/<family>/, crates/divecomputer-protocol/tests/<family>.rs, core transport/framing modules when shared.
+Files: crates/divecomputer/src/protocol/<family>/, crates/divecomputer/tests/<family>.rs, core transport/framing modules when shared.
 - [ ] Implement each missing family in the audited census, with its actual session, command/reply validation, raw-download algorithm, and parser.
 - [ ] Share framing, decoding, paging, and ring-buffer logic when at least two families need it.
 - [ ] Add transport capabilities and platform backends required by the family, including non-BLE devices; report genuine browser limitations accurately.
@@ -52,7 +52,7 @@ Files: crates/divecomputer-protocol/src/<family>/, crates/divecomputer-protocol/
 
 ## Task 4: Generic device registry and browser path
 
-Files: crates/divecomputer-wasm/src/, crates/divecomputer-wasm/www/, crates/divecomputer-transport/src/.
+Files: crates/divecomputer-wasm/src/, crates/divecomputer-wasm/www/, crates/divecomputer/src/transport/.
 - [ ] Expose generic discovery/profile metadata, download dispatch, parsing, and export bindings backed by the library registry.
 - [ ] Retain legacy Shearwater backup compatibility and add explicit family/model metadata to new raw backups.
 - [ ] Drive browser filters and service permissions from the registry. Route i770R through Pelagic rather than probing only the Shearwater service.

@@ -1,8 +1,8 @@
 //! Captured Deep Six GATT route over length-delimited notification bytes.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_core::transport::PacketStream;
-use divecomputer_protocol::deepsix_excursion::{Excursion, FrameLink};
-use divecomputer_transport::web::WebClock;
+use divecomputer::protocol::deepsix_excursion::{Excursion, FrameLink};
+use divecomputer::transport::PacketStream;
+use divecomputer::transport::web::WebClock;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -17,7 +17,7 @@ pub(super) async fn download(
     if fingerprint.is_some_and(|value| value.len() != 6) {
         return Err(JsError::new("Deep Six fingerprint must contain six bytes"));
     }
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "deepsix-excursion")
         .ok_or_else(|| JsError::new("Missing Deep Six GATT carriage"))?;

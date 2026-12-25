@@ -1,11 +1,11 @@
 //! Garmin GFDI over ordinary UART or a registered multi-link carriage.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_core::{Error, Result, transport::PacketLink};
-use divecomputer_protocol::garmin_descent::{
+use divecomputer::protocol::garmin_descent::{
     Session,
     multilink::{self, Multilink, Reliability},
 };
-use divecomputer_transport::web::WebBluetoothLink;
+use divecomputer::transport::web::WebBluetoothLink;
+use divecomputer::{Error, Result, transport::PacketLink};
 use js_sys::{Array, Function};
 use std::{num::NonZeroU64, time::Duration};
 use wasm_bindgen::{JsError, JsValue};

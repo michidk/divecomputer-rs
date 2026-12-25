@@ -1,8 +1,8 @@
 //! `ReefNet` clocks correlated at handshake and saved for offline parsing.
 use super::Download;
 use crate::device::{ParserContext, contexts};
-use divecomputer_protocol::reefnet_sensus;
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::protocol::reefnet_sensus;
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

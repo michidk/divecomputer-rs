@@ -1,9 +1,9 @@
 //! Liquivision cable identification followed by firmware-dependent memory extraction.
 use super::Download;
 use crate::device::ParserContext;
-use divecomputer_core::Error;
-use divecomputer_protocol::liquivision_lynx::Probe;
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::Error;
+use divecomputer::protocol::liquivision_lynx::Probe;
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

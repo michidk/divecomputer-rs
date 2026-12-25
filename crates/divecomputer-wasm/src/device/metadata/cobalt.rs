@@ -1,5 +1,5 @@
 //! Explicit Cobalt download variants retained in raw backups.
-use divecomputer_protocol::atomics_cobalt;
+use divecomputer::protocol::atomics_cobalt;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]

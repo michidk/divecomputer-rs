@@ -1,11 +1,11 @@
 //! Shearwater SLIP sessions over an operating-system Bluetooth classic serial port.
 use super::Download;
-use divecomputer_core::{
+use divecomputer::protocol::shearwater::{Shearwater, Variant};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
+use divecomputer::{
     Error,
     transport::{SerialControl, SerialSettings},
 };
-use divecomputer_protocol::shearwater::{Shearwater, Variant};
-use divecomputer_transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

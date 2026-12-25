@@ -1,66 +1,44 @@
-//! One entry point for downloading, parsing and exporting dive computer logs.
+//! Download, parse and export dive computer logs through one Rust crate.
 //!
 //! Implements the [Dive Computer Protocols](https://michidk.github.io/divecomputer-rs/)
-//! specification through shared crates, without duplicating protocol code.
+//! specification. The shared model and codecs are always available. Protocol families,
+//! concrete transports and export are selected by features; only `shearwater` is
+//! enabled by default. Parsing and export are `no_std` with `alloc`; concrete
+//! transports enable `std` and their platform APIs. UDDF conversion also requires `std`.
 //!
-//! The default feature enables Shearwater parsing and download sessions with
-//! caller-supplied transport traits. Other families use their specification names
-//! as features; `all-protocols` selects every implemented family. No OS backend is
-//! enabled by default. `ble`, `serial`, `usb` and `hid` select native and browser
-//! adapters according to the build target. `files` enables file access, and
-//! `export` provides DiveJSON conversion and writing.
-//!
-//! Parsing and export remain `no_std` with `alloc`. Concrete backends require
-//! their platform APIs; native BLE also requires a Tokio runtime. Browser builds
-//! with backends must set `--cfg=web_sys_unstable_apis` in the application's
-//! configuration, since a dependency's Cargo configuration is not inherited.
-//!
-//! ```
-//! # #[cfg(feature = "shearwater")]
-//! # {
-//! use divecomputer::{Dive, protocol::shearwater, registry::Family};
-//! let family = Family::from_id("shearwater")?;
-//! assert_eq!(family, Family::Shearwater);
-//! // Raw log bytes come from a saved download, not a DiveJSON document.
-//! let result: divecomputer::Result<Dive> = shearwater::parse(&[]);
-//! assert!(result.is_err()); // Truncated logs are rejected.
-//! # }
-//! # Ok::<(), divecomputer::Error>(())
-//! ```
+//! See the [application guide](https://github.com/michidk/divecomputer-rs/tree/main/crates/divecomputer)
+//! for feature selection, saved-log parsing and browser configuration.
 
-#![no_std]
-#![forbid(unsafe_code)]
+#![cfg_attr(not(feature = "std"), no_std)]
+// The sole scoped unsafe exception is the native RFCOMM platform address adapter.
+#![deny(unsafe_code)]
 
-pub use divecomputer_core::dive::{Dive, RawDive};
-pub use divecomputer_core::{
-    Error, Result, bytes, checksum, cobs, dive, frame, irda, ring, slip, units,
-};
-pub use divecomputer_protocol as protocol;
-pub use divecomputer_protocol::registry;
+extern crate alloc;
+#[cfg(test)]
+extern crate self as divecomputer;
 
-/// Shared transport traits and optional native, browser and device adapters.
-///
-/// Trait contracts follow the [transport specification](https://michidk.github.io/divecomputer-rs/spec/transports/).
-/// Concrete adapters are selected by transport features and the build target.
-pub mod transport {
-    pub use divecomputer_core::transport::*;
-
-    #[cfg(feature = "transport")]
-    pub use divecomputer_transport::*;
-}
-
-/// DiveJSON conversion, model types and serialization (`export` feature).
-///
-/// Uses the shared [dive model](https://michidk.github.io/divecomputer-rs/spec/common/data-model.html).
-/// [`to_divejson`](crate::export::to_divejson) preserves recorded values and returns
-/// a validated document; [`to_string_pretty`](crate::export::divejson::to_string_pretty)
-/// writes it as JSON text.
+pub mod bytes;
+pub mod checksum;
+pub mod cobs;
+pub mod dive;
+mod error;
 #[cfg(feature = "export")]
-pub mod export {
-    pub use divecomputer_export::*;
-    pub use divejson;
-}
+pub mod export;
+pub mod frame;
+pub mod irda;
+pub mod protocol;
+pub mod ring;
+pub mod slip;
+pub mod transport;
+pub mod units;
+
+pub use dive::{Dive, RawDive};
+pub use error::{Error, Result};
+pub use protocol::registry;
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+#[cfg(doctest)]
+#[doc = include_str!("core.md")]
+struct CoreGuideDoctests;

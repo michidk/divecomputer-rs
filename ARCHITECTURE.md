@@ -23,7 +23,7 @@ trait supports host-mounted directory access and does not implement SCSI/FAT or 
 Core also supplies checked integer reads, rings, serial settings, USB control/bulk traits,
 COBS and the shared CRC-protected frame used by McLean and Tecdiving.
 
-`divecomputer-transport` supplies browser Web Bluetooth, Web Serial and a clock,
+`divecomputer::transport` supplies browser Web Bluetooth, Web Serial and a clock,
 plus the
 feature-gated native/WASI read-only `MountedFiles` backend for mounted devices.
 Its filesystem operations are blocking; applications with event loops must run
@@ -36,7 +36,7 @@ partition selection and hardware validation remain open. The `mtp` feature suppl
 standard PTP/MTP `FileStore` over selected duplex USB endpoints, with bounded
 directory traversal and standard 32-bit object sizes. It can feed Garmin file
 downloads; automatic interface selection and device validation remain open.
-`divecomputer-export` converts the shared model to DiveJSON through `divejson`.
+`divecomputer::export` converts the shared model to DiveJSON through `divejson`.
 The Wasm API adds family-aware downloads, parsing and exports while retaining the
 original Shearwater bindings and DiveJSON/UDDF converters. New raw browser backups
 retain family, numeric model code, serial and date-reconstruction context. Pelagic
@@ -99,76 +99,52 @@ stages both tools under `tools/` with the mdBook documentation. Decisions marked
 5. **Deterministic tests without hardware.** Every protocol is tested against recorded
    device sessions.
 
-## Layers
+## Package and modules
 
-```
-┌───────────────────────────────────────────────────────────────┐
-│ divecomputer            facade: model, protocols, backends    │
-├──────────────────────────────┬────────────────────────────────┤
-│ divecomputer-protocol        │ divecomputer-export            │
-│  one module per family:      │  UDDF, Subsurface XML, CSV,    │
-│  download + parse            │  DiveJSON                      │
-├──────────────────────────────┴────────────────────────────────┤
-│ divecomputer-core   (no_std + alloc)                          │
-│  dive model, units, time, checksums, framing codecs,          │
-│  byte reader, ring buffer, transport traits, errors           │
-├───────────────────────────────────────────────────────────────┤
-│ divecomputer-transport  backends selected by feature + target │
-│  serial | usb (incl. FTDI/CP210x/PL2303/CDC) | hid | ble |    │
-│  files  ·  native and web implementations                     │
-└───────────────────────────────────────────────────────────────┘
-  divecomputer-wasm   wasm-bindgen API for JavaScript (npm)
-  divecomputer-cli    native tool: download, record, replay, export
+`divecomputer` is the single publishable Rust crate. The private `divecomputer-wasm`
+workspace member contains the JavaScript bindings and browser tools. It depends only
+on `divecomputer` for the project's Rust implementation.
+
+```text
+divecomputer
+├── dive, units, Error, codecs          shared types, always available
+├── protocol::<family>, registry        feature-selected download and parsing
+├── transport                          shared traits, always available
+│   ├── native, web, files              optional platform backends
+│   └── usb_serial, mass_storage, mtp   optional device adapters
+└── export                             optional DiveJSON/UDDF conversion
+
+divecomputer-wasm (private) → divecomputer
 ```
 
-Dependencies only point downwards. `divecomputer-protocol` depends on the transport
-**traits** in `divecomputer-core`, never on `divecomputer-transport`, so protocol code
-cannot reach a platform API.
+| Module | Responsibility | Platform/runtime dependencies |
+| --- | --- | --- |
+| `dive`, `units`, codecs and `Error` | Shared model, units, framing, checksums and byte decoding | None; `no_std` with `alloc` |
+| `protocol` and `registry` | Family-specific download sessions, pure parsers and typed parser dispatch | Only shared transport traits; no OS or runtime imports |
+| `transport` traits and adapters | Byte streams, packet links, storage, serial and clocks | Traits are `no_std`; optional concrete backends use `std` and platform APIs |
+| `export` | Map the shared model to DiveJSON and expose its writers | `no_std` with `alloc` |
 
-### Crates
+The default enables only `shearwater`. Each protocol family has a feature;
+`all-protocols` selects them all without concrete transports. `serde` enables model
+serialization. `export` enables DiveJSON conversion, model types and text writing;
+`uddf` additionally enables the DiveJSON-to-UDDF writer and `std`.
 
-| Crate | Purpose | `no_std` | Notes |
-|-------|---------|----------|-------|
-| `divecomputer-core` | Shared vocabulary: dive model, units, time, errors, checksums, framing codecs (SLIP, HDLC, COBS), byte reader, ring-buffer walker, transport traits | yes (+`alloc`) | No platform or runtime dependencies |
-| `divecomputer-protocol` | One module per protocol family (`suunto::eonsteel`, `shearwater`, ...), each behind a Cargo feature named after the family | yes (+`alloc`) | Generic over core transport traits |
-| `divecomputer-transport` | Concrete transports. Features `serial`, `usb`, `hid`, `ble`, `files`; backend chosen by target | no | The only crate that touches OS or browser APIs |
-| `divecomputer-export` | Writers for exchange formats | yes (+`alloc`) | Consumes only the core dive model |
-| `divecomputer` | Application facade: shared model, family registry and protocol APIs, optional transport backends and DiveJSON export | yes, without transport backends | What most Rust applications depend on |
-| `divecomputer-wasm` | `wasm-bindgen` bindings and npm package | no | Thin; no logic of its own |
-| `divecomputer-cli` | Command-line tool | no | Also the recorder for test sessions |
+`ble`, `serial`, `usb` and `hid` select native and browser backends according to the
+target. Explicit `*-native` features select only native adapters. These features,
+along with file and device adapters, enable `transport` and therefore `std`. Without
+`std`, the crate is `no_std` with `alloc`, including all parsers and DiveJSON export.
+Native BLE requires Tokio with I/O and time enabled.
 
-### Application facade
+Protocol modules use only the shared traits. They do not import concrete backends,
+`web-sys` or a runtime. Download remains async and transport-bound; parsing remains
+sync and pure. The crate boundary does not duplicate model types or protocol logic.
+Consumers select devices and invoke family-specific download functions with their
+transports. A unified `Downloader` and complete model descriptor registry remain planned.
 
-Applications depend on `divecomputer`; the lower-level crates remain implementation
-dependencies. Documentation presents the facade as the primary Rust API. Registry
-releases must also publish its implementation dependencies in dependency order.
-
-`divecomputer` re-exports existing implementations without adding a dispatch layer.
-`Dive`, `RawDive`, units and the core error type are available at the facade root.
-`protocol` exposes family modules and `registry` exposes the existing typed parser
-dispatch. `transport` always exposes core traits and adds concrete backends when a
-transport feature is enabled. `export` provides DiveJSON conversion plus the `divejson`
-model and text writer, so consumers need only one direct dependency.
-
-The default enables only `shearwater`. Each protocol family has a forwarding feature;
-`all-protocols` selects them all without enabling concrete transports. `serde` forwards
-core model serialization. `ble`, `serial`, `usb` and `hid` select the corresponding
-native and browser backends; target gates in the backend crate select the platform.
-Native BLE requires Tokio. `files`, `rfcomm`, `usb-serial`, `mass-storage`, `mtp` and
-`irda` expose the existing file and device adapters. Dependency defaults are disabled
-in the facade so selecting one family does not implicitly select Shearwater or BLE.
-
-The facade is `no_std` with `alloc` for parsing and export; concrete transports may
-require `std` and platform APIs. Consumers still select devices and invoke the
-family-specific download functions with their transports. A unified `Downloader`
-and a complete model descriptor registry remain planned. The facade and its implementation
-dependencies share one workspace version and coordinated registry release. The Wasm
-bindings remain private on crates.io; application examples use a checkout until the
-facade release is available.
-
-Protocol families are modules behind features rather than separate crates. Forty-plus
-crates would multiply release and version work without improving isolation, because all
-families depend on the same core and nothing else.
+Only `crates/divecomputer/Cargo.toml` appears in the version, release and crates.io
+workflows. The old component crates are no longer workspace members or release targets.
+The historical `divecomputer-core` registry release remains available to its existing
+consumers; it is not a dependency of the consolidated crate.
 
 ## Key design decisions
 
@@ -244,7 +220,7 @@ WebUSB, WebHID, Web Serial and Web Bluetooth bindings in `web-sys` require
 
 ### Dive model
 
-- Defined once in `divecomputer-core`, informed by `docs/spec/common/data-model.md`.
+- Defined once in `divecomputer`, informed by `docs/spec/common/data-model.md`.
 - SI units with lightweight newtypes (`Depth` m, `Temperature` °C, `Pressure` bar,
   `GasFraction` percent, `Volume` litres, nonzero `HeartRate` beats per minute) so conversions happen once, at the parser boundary. Elapsed times
   are `core::time::Duration`, serialized as milliseconds.
@@ -266,7 +242,7 @@ stop does not acquire an invented zero duration. Known durations, including an
 explicit zero, remain present. Hosts constructing stops must wrap known durations
 in `Some`; parsers do not infer a ceiling from a next-stop depth.
 
-`divecomputer-export` maps the dive model onto other crates' typed models rather than
+`divecomputer::export` maps the dive model onto other crates' typed models rather than
 writing formats itself. DiveJSON goes through the `divejson` crate, which validates every
 document it writes; UDDF is meant to come from `divejson`'s own DiveJSON-to-UDDF writer, so
 the dive model is mapped once. One core `Dive` becomes one DiveJSON dive with one
@@ -297,7 +273,7 @@ releases. No Git or sibling-path dependency is needed.
 
 ### Errors
 
-`thiserror`-derived error enums, one per crate, `#[non_exhaustive]`. Device input never
+`thiserror`-derived error enums at the root and export boundary, `#[non_exhaustive]`. Device input never
 panics: malformed data is an error value naming the family, the field or offset, and
 what was expected. Timeouts, checksum failures and protocol violations are distinct
 variants because hosts react differently (retry, report, abort).
@@ -586,7 +562,7 @@ without an OS serial-port mapping. `NativeRfcomm` implements the shared byte-str
 trait with worker-based socket I/O, explicit deadlines, retained canceled reads,
 poisoned failed writes and awaited close. `socket2` and `async-io` keep it independent
 of a caller runtime. Platform socket-address construction is the single private
-unsafe exception; other crates retain crate-level `forbid(unsafe_code)`. OS pairing
+unsafe exception; the rest of the crate remains under `deny(unsafe_code)`. OS pairing
 and SDP discovery remain host responsibilities. Loopback OS socket tests and ABI
 checks are synthetic transport evidence, with Bluetooth hardware validation open.
 

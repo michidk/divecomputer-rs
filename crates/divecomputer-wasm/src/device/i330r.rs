@@ -1,8 +1,8 @@
 //! Authenticated i330R/DSX downloads with asynchronous host PIN entry.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_core::{Error, Result, dive::Dive};
-use divecomputer_protocol::pelagic_i330r::{self as protocol, I330r, Model};
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::protocol::pelagic_i330r::{self as protocol, I330r, Model};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::{Error, Result, dive::Dive};
 use js_sys::{Array, Function, Promise, Uint8Array};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;

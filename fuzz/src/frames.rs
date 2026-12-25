@@ -1,6 +1,6 @@
 //! Framing decoder fuzz entry points. Three bytes select expected host fields.
-use divecomputer_core as core;
-use divecomputer_protocol as protocol;
+use divecomputer as core;
+use divecomputer::protocol;
 #[path = "multilink.rs"]
 mod multilink;
 /// Independently named framing codecs exposed by the core and protocol crates.

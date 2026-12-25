@@ -1,11 +1,11 @@
 //! Provisional Solar Link BLE control and response channels with saved layout choices.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use divecomputer_core::Error;
-use divecomputer_protocol::{
+use divecomputer::Error;
+use divecomputer::protocol::{
     registry::BleRoles,
     tusa_dc_solar_link::{AuxiliaryLink, Session},
 };
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -47,7 +47,7 @@ pub async fn download_solar_device(
         .map(<[u8; 5]>::try_from)
         .transpose()
         .map_err(|_| JsError::new("Solar Link fingerprint must contain five bytes"))?;
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "tusa-dc-solar-link")
         .ok_or_else(|| JsError::new("Solar Link GATT profile missing"))?;

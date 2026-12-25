@@ -1,6 +1,6 @@
 //! Explicit Cochran timestamp and write-head interpretations saved with raw data.
-use divecomputer_core::{Error, Result};
-use divecomputer_protocol::cochran_commander::{Context, EmcCycle, Model, TickEpoch, TmWriteHead};
+use divecomputer::protocol::cochran_commander::{Context, EmcCycle, Model, TickEpoch, TmWriteHead};
+use divecomputer::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

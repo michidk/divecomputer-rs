@@ -1,5 +1,5 @@
 //! Explicit choices for the provisional Solar Link index and marker formats.
-use divecomputer_protocol::tusa_dc_solar_link;
+use divecomputer::protocol::tusa_dc_solar_link;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

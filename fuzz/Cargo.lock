@@ -24,7 +24,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
 
 [[package]]
-name = "divecomputer-core"
+name = "divecomputer"
 version = "0.2.0"
 dependencies = [
  "crc",
@@ -36,17 +36,8 @@ dependencies = [
 name = "divecomputer-fuzz"
 version = "0.0.0"
 dependencies = [
- "divecomputer-core",
- "divecomputer-protocol",
+ "divecomputer",
  "honggfuzz",
- "jiff",
-]
-
-[[package]]
-name = "divecomputer-protocol"
-version = "0.2.0"
-dependencies = [
- "divecomputer-core",
  "jiff",
 ]
 

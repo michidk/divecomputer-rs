@@ -1,6 +1,6 @@
 //! Explicit interpretations and detected firmware retained in Liquivision backups.
-use divecomputer_core::{Error, Result, dive::Dive};
-use divecomputer_protocol::liquivision_lynx::{self as protocol, Context, Model};
+use divecomputer::protocol::liquivision_lynx::{self as protocol, Context, Model};
+use divecomputer::{Error, Result, dive::Dive};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

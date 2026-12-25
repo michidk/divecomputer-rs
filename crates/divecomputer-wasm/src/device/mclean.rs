@@ -1,8 +1,8 @@
 //! Experimental Microchip UART carriage for the existing `McLean` stream session.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_core::transport::PacketStream;
-use divecomputer_protocol::mclean_extreme::Session;
-use divecomputer_transport::web::WebClock;
+use divecomputer::protocol::mclean_extreme::Session;
+use divecomputer::transport::PacketStream;
+use divecomputer::transport::web::WebClock;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -17,7 +17,7 @@ pub(super) async fn download(
     if fingerprint.is_some_and(|value| value.len() != 4) {
         return Err(JsError::new("McLean fingerprint must contain four bytes"));
     }
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "mclean-extreme")
         .ok_or_else(|| JsError::new("McLean GATT profile missing"))?;

@@ -1,10 +1,10 @@
 //! Lossless reconstruction of download context carried alongside raw browser records.
-use divecomputer_core::{
+use divecomputer::protocol::cressi_goa;
+use divecomputer::{
     Error, Result,
     bytes::Reader,
     dive::{Dive, RawDive},
 };
-use divecomputer_protocol::cressi_goa;
 
 pub(super) fn parse_goa(identity: &[u8; 11], data: &[u8]) -> Result<Dive> {
     let identity = cressi_goa::Identity::parse(identity)?;
@@ -22,8 +22,8 @@ pub(super) fn parse_goa(identity: &[u8; 11], data: &[u8]) -> Result<Dive> {
 
 pub(super) fn sensus_model(
     code: Option<u16>,
-) -> Result<divecomputer_protocol::reefnet_sensus::Model> {
-    use divecomputer_protocol::reefnet_sensus::Model;
+) -> Result<divecomputer::protocol::reefnet_sensus::Model> {
+    use divecomputer::protocol::reefnet_sensus::Model;
     match code {
         Some(1) => Ok(Model::Original),
         Some(2) => Ok(Model::Pro),
@@ -46,7 +46,7 @@ pub(super) fn parse_sensus(
     host_unix_millis: i64,
     data: &[u8],
 ) -> Result<Dive> {
-    use divecomputer_protocol::reefnet_sensus::{Identity, ParseOptions, parse};
+    use divecomputer::protocol::reefnet_sensus::{Identity, ParseOptions, parse};
     let serial = metadata
         .serial
         .as_ref()

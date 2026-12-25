@@ -8101,7 +8101,7 @@
         {
           "line": 36,
           "vendor": "Garmin",
-          "model": "Descent™ G1 / G1 Solar",
+          "model": "Descent\u2122 G1 / G1 Solar",
           "model_code": "4005",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8114,7 +8114,7 @@
         {
           "line": 37,
           "vendor": "Garmin",
-          "model": "Descent™ G2",
+          "model": "Descent\u2122 G2",
           "model_code": "4588",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8127,7 +8127,7 @@
         {
           "line": 38,
           "vendor": "Garmin",
-          "model": "Descent™ Mk1",
+          "model": "Descent\u2122 Mk1",
           "model_code": "2859",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8139,7 +8139,7 @@
         {
           "line": 39,
           "vendor": "Garmin",
-          "model": "Descent™ Mk1 APAC",
+          "model": "Descent\u2122 Mk1 APAC",
           "model_code": "2991",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8151,7 +8151,7 @@
         {
           "line": 40,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2(i)",
+          "model": "Descent\u2122 Mk2(i)",
           "model_code": "3258",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8164,7 +8164,7 @@
         {
           "line": 41,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2(i) APAC",
+          "model": "Descent\u2122 Mk2(i) APAC",
           "model_code": "3702",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8177,7 +8177,7 @@
         {
           "line": 42,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2 S",
+          "model": "Descent\u2122 Mk2 S",
           "model_code": "3542",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8190,7 +8190,7 @@
         {
           "line": 43,
           "vendor": "Garmin",
-          "model": "Descent™ Mk2 S APAC",
+          "model": "Descent\u2122 Mk2 S APAC",
           "model_code": "3930",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8203,7 +8203,7 @@
         {
           "line": 44,
           "vendor": "Garmin",
-          "model": "Descent™ Mk3(i) 43mm",
+          "model": "Descent\u2122 Mk3(i) 43mm",
           "model_code": "4222",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8216,7 +8216,7 @@
         {
           "line": 45,
           "vendor": "Garmin",
-          "model": "Descent™ Mk3(i) 51mm",
+          "model": "Descent\u2122 Mk3(i) 51mm",
           "model_code": "4223",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8229,7 +8229,7 @@
         {
           "line": 46,
           "vendor": "Garmin",
-          "model": "Descent™ X50i",
+          "model": "Descent\u2122 X50i",
           "model_code": "4518",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8242,7 +8242,7 @@
         {
           "line": 47,
           "vendor": "Garmin",
-          "model": "fēnix® 8 43mm",
+          "model": "f\u0113nix\u00ae 8 43mm",
           "model_code": "4534",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8255,7 +8255,7 @@
         {
           "line": 48,
           "vendor": "Garmin",
-          "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm APAC",
+          "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm APAC",
           "model_code": "4536",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8268,7 +8268,7 @@
         {
           "line": 49,
           "vendor": "Garmin",
-          "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm",
+          "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm",
           "model_code": "4775",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8281,7 +8281,7 @@
         {
           "line": 50,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Pro 47mm / 51mm / MicroLED / quatix® 8 Pro 47mm / 51mm",
+          "model": "f\u0113nix\u00ae 8 Pro 47mm / 51mm / MicroLED / quatix\u00ae 8 Pro 47mm / 51mm",
           "model_code": "4631",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8294,7 +8294,7 @@
         {
           "line": 51,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Solar 47mm",
+          "model": "f\u0113nix\u00ae 8 Solar 47mm",
           "model_code": "4532",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8307,7 +8307,7 @@
         {
           "line": 52,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm APAC",
+          "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm APAC",
           "model_code": "4533",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -8320,7 +8320,7 @@
         {
           "line": 53,
           "vendor": "Garmin",
-          "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm",
+          "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm",
           "model_code": "4776",
           "source_family": "garmin",
           "family": "garmin-descent",
@@ -11047,8 +11047,8 @@
   ],
   "evidence": {
     "shearwater-download": {
-      "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-      "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
+      "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
+      "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
       "stage": "download",
       "anchors": [
         "pub async fn connect(",
@@ -11057,7 +11057,7 @@
         "if identity.model == Model::Predator {",
         "pub async fn connect_predator("
       ],
-      "review": "Petrel manifest/compressed upload and Predator raw 0x20080-byte upload. Explicit legacy connection caches memory during identification without Petrel RDBI. Full model/transport parity and captured-session evidence remain pending.",
+      "review": "Petrel manifest/compressed upload and Predator raw 0x20080-byte upload. Explicit legacy connection caches memory during identification without Petrel RDBI. Full model/transport parity and captured-session evidence remain pending. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "pub async fn connect(",
@@ -11066,16 +11066,16 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/src/lib.rs",
-          "sha256": "aeeb24dc3adf499d2e65ccf1d2fa2669aafe37350adee184bcd022e139883bc7",
+          "path": "crates/divecomputer/src/protocol/mod.rs",
+          "sha256": "cbec99aa48adaecfd6c66a5672f205b57b46644f94c147eb6b20dfca7b0427b0",
           "anchors": [
             "#[cfg(feature = \"shearwater\")]",
             "pub mod shearwater;"
           ]
         },
         {
-          "path": "crates/divecomputer-protocol/Cargo.toml",
-          "sha256": "cb891dfb753a493859a5b5e5cb58d79e07d00a4121481379011db17e170f3d2a",
+          "path": "crates/divecomputer/Cargo.toml",
+          "sha256": "0afe44be6ed9e574d000224e6762bebcf73e44489c6e171f5b892f50fdee77e9",
           "anchors": [
             "shearwater = []"
           ]
@@ -11083,23 +11083,23 @@
       ]
     },
     "shearwater-parser": {
-      "path": "crates/divecomputer-protocol/src/shearwater/log.rs",
-      "sha256": "b129b4e3b7fea8df8ee920ae4e1bd5330b85e8e1c4ec0f2507c2042380fb0425",
+      "path": "crates/divecomputer/src/protocol/shearwater/log.rs",
+      "sha256": "e8018a93b62c963fe39bcb30bb0acb80c93a9bb7aa2d286735a84a9e0e3c9fc0",
       "stage": "parser",
       "anchors": [
         "pub fn parse(data: &[u8]) -> Result<Dive>",
         "PREDATOR_SAMPLE_SIZE",
         "RECORD_FREEDIVE"
       ],
-      "review": "Block and native record parsers exist with synthetic unit inputs. This is not evidence of all firmware or sample-field parity. Reviewed optional stop-duration migration: each recorded duration remains present, with native and WASI synthetic tests passing.",
+      "review": "Block and native record parsers exist with synthetic unit inputs. This is not evidence of all firmware or sample-field parity. Reviewed optional stop-duration migration: each recorded duration remains present, with native and WASI synthetic tests passing. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "synthetic-unit-tests-present",
       "functions": [
         "pub fn parse(data: &[u8]) -> Result<Dive>"
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
+          "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
+          "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
           "anchors": [
             "mod log;",
             "pub use log::parse;"
@@ -11108,15 +11108,15 @@
       ]
     },
     "web-bluetooth": {
-      "path": "crates/divecomputer-transport/src/web/ble.rs",
-      "sha256": "b566a837776ac77173a6e511acac39737cc4c8feace4fcdf65beeaa3531ea199",
+      "path": "crates/divecomputer/src/transport/web/ble.rs",
+      "sha256": "c158ceaa04bd55cadd3baa91af558bae49ec173c0d535bdd0e740e4cc932068a",
       "stage": "transport",
       "anchors": [
         "pub struct WebBluetoothLink",
         "pub async fn connect(",
         "impl PacketLink for WebBluetoothLink"
       ],
-      "review": "Browser GATT backend exists. No native serial, RFCOMM, USB, HID, IrDA or storage backend is attested by this file.",
+      "review": "Browser GATT backend exists. No native serial, RFCOMM, USB, HID, IrDA or storage backend is attested by this file. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "pub async fn connect(",
@@ -11125,31 +11125,31 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-transport/src/lib.rs",
-          "sha256": "878af8aa38351e4c7576cc1bd857e8b79b047de638cc8264f76355c3b3196774",
+          "path": "crates/divecomputer/src/transport/mod.rs",
+          "sha256": "8c4aa14ff170e0c10e7d83522993685223815459ad90c6a53e07a960ab3b3111",
           "anchors": [
             "pub mod web;",
-            "#[cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))]"
+            "#[cfg(all(feature = \"transport\", target_arch = \"wasm32\", target_os = \"unknown\"))]"
           ]
         },
         {
-          "path": "crates/divecomputer-transport/src/web/mod.rs",
-          "sha256": "952620288b7a1c3127fb2c468e1cb1c2f3c7a4fd9d4eab5f7c38b006b942bf5d",
+          "path": "crates/divecomputer/src/transport/web/mod.rs",
+          "sha256": "3094503ff647ae573021db4821be6463e92b2b256c0352e311c709b3c09752ef",
           "anchors": [
             "pub use ble::WebBluetoothLink;",
             "#[cfg(feature = \"ble\")]"
           ]
         },
         {
-          "path": "crates/divecomputer-transport/Cargo.toml",
-          "sha256": "ba33155e900f4ba1b964698dad645908995b16a1bb7d3a3cbde3b0199b32aa23",
+          "path": "crates/divecomputer/Cargo.toml",
+          "sha256": "0afe44be6ed9e574d000224e6762bebcf73e44489c6e171f5b892f50fdee77e9",
           "anchors": [
-            "ble = [\"web-sys/Bluetooth\""
+            "ble = [\"transport\", \"web-sys/Bluetooth\""
           ]
         },
         {
           "path": "crates/divecomputer-wasm/src/shearwater.rs",
-          "sha256": "3a9c5e42bdc6837157ed2638e7d78d006cab769f0831f3a10cbb66634974119d",
+          "sha256": "ab8ff43b54edc567017446cdba55579644f1e55ed02ec54fb491681dfbdc79c0",
           "anchors": [
             "WebBluetoothLink::connect(",
             "Shearwater::connect(BleStream::new(link, variant)"
@@ -11158,14 +11158,14 @@
       ]
     },
     "shearwater-ble-adapter": {
-      "path": "crates/divecomputer-protocol/src/shearwater/ble.rs",
-      "sha256": "bc72dbbb4bc3cb8ebc7bf3f1c0995e922ccd388ade86ef383edabbba64698c96",
+      "path": "crates/divecomputer/src/protocol/shearwater/ble.rs",
+      "sha256": "bd76217231adccd8c4a02fb273b7d635a55fbf08d252a1fc9f17c93cbc679813",
       "stage": "transport",
       "anchors": [
         "pub struct BleStream",
         "ByteStream for BleStream"
       ],
-      "review": "Shearwater packet-to-byte adapter exists. This is not a concrete native Bluetooth backend.",
+      "review": "Shearwater packet-to-byte adapter exists. This is not a concrete native Bluetooth backend. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "async fn read(",
@@ -11173,8 +11173,8 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
+          "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
+          "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
           "anchors": [
             "mod ble;",
             "pub use ble::{BleStream,"
@@ -11183,8 +11183,8 @@
       ]
     },
     "shearwater-simulation": {
-      "path": "crates/divecomputer-protocol/tests/shearwater.rs",
-      "sha256": "9007b7deff96bfa78922206f4b7fdc756bface65f33b10805e1566efd632e842",
+      "path": "crates/divecomputer/tests/shearwater.rs",
+      "sha256": "6e807111fe1a43000af29f16ee51099857ca253111da88a94c013f23696b63a2",
       "stage": "replay",
       "anchors": [
         "Downloads from a simulated Shearwater device",
@@ -11192,7 +11192,7 @@
         "fn downloads_over_ble_with_segmentation_prefix()",
         "assert_eq!(identity.model(), Model::Perdix2)"
       ],
-      "review": "In-process device simulation with generated dive bytes and virtual delays. No captured device session, fixture provenance or hardware run.",
+      "review": "In-process device simulation with generated dive bytes and virtual delays. No captured device session, fixture provenance or hardware run. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "simulated-session",
       "functions": [
         "fn downloads_every_dive_newest_first()",
@@ -11200,8 +11200,8 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/tests/shearwater.rs",
-          "sha256": "9007b7deff96bfa78922206f4b7fdc756bface65f33b10805e1566efd632e842",
+          "path": "crates/divecomputer/tests/shearwater.rs",
+          "sha256": "6e807111fe1a43000af29f16ee51099857ca253111da88a94c013f23696b63a2",
           "anchors": [
             "#![cfg(feature = \"shearwater\")]"
           ]
@@ -11209,23 +11209,23 @@
       ]
     },
     "shearwater-predator-memory": {
-      "path": "crates/divecomputer-protocol/src/shearwater/predator.rs",
-      "sha256": "1101baf149adf50eb3890472a0441ae7e8960311d0d18abcc6625b57e5ef910c",
+      "path": "crates/divecomputer/src/protocol/shearwater/predator.rs",
+      "sha256": "9717a9d807719791f85226a7205fe85ecfd61d767b1cd06eff8fb0d304dd2a2c",
       "stage": "download",
       "anchors": [
         "pub fn extract_predator(",
         "fn newest_end(",
         "pub(super) fn identity("
       ],
-      "review": "Specification-derived bounded ring extraction, matching opening/closing counters, newest-first records with original identity, fingerprints and callback cancellation. Serial byte order follows the existing block parser; hardware confirmation remains pending.",
+      "review": "Specification-derived bounded ring extraction, matching opening/closing counters, newest-first records with original identity, fingerprints and callback cancellation. Serial byte order follows the existing block parser; hardware confirmation remains pending. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "pub fn extract_predator("
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/src/shearwater/mod.rs",
-          "sha256": "544ea4d4e71db54c33827ccb09a5674579868ea66c17a736f4f690301b3d25aa",
+          "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
+          "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
           "anchors": [
             "mod predator;",
             "pub use predator::extract_predator;"
@@ -11234,15 +11234,15 @@
       ]
     },
     "oceans-s1-download": {
-      "path": "crates/divecomputer-protocol/src/oceans_s1/mod.rs",
-      "sha256": "1bcdfb9d12aaefcb3815663f9a71c33881da8a4e2d14f9c9ff638ff6a326afdb",
+      "path": "crates/divecomputer/src/protocol/oceans_s1/mod.rs",
+      "sha256": "1266fc12a0d4883fe1d00d148d0441a529de96cb213b5ccfd0f1fb369d042504",
       "stage": "download",
       "anchors": [
         "async fn response(",
         "async fn bulk(",
         "pub async fn download("
       ],
-      "review": "Reviewed bounded LF reply and 512-byte block assembly, sequence/complement and CRC validation, phase-specific writes, timestamp fingerprints, cancellation and session poisoning. Five native synthetic session/parser tests pass. Download padding and retry behavior remain unresolved; no device capture.",
+      "review": "Reviewed bounded LF reply and 512-byte block assembly, sequence/complement and CRC validation, phase-specific writes, timestamp fingerprints, cancellation and session poisoning. Five native synthetic session/parser tests pass. Download padding and retry behavior remain unresolved; no device capture. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "async fn response(",
@@ -11251,16 +11251,16 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/src/lib.rs",
-          "sha256": "aeeb24dc3adf499d2e65ccf1d2fa2669aafe37350adee184bcd022e139883bc7",
+          "path": "crates/divecomputer/src/protocol/mod.rs",
+          "sha256": "cbec99aa48adaecfd6c66a5672f205b57b46644f94c147eb6b20dfca7b0427b0",
           "anchors": [
             "#[cfg(feature = \"oceans-s1\")]",
             "pub mod oceans_s1;"
           ]
         },
         {
-          "path": "crates/divecomputer-protocol/Cargo.toml",
-          "sha256": "cb891dfb753a493859a5b5e5cb58d79e07d00a4121481379011db17e170f3d2a",
+          "path": "crates/divecomputer/Cargo.toml",
+          "sha256": "0afe44be6ed9e574d000224e6762bebcf73e44489c6e171f5b892f50fdee77e9",
           "anchors": [
             "oceans-s1 = []"
           ]
@@ -11268,15 +11268,15 @@
       ]
     },
     "oceans-s1-parser": {
-      "path": "crates/divecomputer-protocol/src/oceans_s1/log.rs",
-      "sha256": "16d2b41d98cadca718bbbde73433e804b6f456c80a1679a82d2683b806cdd6e1",
+      "path": "crates/divecomputer/src/protocol/oceans_s1/log.rs",
+      "sha256": "9d2bdfbd1acfab4936b8cf1195d33c87909cf67aae2876fe0f69a7336e616775",
       "stage": "parser",
       "anchors": [
         "pub fn extract(",
         "pub fn parse(",
         "fn parse_header("
       ],
-      "review": "Reviewed text record boundaries, checked decimal/date conversion and sample/continuation expansion limits. Unknown event masks remain vendor events; no recorded hardware fixture or complete semantic parity claim.",
+      "review": "Reviewed text record boundaries, checked decimal/date conversion and sample/continuation expansion limits. Unknown event masks remain vendor events; no recorded hardware fixture or complete semantic parity claim. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "pub fn extract(",
@@ -11285,23 +11285,23 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/src/lib.rs",
-          "sha256": "aeeb24dc3adf499d2e65ccf1d2fa2669aafe37350adee184bcd022e139883bc7",
+          "path": "crates/divecomputer/src/protocol/mod.rs",
+          "sha256": "cbec99aa48adaecfd6c66a5672f205b57b46644f94c147eb6b20dfca7b0427b0",
           "anchors": [
             "#[cfg(feature = \"oceans-s1\")]",
             "pub mod oceans_s1;"
           ]
         },
         {
-          "path": "crates/divecomputer-protocol/Cargo.toml",
-          "sha256": "cb891dfb753a493859a5b5e5cb58d79e07d00a4121481379011db17e170f3d2a",
+          "path": "crates/divecomputer/Cargo.toml",
+          "sha256": "0afe44be6ed9e574d000224e6762bebcf73e44489c6e171f5b892f50fdee77e9",
           "anchors": [
             "oceans-s1 = []"
           ]
         },
         {
-          "path": "crates/divecomputer-protocol/src/oceans_s1/mod.rs",
-          "sha256": "1bcdfb9d12aaefcb3815663f9a71c33881da8a4e2d14f9c9ff638ff6a326afdb",
+          "path": "crates/divecomputer/src/protocol/oceans_s1/mod.rs",
+          "sha256": "1266fc12a0d4883fe1d00d148d0441a529de96cb213b5ccfd0f1fb369d042504",
           "anchors": [
             "mod log;",
             "pub use log::{extract, parse};"
@@ -11311,12 +11311,12 @@
     },
     "oceans-s1-browser": {
       "path": "crates/divecomputer-wasm/src/device/oceans.rs",
-      "sha256": "d795cec73cadbf243278890042c45fc2133cb122454d566618cba7e8ad187cbb",
+      "sha256": "5dc267168c5206af81d849ca362c5e81eee467614aad4786ab813ad3ef898b8a",
       "stage": "transport",
       "anchors": [
         "pub(super) async fn download("
       ],
-      "review": "Reviewed exact registered vendor-app UART roles, acknowledged command default, explicit unacknowledged bulk controls, bounds, metadata and link-drop cleanup. Actual-Wasm synthetic GATT replay, backup and export tests pass. UUID confidence is likely; no hardware validation.",
+      "review": "Reviewed exact registered vendor-app UART roles, acknowledged command default, explicit unacknowledged bulk controls, bounds, metadata and link-drop cleanup. Actual-Wasm synthetic GATT replay, backup and export tests pass. UUID confidence is likely; no hardware validation. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "source-reviewed",
       "functions": [
         "pub(super) async fn download("
@@ -11324,7 +11324,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-wasm/src/device.rs",
-          "sha256": "75ddbb105f5ff01dc581c45b8758aa43441017714f02265c28616a8b1ba5e4c3",
+          "sha256": "be64e2dcfcdc4216169c24d54530690c648f692ce6d3bd4d2b2fad086e284197",
           "anchors": [
             "mod oceans;",
             "\"oceans-s1\" => oceans::download("
@@ -11332,31 +11332,31 @@
         },
         {
           "path": "crates/divecomputer-wasm/Cargo.toml",
-          "sha256": "c452b3dcc68120ec8b103c177bf045d02a1cf07c27049041c0ed9eaf924092e2",
+          "sha256": "abd9173d33cb433f6c2ef10daa70806cee4c49c67540efd1a42f7cfc114e1f68",
           "anchors": [
             "\"oceans-s1\""
           ]
         },
         {
-          "path": "crates/divecomputer-protocol/src/registry.rs",
-          "sha256": "3ab019e6e7abe8eb2168ef0b38dfd2dbf600052c5e0a08037e57110cb1d3c1df",
+          "path": "crates/divecomputer/src/protocol/registry.rs",
+          "sha256": "3e55ea3b7e2eb83cb6ca7e159bc287761e19586f4e5f3799198c237cb70e1972",
           "anchors": [
             "family: Family::OceansS1,",
-            "service: crate::oceans_s1::SERVICE_UUID,"
+            "service: crate::protocol::oceans_s1::SERVICE_UUID,"
           ]
         }
       ]
     },
     "oceans-s1-simulation": {
-      "path": "crates/divecomputer-protocol/tests/oceans_s1.rs",
-      "sha256": "13b8dc2761133b5d4213ecc4a89290fa4f70047014f7bd5637d88976818dfda3",
+      "path": "crates/divecomputer/tests/oceans_s1.rs",
+      "sha256": "d0bf3c8f636654d63dbc52dc4d450ff898a2fab2abd53705477f2e3df72fc370",
       "stage": "replay",
       "anchors": [
         "fn fragmented_blocks_download_and_timestamp_stop()",
         "fn fragmented_lines_coalesced_bulk_tail_and_chunked_commands()",
         "fn corrupt_crc_fails_without_ack_and_prevents_reuse()"
       ],
-      "review": "Specification-derived synthetic inputs, not recorded device traffic. Tests check timestamp stopping, consumer cancellation, chunked writes, fragmented reply lines, preserved bulk tails, bad CRC and poisoning.",
+      "review": "Specification-derived synthetic inputs, not recorded device traffic. Tests check timestamp stopping, consumer cancellation, chunked writes, fragmented reply lines, preserved bulk tails, bad CRC and poisoning. Consolidation review: module paths and imports target the single divecomputer crate; validation scope is unchanged.",
       "validation": "simulated-session",
       "functions": [
         "fn fragmented_blocks_download_and_timestamp_stop()",
@@ -11365,8 +11365,8 @@
       ],
       "registration": [
         {
-          "path": "crates/divecomputer-protocol/tests/oceans_s1.rs",
-          "sha256": "13b8dc2761133b5d4213ecc4a89290fa4f70047014f7bd5637d88976818dfda3",
+          "path": "crates/divecomputer/tests/oceans_s1.rs",
+          "sha256": "d0bf3c8f636654d63dbc52dc4d450ff898a2fab2abd53705477f2e3df72fc370",
           "anchors": [
             "#![cfg(feature = \"oceans-s1\")]"
           ]
@@ -11390,9 +11390,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/atomics_cobalt",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/atomics_cobalt.rs",
+        "source": "crates/divecomputer/src/protocol/atomics_cobalt",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/atomics_cobalt.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11411,9 +11411,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/citizen_aqualand",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/citizen_aqualand.rs",
+        "source": "crates/divecomputer/src/protocol/citizen_aqualand",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/citizen_aqualand.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11432,9 +11432,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/cochran_commander",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/cochran_commander.rs",
+        "source": "crates/divecomputer/src/protocol/cochran_commander",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/cochran_commander.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11453,9 +11453,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/cressi_edy",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/cressi_edy.rs",
+        "source": "crates/divecomputer/src/protocol/cressi_edy",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/cressi_edy.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11474,9 +11474,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/cressi_goa",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/cressi_goa.rs",
+        "source": "crates/divecomputer/src/protocol/cressi_goa",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/cressi_goa.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11495,9 +11495,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/cressi_leonardo",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/cressi_leonardo.rs",
+        "source": "crates/divecomputer/src/protocol/cressi_leonardo",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/cressi_leonardo.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11516,9 +11516,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/deepblu_cosmiq",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/deepblu_cosmiq.rs",
+        "source": "crates/divecomputer/src/protocol/deepblu_cosmiq",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/deepblu_cosmiq.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11537,9 +11537,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/deepsix_excursion",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/deepsix_excursion.rs",
+        "source": "crates/divecomputer/src/protocol/deepsix_excursion",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/deepsix_excursion.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11558,9 +11558,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/diverite_nitekq",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/diverite_nitekq.rs",
+        "source": "crates/divecomputer/src/protocol/diverite_nitekq",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/diverite_nitekq.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11579,9 +11579,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/divesoft_freedom",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/divesoft_freedom.rs",
+        "source": "crates/divecomputer/src/protocol/divesoft_freedom",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/divesoft_freedom.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11600,9 +11600,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/divesystem_idive",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/divesystem_idive.rs",
+        "source": "crates/divecomputer/src/protocol/divesystem_idive",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/divesystem_idive.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11621,9 +11621,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/garmin_descent",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/garmin_descent.rs",
+        "source": "crates/divecomputer/src/protocol/garmin_descent",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/garmin_descent.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11642,9 +11642,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/halcyon_symbios",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/halcyon_symbios.rs",
+        "source": "crates/divecomputer/src/protocol/halcyon_symbios",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/halcyon_symbios.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11663,9 +11663,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/hw_ostc_legacy",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/hw_ostc_legacy.rs",
+        "source": "crates/divecomputer/src/protocol/hw_ostc_legacy",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/hw_ostc_legacy.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11684,9 +11684,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/hw_ostc3",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/hw_ostc3.rs",
+        "source": "crates/divecomputer/src/protocol/hw_ostc3",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/hw_ostc3.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11705,9 +11705,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/liquivision_lynx",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/liquivision_lynx.rs",
+        "source": "crates/divecomputer/src/protocol/liquivision_lynx",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/liquivision_lynx.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11726,9 +11726,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/mares_genius",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/mares_genius.rs",
+        "source": "crates/divecomputer/src/protocol/mares_genius",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/mares_genius.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11747,9 +11747,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/mares_iconhd",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/mares_iconhd.rs",
+        "source": "crates/divecomputer/src/protocol/mares_iconhd",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/mares_iconhd.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11768,9 +11768,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/mares_nemo_puck_darwin",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/mares_nemo_puck_darwin.rs",
+        "source": "crates/divecomputer/src/protocol/mares_nemo_puck_darwin",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/mares_nemo_puck_darwin.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11789,9 +11789,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/mclean_extreme",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/mclean_extreme.rs",
+        "source": "crates/divecomputer/src/protocol/mclean_extreme",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/mclean_extreme.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11822,9 +11822,9 @@
         "No recorded-session replay or complete model/firmware/route attestation."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/oceans_s1",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/oceans_s1.rs",
+        "source": "crates/divecomputer/src/protocol/oceans_s1",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/oceans_s1.rs",
         "evidence_level": "Source-reviewed session, parser and browser route with native and actual-Wasm synthetic replays. Recorded device replay and per-model firmware/route attestations remain absent."
       }
     },
@@ -11843,9 +11843,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/pelagic_atom2",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/pelagic_atom2.rs",
+        "source": "crates/divecomputer/src/protocol/pelagic_atom2",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/pelagic_atom2.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11864,9 +11864,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/pelagic_i330r",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/pelagic_i330r.rs",
+        "source": "crates/divecomputer/src/protocol/pelagic_i330r",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/pelagic_i330r.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11885,9 +11885,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/pelagic_veo250",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/pelagic_veo250.rs",
+        "source": "crates/divecomputer/src/protocol/pelagic_veo250",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/pelagic_veo250.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11906,9 +11906,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/pelagic_vtpro",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/pelagic_vtpro.rs",
+        "source": "crates/divecomputer/src/protocol/pelagic_vtpro",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/pelagic_vtpro.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11927,9 +11927,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/reefnet_sensus",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/reefnet_sensus.rs",
+        "source": "crates/divecomputer/src/protocol/reefnet_sensus",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/reefnet_sensus.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11948,9 +11948,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/seac_screen",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/seac_screen.rs",
+        "source": "crates/divecomputer/src/protocol/seac_screen",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/seac_screen.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -11982,9 +11982,9 @@
         "No captured hardware replay or model-by-model firmware validation."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/shearwater",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/shearwater.rs",
+        "source": "crates/divecomputer/src/protocol/shearwater",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/shearwater.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12003,9 +12003,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/sporasub_sp2",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/sporasub_sp2.rs",
+        "source": "crates/divecomputer/src/protocol/sporasub_sp2",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/sporasub_sp2.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12024,9 +12024,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/suunto_d9",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/suunto_d9.rs",
+        "source": "crates/divecomputer/src/protocol/suunto_d9",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/suunto_d9.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12045,9 +12045,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/suunto_eonsteel",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/suunto_eonsteel.rs",
+        "source": "crates/divecomputer/src/protocol/suunto_eonsteel",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/suunto_eonsteel.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12066,9 +12066,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/suunto_solution_eon",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/suunto_solution_eon.rs",
+        "source": "crates/divecomputer/src/protocol/suunto_solution_eon",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/suunto_solution_eon.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12087,9 +12087,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/suunto_vyper",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/suunto_vyper.rs",
+        "source": "crates/divecomputer/src/protocol/suunto_vyper",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/suunto_vyper.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12108,9 +12108,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/tecdiving_divecomputereu",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/tecdiving_divecomputereu.rs",
+        "source": "crates/divecomputer/src/protocol/tecdiving_divecomputereu",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/tecdiving_divecomputereu.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12129,9 +12129,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/tusa_dc_solar_link",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/tusa_dc_solar_link.rs",
+        "source": "crates/divecomputer/src/protocol/tusa_dc_solar_link",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/tusa_dc_solar_link.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12150,9 +12150,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/uwatec_aladin_memomouse",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/uwatec_aladin_memomouse.rs",
+        "source": "crates/divecomputer/src/protocol/uwatec_aladin_memomouse",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/uwatec_aladin_memomouse.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12171,9 +12171,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/uwatec_smart",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/uwatec_smart.rs",
+        "source": "crates/divecomputer/src/protocol/uwatec_smart",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/uwatec_smart.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12192,9 +12192,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/xdeep_black",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/xdeep_black.rs",
+        "source": "crates/divecomputer/src/protocol/xdeep_black",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/xdeep_black.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     },
@@ -12213,9 +12213,9 @@
         "No reviewed executable implementation or model-route evidence in this baseline."
       ],
       "implementation": {
-        "source": "crates/divecomputer-protocol/src/zeagle_n2ition3",
-        "registration": "crates/divecomputer-protocol/src/lib.rs",
-        "synthetic_tests": "crates/divecomputer-protocol/tests/zeagle_n2ition3.rs",
+        "source": "crates/divecomputer/src/protocol/zeagle_n2ition3",
+        "registration": "crates/divecomputer/src/protocol/mod.rs",
+        "synthetic_tests": "crates/divecomputer/tests/zeagle_n2ition3.rs",
         "evidence_level": "Registered implementation with synthetic test coverage; complete source review, recorded device replay and per-model route attestations remain separate requirements."
       }
     }
@@ -13590,126 +13590,126 @@
       "source": "garmin-models",
       "line": 36,
       "family": "garmin-descent",
-      "model": "Descent™ G1 / G1 Solar",
+      "model": "Descent\u2122 G1 / G1 Solar",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 37,
       "family": "garmin-descent",
-      "model": "Descent™ G2",
+      "model": "Descent\u2122 G2",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 38,
       "family": "garmin-descent",
-      "model": "Descent™ Mk1",
+      "model": "Descent\u2122 Mk1",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 39,
       "family": "garmin-descent",
-      "model": "Descent™ Mk1 APAC",
+      "model": "Descent\u2122 Mk1 APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 40,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2(i)",
+      "model": "Descent\u2122 Mk2(i)",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 41,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2(i) APAC",
+      "model": "Descent\u2122 Mk2(i) APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 42,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2 S",
+      "model": "Descent\u2122 Mk2 S",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 43,
       "family": "garmin-descent",
-      "model": "Descent™ Mk2 S APAC",
+      "model": "Descent\u2122 Mk2 S APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 44,
       "family": "garmin-descent",
-      "model": "Descent™ Mk3(i) 43mm",
+      "model": "Descent\u2122 Mk3(i) 43mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 45,
       "family": "garmin-descent",
-      "model": "Descent™ Mk3(i) 51mm",
+      "model": "Descent\u2122 Mk3(i) 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 46,
       "family": "garmin-descent",
-      "model": "Descent™ X50i",
+      "model": "Descent\u2122 X50i",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 47,
       "family": "garmin-descent",
-      "model": "fēnix® 8 43mm",
+      "model": "f\u0113nix\u00ae 8 43mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 48,
       "family": "garmin-descent",
-      "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm APAC",
+      "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 49,
       "family": "garmin-descent",
-      "model": "fēnix® 8 47mm / 51mm / tactix® 8 47mm / 51mm / quatix® 8 47mm / 51mm",
+      "model": "f\u0113nix\u00ae 8 47mm / 51mm / tactix\u00ae 8 47mm / 51mm / quatix\u00ae 8 47mm / 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 50,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Pro 47mm / 51mm / MicroLED / quatix® 8 Pro 47mm / 51mm",
+      "model": "f\u0113nix\u00ae 8 Pro 47mm / 51mm / MicroLED / quatix\u00ae 8 Pro 47mm / 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 51,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Solar 47mm",
+      "model": "f\u0113nix\u00ae 8 Solar 47mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 52,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm APAC",
+      "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm APAC",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {
       "source": "garmin-models",
       "line": 53,
       "family": "garmin-descent",
-      "model": "fēnix® 8 Solar 51mm / tactix® 8 Solar 51mm",
+      "model": "f\u0113nix\u00ae 8 Solar 51mm / tactix\u00ae 8 Solar 51mm",
       "finding": "No exact case-insensitive model label in Devices section; grouped name or alias requires review."
     },
     {

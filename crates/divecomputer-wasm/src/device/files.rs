@@ -1,9 +1,9 @@
 //! Mounted-device directory selections using the same pure parsers and backup format.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit, metadata::files::black_record};
 use core::ops::ControlFlow;
-use divecomputer_core::{Error, Result, dive::RawDive, transport::storage::FileStore};
-use divecomputer_protocol::{divesoft_freedom, garmin_descent, xdeep_black};
-use divecomputer_transport::web::WebFileStore;
+use divecomputer::protocol::{divesoft_freedom, garmin_descent, xdeep_black};
+use divecomputer::transport::web::WebFileStore;
+use divecomputer::{Error, Result, dive::RawDive, transport::storage::FileStore};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 

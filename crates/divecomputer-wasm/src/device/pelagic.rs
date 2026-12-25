@@ -1,8 +1,8 @@
 //! Pelagic browser carriage selection and download metadata.
 use super::{DownloadedIdentity, RawMetadata, emit};
 use core::fmt::Write;
-use divecomputer_protocol::pelagic_atom2::{self, Atom2, Atom2Link, BleLink, Carriage, VtxLink};
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::protocol::pelagic_atom2::{self, Atom2, Atom2Link, BleLink, Carriage, VtxLink};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -18,17 +18,13 @@ impl Atom2Link for Link {
             Self::Raw(link) => link.carriage(),
         }
     }
-    async fn exchange(
-        &mut self,
-        command: &[u8],
-        length: usize,
-    ) -> divecomputer_core::Result<Vec<u8>> {
+    async fn exchange(&mut self, command: &[u8], length: usize) -> divecomputer::Result<Vec<u8>> {
         match self {
             Self::Wrapped(link) => link.exchange(command, length).await,
             Self::Raw(link) => link.exchange(command, length).await,
         }
     }
-    async fn purge(&mut self) -> divecomputer_core::Result<()> {
+    async fn purge(&mut self) -> divecomputer::Result<()> {
         match self {
             Self::Wrapped(link) => link.purge().await,
             Self::Raw(link) => link.purge().await,

@@ -1,7 +1,7 @@
 //! Cressi BLE role discovery, characteristic identity and streaming raw backups.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, contexts, emit};
-use divecomputer_protocol::cressi_goa::{BleSession, Identity};
-use divecomputer_transport::web::WebClock;
+use divecomputer::protocol::cressi_goa::{BleSession, Identity};
+use divecomputer::transport::web::WebClock;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -16,7 +16,7 @@ pub(super) async fn download(
     if fingerprint.is_some_and(|value| value.len() != 6) {
         return Err(JsError::new("Cressi fingerprint must contain six bytes"));
     }
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "cressi-goa")
         .ok_or_else(|| JsError::new("Missing Cressi GATT carriage"))?;

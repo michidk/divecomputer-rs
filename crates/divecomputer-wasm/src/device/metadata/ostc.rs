@@ -1,5 +1,5 @@
 //! Explicit OSTC interpretations retained in raw browser backups.
-use divecomputer_protocol::hw_ostc3;
+use divecomputer::protocol::hw_ostc3;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

@@ -1,8 +1,8 @@
 //! USB HID application routes with awaited browser device cleanup.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, contexts, emit};
-use divecomputer_core::{Error, transport::PacketLink};
-use divecomputer_protocol::{suunto_eonsteel as eon, uwatec_smart as smart};
-use divecomputer_transport::web::{HidReports, WebClock, WebHidLink};
+use divecomputer::protocol::{suunto_eonsteel as eon, uwatec_smart as smart};
+use divecomputer::transport::web::{HidReports, WebClock, WebHidLink};
+use divecomputer::{Error, transport::PacketLink};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::HidDevice;

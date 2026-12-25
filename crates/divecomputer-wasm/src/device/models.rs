@@ -1,15 +1,15 @@
 //! Typed reconstruction of model-dependent parser inputs from saved metadata.
 use super::RawMetadata;
-use divecomputer_core::{Error, Result, dive::Dive};
-use divecomputer_protocol::{
+use divecomputer::protocol::{
     cressi_edy, cressi_leonardo, registry::Family, sporasub_sp2, suunto_vyper,
 };
+use divecomputer::{Error, Result, dive::Dive};
 
 pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Result<Dive> {
     match family {
-        Family::OceansS1 => divecomputer_protocol::oceans_s1::parse(data, 100_000),
+        Family::OceansS1 => divecomputer::protocol::oceans_s1::parse(data, 100_000),
         Family::PelagicI330R => super::i330r::parse(metadata, data),
-        Family::SeacScreen => divecomputer_protocol::seac_screen::parse(
+        Family::SeacScreen => divecomputer::protocol::seac_screen::parse(
             data,
             u32::from(
                 metadata
@@ -17,24 +17,24 @@ pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Resu
                     .ok_or(Error::Unsupported("Seac backup requires modelCode"))?,
             ),
         ),
-        Family::PelagicVeo250 => divecomputer_protocol::pelagic_veo250::parse(
+        Family::PelagicVeo250 => divecomputer::protocol::pelagic_veo250::parse(
             data,
-            divecomputer_protocol::pelagic_veo250::Model::from_code(
+            divecomputer::protocol::pelagic_veo250::Model::from_code(
                 metadata
                     .model_code
                     .ok_or(Error::Unsupported("Veo backup requires modelCode"))?,
             )?,
         ),
-        Family::PelagicVtpro => divecomputer_protocol::pelagic_vtpro::parse(
+        Family::PelagicVtpro => divecomputer::protocol::pelagic_vtpro::parse(
             data,
-            divecomputer_protocol::pelagic_vtpro::Model::from_code(
+            divecomputer::protocol::pelagic_vtpro::Model::from_code(
                 metadata
                     .model_code
                     .ok_or(Error::Unsupported("VT backup requires modelCode"))?,
             )?,
         ),
-        Family::SuuntoD9 => divecomputer_protocol::suunto_d9::parse(
-            divecomputer_protocol::suunto_d9::Model::new(
+        Family::SuuntoD9 => divecomputer::protocol::suunto_d9::parse(
+            divecomputer::protocol::suunto_d9::Model::new(
                 metadata
                     .model_code
                     .and_then(|code| u8::try_from(code).ok())

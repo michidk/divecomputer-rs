@@ -315,57 +315,21 @@ dependencies = [
 name = "divecomputer"
 version = "0.2.0"
 dependencies = [
- "divecomputer-core",
- "divecomputer-export",
- "divecomputer-protocol",
- "divecomputer-transport",
- "divejson",
-]
-
-[[package]]
-name = "divecomputer-core"
-version = "0.2.0"
-dependencies = [
- "crc",
- "jiff",
- "serde",
- "thiserror",
-]
-
-[[package]]
-name = "divecomputer-export"
-version = "0.2.0"
-dependencies = [
- "divecomputer-core",
- "divecomputer-protocol",
- "divejson",
- "insta",
- "thiserror",
- "uuid",
-]
-
-[[package]]
-name = "divecomputer-protocol"
-version = "0.2.0"
-dependencies = [
- "divecomputer-core",
- "jiff",
-]
-
-[[package]]
-name = "divecomputer-transport"
-version = "0.2.0"
-dependencies = [
  "async-io",
  "blocking",
  "btleplug",
- "divecomputer-core",
+ "crc",
+ "divejson",
  "futures-util",
  "hidapi",
+ "insta",
+ "jiff",
  "js-sys",
  "nusb",
+ "serde",
  "serial2",
  "socket2",
+ "thiserror",
  "tokio",
  "uuid",
  "wasm-bindgen",
@@ -379,10 +343,7 @@ dependencies = [
 name = "divecomputer-wasm"
 version = "0.2.0"
 dependencies = [
- "divecomputer-core",
- "divecomputer-export",
- "divecomputer-protocol",
- "divecomputer-transport",
+ "divecomputer",
  "divejson",
  "jiff",
  "js-sys",

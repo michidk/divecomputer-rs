@@ -25,20 +25,15 @@ code; see [Clean-room rules](#clean-room-rules).
   - `transports/`: serial and USB-serial chips, USB HID, raw USB, Bluetooth classic, BLE,
     IrDA, USB storage and MTP
   - `families/`: one document per protocol family, plus `README.md` index
-- `crates/`: Cargo workspace members. Today `divecomputer-core` (checksums, SLIP,
-  errors, transport traits, raw dives, the parsed dive model and units),
-  `divecomputer-protocol` (Shearwater download and log parser),
-  `divecomputer-transport` (Web Bluetooth and a browser clock), `divecomputer-export`
-  (DiveJSON export of the dive model, through the `divejson` crate),
-  `divecomputer-wasm` (JavaScript bindings and a test page in `www/`) and `divecomputer`
-  (application facade with optional families, transports and export). These Rust
-  libraries are released together; only `divecomputer-wasm` remains `publish = false`.
-  The other crates in ARCHITECTURE.md are added as they are built. `divejson` and its `uddf` dependency use published crates.io
-  releases; no sibling checkouts are required.
-  Browser-only code is gated on `all(target_arch = "wasm32", target_os = "unknown")`.
-  Protocol integration tests live in `crates/<crate>/tests/`. Workspace-wide settings
-  live in the root `Cargo.toml` (`[workspace.package]`, `[workspace.dependencies]`,
-  `[workspace.lints]`), `clippy.toml`, `rust-toolchain.toml` and `deny.toml`.
+- `crates/`: two Cargo workspace members. `divecomputer` is the single publishable
+  Rust crate. Its `src/` contains the shared model, units, codecs and errors;
+  `src/protocol/` contains family modules and registry; `src/transport/` contains
+  shared traits and optional native/browser backends; `src/export/` contains export.
+  Integration tests live in `crates/divecomputer/tests/`. `divecomputer-wasm` remains
+  `publish = false` and supplies JavaScript bindings and browser tools. It consumes
+  the same `divecomputer` APIs. Browser-only code is gated on
+  `all(target_arch = "wasm32", target_os = "unknown")`. Workspace settings live in
+  root `Cargo.toml`, `clippy.toml`, `rust-toolchain.toml` and `deny.toml`.
 - `.github/workflows/`:
   - Managed by Orcastrate from `michidk/workflows` (frontmatter at the top; never edit
     below it by hand, change the template or its `params` instead): `ci.yml` (Test &
@@ -60,17 +55,10 @@ code; see [Clean-room rules](#clean-room-rules).
 4. The published release triggers **Publish to crates.io** (`publish-cratesio.yml`)
    through crates.io Trusted Publishing.
 
-The coordinated crate release order is `divecomputer-core`, `divecomputer-protocol`,
-`divecomputer-transport`, `divecomputer-export`, then `divecomputer`. Every package needs
-its own crates.io Trusted Publisher for this repository's `publish-cratesio.yml`
-workflow and `publish-crates.io` environment, including pending publishers for new
-crate names. Configure those before running the release. The Wasm bindings are not
-part of the crates.io release.
-
-When a new crate becomes publishable, add its manifest to `manifest_paths` in the
-frontmatter of `bump-version.yml`, `release.yml` and `publish-cratesio.yml`, in
-dependency order (libraries before the crates that depend on them), and configure its
-Trusted Publisher on crates.io.
+Only `crates/divecomputer/Cargo.toml` belongs in `manifest_paths` in the three release
+workflow headers. The crate needs one crates.io Trusted Publisher for this repository's
+`publish-cratesio.yml` workflow and `publish-crates.io` environment, including a pending
+publisher before its first release. The Wasm bindings are not published to crates.io.
 
 ## Working style
 
@@ -89,7 +77,7 @@ Trusted Publisher on crates.io.
 Pull request titles are checked by CI against the same format.
 
 - Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `style`, `test`, `build`, `ci`, `chore`
-- Scopes: a crate without its prefix (`core`, `protocol`, `transport`, `export`, `wasm`,
+- Scopes: a module or concern (`core`, `protocol`, `transport`, `export`, `wasm`,
   `cli`), a family module or document name (`shearwater`, `suunto-eonsteel`,
   `pelagic-atom2`), or `spec` for cross-cutting specification changes.
 - Examples: `docs(shearwater): document log version 14 sample fields`,
@@ -135,14 +123,14 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first. The rules below make it concrete.
 
 ### Structure and duplication
 
-- Each concern exists exactly once. Before writing a helper, search `divecomputer-core`
-  for it. If two families need the same logic, move it to core rather than copying it.
+- Each concern exists exactly once. Before writing a helper, search the shared modules in `divecomputer`
+  for it. If two families need the same logic, move it to a shared module rather than copying it.
   Typical shared pieces: CRCs and sums, SLIP/HDLC/COBS framing, BCD and packed date
   decoding, ring-buffer walking, paged memory reads with caching, BLE chunking.
 - Use the `crc` crate's algorithms for CRCs instead of hand-written loops, and name them
   after the spec's anchors.
-- Protocol code depends only on transport **traits** from core. It must not import
-  `divecomputer-transport`, `web-sys`, `nusb`, `btleplug` or any runtime.
+- Protocol code uses only shared transport **traits**. It must not import concrete
+  `transport::native` or `transport::web` backends, `web-sys`, `nusb`, `btleplug` or any runtime.
 - Download (async, transport-bound) and parsing (sync, pure) are separate functions. A
   parser takes bytes and returns the dive model; it never performs I/O.
 - Model-specific differences are data (tables of layouts, offsets and scale factors), not
@@ -152,14 +140,15 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first. The rules below make it concrete.
 
 ### Idiomatic Rust
 
-- Edition 2024, stable toolchain, `#![forbid(unsafe_code)]` in every crate except where a
+- Edition 2024, stable toolchain, `#![deny(unsafe_code)]` in `divecomputer`, with its sole scoped exception where a
   platform backend genuinely needs `unsafe` (justify it in a `// SAFETY:` comment).
-- `core`, `protocol` and `export` are `no_std` + `alloc`. Do not add `std` to them.
+- `divecomputer` is `no_std` + `alloc` without the `std` feature. Keep the shared
+  model, codecs, protocols and export independent of `std`.
 - Make invalid states unrepresentable: newtypes for units and identifiers, enums instead
   of booleans and magic numbers, builders or typed configs for transport settings.
 - No `unwrap`, `expect`, indexing that can panic, or integer overflow on device input.
   Use checked arithmetic and `get(..)`; return an error that names the field or offset.
-- Errors: one `thiserror` enum per crate, `#[non_exhaustive]`, variants that let callers
+- Errors: one `thiserror` enum per error boundary (root and export), `#[non_exhaustive]`, variants that let callers
   decide (timeout vs checksum vs protocol violation vs unsupported model).
 - Public items have doc comments that state units, ranges and failure cases. Each public
   module and each family module has a top-level doc comment linking its spec document.
@@ -182,7 +171,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first. The rules below make it concrete.
   tests (`insta`). New fixtures go under the protocol's test directory with a short
   README naming device, firmware and what the session covers.
 - Every parser and framing decoder has a fuzz target.
-- Tests for `core`, `protocol` and `export` also run on `wasm32-unknown-unknown`.
+- Tests for the shared model, codecs, protocols and export also run on `wasm32-unknown-unknown`.
 
 ## Development checks
 
@@ -195,7 +184,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings  # .cargo/config.toml adds --cfg=web_sys_unstable_apis
 CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime cargo test --workspace --target wasm32-wasip1
-cargo build -p divecomputer-core -p divecomputer-protocol -p divecomputer-export --target thumbv7em-none-eabihf
+cargo build -p divecomputer --no-default-features --features all-protocols,export,serde --target thumbv7em-none-eabihf
 cargo deny check
 
 # Documentation

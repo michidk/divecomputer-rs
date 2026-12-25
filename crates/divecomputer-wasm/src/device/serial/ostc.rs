@@ -1,8 +1,8 @@
 //! Legacy dumps and generation-selected hwOS serial downloads.
 use super::Download;
 use crate::device::ParserContext;
-use divecomputer_protocol::{hw_ostc_legacy, hw_ostc3};
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::protocol::{hw_ostc_legacy, hw_ostc3};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

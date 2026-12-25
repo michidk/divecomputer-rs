@@ -1,6 +1,6 @@
 //! Parsing context retained with browser raw backups.
-use divecomputer_core::{Error, dive::Dive};
-use divecomputer_protocol::pelagic_atom2;
+use divecomputer::protocol::pelagic_atom2;
+use divecomputer::{Error, dive::Dive};
 use serde::{Deserialize, Serialize};
 
 pub(crate) mod aladin;
@@ -148,7 +148,7 @@ impl ParserContext {
             Self::Uwatec { .. } => "uwatec-smart",
         }
     }
-    fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer_core::Result<Dive> {
+    fn parse(self, data: &[u8], metadata: &RawMetadata) -> divecomputer::Result<Dive> {
         Ok(match self {
             Self::Pelagic {
                 logbook: PelagicLogbook::I450tFreedive,
@@ -167,14 +167,16 @@ impl ParserContext {
                 helo2_extra_block,
                 extended_gas_event,
             } => parse_d9(metadata, data, helo2_extra_block, extended_gas_event)?,
-            Self::Solar { model, markers, .. } => divecomputer_protocol::tusa_dc_solar_link::parse(
+            Self::Solar { model, markers, .. } => {
+                divecomputer::protocol::tusa_dc_solar_link::parse(
+                    data,
+                    model.protocol(),
+                    markers.protocol(),
+                )?
+            }
+            Self::Cobalt { density_kg_m3, .. } => divecomputer::protocol::atomics_cobalt::parse(
                 data,
-                model.protocol(),
-                markers.protocol(),
-            )?,
-            Self::Cobalt { density_kg_m3, .. } => divecomputer_protocol::atomics_cobalt::parse(
-                data,
-                &divecomputer_protocol::atomics_cobalt::Context::new(density_kg_m3)?,
+                &divecomputer::protocol::atomics_cobalt::Context::new(density_kg_m3)?,
             )?,
             Self::Black { timing } => files::parse_black(data, timing)?,
             Self::Divesoft { tail, route } => {
@@ -195,17 +197,17 @@ impl ParserContext {
                 epoch,
                 write_head,
                 emc_cycle,
-            } => divecomputer_protocol::cochran_commander::parse(
+            } => divecomputer::protocol::cochran_commander::parse(
                 data,
                 &cochran::context(metadata.model_code, epoch, write_head, emc_cycle)?,
             )?,
-            Self::MaresMemory { model } => divecomputer_protocol::mares_iconhd::parse(
+            Self::MaresMemory { model } => divecomputer::protocol::mares_iconhd::parse(
                 data,
-                &divecomputer_protocol::mares_iconhd::Context::new(model.protocol()),
+                &divecomputer::protocol::mares_iconhd::Context::new(model.protocol()),
             )?,
-            Self::MaresLegacy { variant } => divecomputer_protocol::mares_nemo_puck_darwin::parse(
+            Self::MaresLegacy { variant } => divecomputer::protocol::mares_nemo_puck_darwin::parse(
                 data,
-                divecomputer_protocol::mares_nemo_puck_darwin::Context::new(
+                divecomputer::protocol::mares_nemo_puck_darwin::Context::new(
                     variant.protocol(),
                     metadata
                         .model_code
@@ -216,13 +218,13 @@ impl ParserContext {
                 ),
             )?,
             Self::OstcLegacy { options } => {
-                divecomputer_protocol::hw_ostc_legacy::parse(data, options.protocol())?
+                divecomputer::protocol::hw_ostc_legacy::parse(data, options.protocol())?
             }
             Self::Ostc {
                 generation,
                 options,
                 ..
-            } => divecomputer_protocol::hw_ostc3::parse_with_options(
+            } => divecomputer::protocol::hw_ostc3::parse_with_options(
                 generation.log(),
                 data,
                 options.protocol(),
@@ -263,7 +265,7 @@ pub(crate) struct RawMetadata {
 }
 
 impl RawMetadata {
-    pub(crate) fn parse(&self, data: &[u8]) -> divecomputer_core::Result<Dive> {
+    pub(crate) fn parse(&self, data: &[u8]) -> divecomputer::Result<Dive> {
         let family = self.checked_family()?;
         let mut dive = if let Some(context) = self.parser_context {
             context.parse(data, self)?
@@ -276,20 +278,20 @@ impl RawMetadata {
         Ok(dive)
     }
 
-    pub(crate) fn parse_many(&self, data: &[u8]) -> divecomputer_core::Result<Vec<Dive>> {
+    pub(crate) fn parse_many(&self, data: &[u8]) -> divecomputer::Result<Vec<Dive>> {
         if self.family != "garmin-descent" {
             return Ok(vec![self.parse(data)?]);
         }
         self.checked_family()?;
-        let mut dives = divecomputer_protocol::garmin_descent::parse_dives(data, 4096)?;
+        let mut dives = divecomputer::protocol::garmin_descent::parse_dives(data, 4096)?;
         for dive in &mut dives {
             self.apply_serial(dive)?;
         }
         Ok(dives)
     }
 
-    fn checked_family(&self) -> divecomputer_core::Result<divecomputer_protocol::registry::Family> {
-        let family = divecomputer_protocol::registry::Family::from_id(&self.family)?;
+    fn checked_family(&self) -> divecomputer::Result<divecomputer::protocol::registry::Family> {
+        let family = divecomputer::protocol::registry::Family::from_id(&self.family)?;
         if self
             .parser_context
             .as_ref()
@@ -302,7 +304,7 @@ impl RawMetadata {
         Ok(family)
     }
 
-    fn apply_serial(&self, dive: &mut Dive) -> divecomputer_core::Result<()> {
+    fn apply_serial(&self, dive: &mut Dive) -> divecomputer::Result<()> {
         if let Some(serial) = &self.serial {
             if serial.is_empty()
                 || dive.device.serial.as_ref().is_some_and(|recorded| {
@@ -327,27 +329,23 @@ fn parse_d9(
     data: &[u8],
     helo2_extra_block: bool,
     extended_gas_event: Option<bool>,
-) -> divecomputer_core::Result<Dive> {
+) -> divecomputer::Result<Dive> {
     let code = metadata
         .model_code
         .and_then(|code| u8::try_from(code).ok())
         .ok_or(Error::Unsupported("D9 backup requires an 8-bit modelCode"))?;
-    divecomputer_protocol::suunto_d9::parse_with_options(
-        divecomputer_protocol::suunto_d9::Model::new(code)?,
+    divecomputer::protocol::suunto_d9::parse_with_options(
+        divecomputer::protocol::suunto_d9::Model::new(code)?,
         data,
-        divecomputer_protocol::suunto_d9::ParseOptions {
+        divecomputer::protocol::suunto_d9::ParseOptions {
             helo2_extra_block,
             extended_gas_event,
         },
     )
 }
 
-fn parse_idive(
-    metadata: &RawMetadata,
-    firmware: u32,
-    data: &[u8],
-) -> divecomputer_core::Result<Dive> {
-    let identity = divecomputer_protocol::divesystem_idive::Identity::new(
+fn parse_idive(metadata: &RawMetadata, firmware: u32, data: &[u8]) -> divecomputer::Result<Dive> {
+    let identity = divecomputer::protocol::divesystem_idive::Identity::new(
         metadata
             .model_code
             .ok_or(Error::Unsupported("Ratio backups require modelCode"))?,
@@ -358,11 +356,11 @@ fn parse_idive(
             .and_then(|s| s.parse().ok())
             .ok_or(Error::Unsupported("Ratio backups require a decimal serial"))?,
     )?;
-    divecomputer_protocol::divesystem_idive::parse(data, &identity)
+    divecomputer::protocol::divesystem_idive::parse(data, &identity)
 }
 
-fn parse_legacy_suunto(model: LegacySuuntoModel, data: &[u8]) -> divecomputer_core::Result<Dive> {
-    use divecomputer_protocol::suunto_solution_eon::{Model, parse};
+fn parse_legacy_suunto(model: LegacySuuntoModel, data: &[u8]) -> divecomputer::Result<Dive> {
+    use divecomputer::protocol::suunto_solution_eon::{Model, parse};
     parse(
         match model {
             LegacySuuntoModel::Solution => Model::Solution,
@@ -372,7 +370,7 @@ fn parse_legacy_suunto(model: LegacySuuntoModel, data: &[u8]) -> divecomputer_co
     )
 }
 
-fn parse_pelagic(metadata: &RawMetadata, data: &[u8]) -> divecomputer_core::Result<Dive> {
+fn parse_pelagic(metadata: &RawMetadata, data: &[u8]) -> divecomputer::Result<Dive> {
     let model = metadata
         .model_code
         .ok_or(Error::Unsupported("Pelagic records require modelCode"))?;

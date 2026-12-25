@@ -1,9 +1,9 @@
 //! Paced Cochran commands and model-specific baud changes over Web Serial.
 use super::Download;
 use crate::device::{ParserContext, metadata::cochran};
-use divecomputer_core::Error;
-use divecomputer_protocol::cochran_commander::Session;
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::Error;
+use divecomputer::protocol::cochran_commander::Session;
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

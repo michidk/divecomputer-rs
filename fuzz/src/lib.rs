@@ -1,6 +1,6 @@
 //! Bounded parser fuzz entry points. Context bytes are synthetic host choices.
 //! They are not device captures or evidence of model compatibility.
-use divecomputer_protocol::{self as protocol, registry::Parser};
+use divecomputer::protocol::{self as protocol, registry::Parser};
 
 /// Canonical families, matching the pinned specification inventory.
 pub const FAMILIES: &[&str] = &[

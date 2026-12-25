@@ -98,7 +98,7 @@ family continue to use the Shearwater parser.
 
 Each downloaded dive carries `dive`, the parsed dive as a plain object, or `parseError`
 when parsing failed. Parsed dives use the `snake_case` field names of the Rust model in
-`divecomputer-core`, depths in metres, temperatures in °C, pressures in bar, gas shares
+`divecomputer`, depths in metres, temperatures in °C, pressures in bar, gas shares
 in percent, times in milliseconds and `null` for unknown values.
 
 Licensed under either of Apache License, Version 2.0 or MIT license at your option.

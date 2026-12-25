@@ -1,9 +1,9 @@
 //! Version-selected fixed/variable BLE carriages for Mares object downloads.
 use super::metadata::mares::MemoryModel;
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use divecomputer_core::transport::{PacketLink, PacketStream};
-use divecomputer_protocol::{mares_genius as genius, mares_iconhd};
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::protocol::{mares_genius as genius, mares_iconhd};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::transport::{PacketLink, PacketStream};
 use genius::ObjectTransport;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
@@ -25,7 +25,7 @@ impl ObjectTransport for Carriage {
         command: u8,
         payload: &[u8],
         length: usize,
-    ) -> divecomputer_core::Result<Vec<u8>> {
+    ) -> divecomputer::Result<Vec<u8>> {
         match self {
             Self::Fixed(link) => link.exchange(command, payload, length).await,
             Self::Variable(link) => link.exchange(command, payload, length).await,
@@ -134,7 +134,7 @@ async fn download_memory(
     );
     let flash = if product.name() == "Quad" {
         if let Ok(bytes) = command.exchange(0xb3, &[], 4).await {
-            Some(divecomputer_core::bytes::Reader::new(&bytes).u32_le(0)?)
+            Some(divecomputer::bytes::Reader::new(&bytes).u32_le(0)?)
         } else {
             // A failed exchange poisons the wire. Reconnect before using the
             // specified small-flash fallback so late response bytes cannot leak.

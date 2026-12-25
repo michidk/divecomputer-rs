@@ -1,7 +1,7 @@
 //! Divesoft BLE framing with preserved version identity and opaque fingerprints.
 use super::metadata::files::{DivesoftRoute, PointTail, divesoft_version};
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use divecomputer_protocol::divesoft_freedom::Session;
+use divecomputer::protocol::divesoft_freedom::Session;
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -17,7 +17,7 @@ pub(super) async fn download(
         .map(<[u8; 20]>::try_from)
         .transpose()
         .map_err(|_| JsError::new("Divesoft BLE fingerprint must contain twenty bytes"))?;
-    let profile = divecomputer_protocol::registry::BLE_PROFILES
+    let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "divesoft-freedom")
         .ok_or_else(|| JsError::new("Missing Divesoft GATT carriage"))?;

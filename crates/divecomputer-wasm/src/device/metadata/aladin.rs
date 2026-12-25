@@ -1,6 +1,6 @@
 //! Host/device clock correlation for direct Aladin and Memomouse records.
-use divecomputer_core::{Error, Result, dive::Dive};
-use divecomputer_protocol::uwatec_aladin_memomouse::{ClockCorrelation, parse};
+use divecomputer::protocol::uwatec_aladin_memomouse::{ClockCorrelation, parse};
+use divecomputer::{Error, Result, dive::Dive};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

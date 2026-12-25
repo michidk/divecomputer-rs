@@ -1,7 +1,7 @@
 //! The two legacy Oceanic cable protocols with identity retained for backup parsing.
 use super::Download;
-use divecomputer_protocol::{pelagic_veo250, pelagic_vtpro};
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::protocol::{pelagic_veo250, pelagic_vtpro};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

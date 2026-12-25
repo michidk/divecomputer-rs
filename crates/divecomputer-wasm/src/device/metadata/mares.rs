@@ -1,5 +1,5 @@
 //! Explicit Mares layouts retained when the wire cannot identify the product.
-use divecomputer_protocol::{mares_iconhd as memory, mares_nemo_puck_darwin as legacy};
+use divecomputer::protocol::{mares_iconhd as memory, mares_nemo_puck_darwin as legacy};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -17,7 +17,7 @@ pub(crate) enum MemoryModel {
     SmartApnea,
 }
 impl MemoryModel {
-    pub(crate) fn from_protocol(model: memory::Model) -> divecomputer_core::Result<Self> {
+    pub(crate) fn from_protocol(model: memory::Model) -> divecomputer::Result<Self> {
         Ok(match model {
             memory::Model::IconHd => Self::IconHd,
             memory::Model::IconHdNet => Self::IconHdNet,
@@ -29,7 +29,7 @@ impl MemoryModel {
             memory::Model::Smart => Self::Smart,
             memory::Model::SmartAir => Self::SmartAir,
             memory::Model::SmartApnea => Self::SmartApnea,
-            _ => return Err(divecomputer_core::Error::Unsupported("Mares memory model")),
+            _ => return Err(divecomputer::Error::Unsupported("Mares memory model")),
         })
     }
     pub(crate) const fn protocol(self) -> memory::Model {

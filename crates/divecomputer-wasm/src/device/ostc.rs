@@ -1,14 +1,14 @@
 //! Credit-controlled OSTC Bluetooth downloads with explicit record interpretation.
 use super::{DownloadedIdentity, ParserContext, RawMetadata, emit};
-use divecomputer_core::{Error, Result};
-use divecomputer_protocol::{
+use divecomputer::protocol::{
     hw_ostc3::{
         self,
         ble::{CreditStream, SubscribedChannels},
     },
     registry::BleRoles,
 };
-use divecomputer_transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::transport::web::{WebBluetoothLink, WebClock};
+use divecomputer::{Error, Result};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::BluetoothDevice;
@@ -101,7 +101,7 @@ async fn connect(
     } else {
         server.connect().await.map_err(browser_error)?
     };
-    for profile in divecomputer_protocol::registry::BLE_PROFILES
+    for profile in divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .filter(|profile| profile.family.id() == "hw-ostc3")
     {

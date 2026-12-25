@@ -1,14 +1,14 @@
 //! Family-aware serial sessions over the user-selected browser port.
 use super::{DownloadedIdentity, RawMetadata, emit};
-use divecomputer_core::{
-    Error,
-    transport::{SerialControl, SerialSettings},
-};
-use divecomputer_protocol::{
+use divecomputer::protocol::{
     citizen_aqualand, diverite_nitekq, mclean_extreme, pelagic_atom2, tecdiving_divecomputereu,
     zeagle_n2ition3,
 };
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
+use divecomputer::{
+    Error,
+    transport::{SerialControl, SerialSettings},
+};
 use js_sys::{Array, Function};
 use wasm_bindgen::prelude::*;
 use web_sys::SerialPort;
@@ -83,7 +83,7 @@ struct Download<'a> {
     callback_error: &'a mut Option<JsValue>,
 }
 impl Download<'_> {
-    fn emit(&mut self, raw: &divecomputer_core::dive::RawDive) -> core::ops::ControlFlow<()> {
+    fn emit(&mut self, raw: &divecomputer::dive::RawDive) -> core::ops::ControlFlow<()> {
         emit(
             raw,
             self.metadata,

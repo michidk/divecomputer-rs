@@ -1,12 +1,12 @@
 //! Echoed infrared cradle transport, distinct from Uwatec BLE packet framing.
 use super::Download;
 use crate::device::{ParserContext, contexts};
-use divecomputer_core::{
+use divecomputer::protocol::uwatec_smart::{Serial, SerialChecksum, Session};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
+use divecomputer::{
     Error,
     transport::{SerialControl, SerialSettings},
 };
-use divecomputer_protocol::uwatec_smart::{Serial, SerialChecksum, Session};
-use divecomputer_transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {

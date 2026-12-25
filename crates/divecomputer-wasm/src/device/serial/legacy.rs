@@ -1,15 +1,15 @@
 //! Serial sessions whose parsers require the identified model or header context.
 use super::Download;
 use crate::device::{ParserContext, metadata::LegacySuuntoModel};
-use divecomputer_protocol::{
+use divecomputer::protocol::{
     cressi_edy, cressi_leonardo, sporasub_sp2, suunto_solution_eon, suunto_vyper,
 };
-use divecomputer_transport::web::{WebClock, WebSerialStream};
+use divecomputer::transport::web::{WebClock, WebSerialStream};
 use wasm_bindgen::JsError;
 
 impl Download<'_> {
     pub(super) async fn d9(&mut self, stream: &mut WebSerialStream) -> Result<String, JsError> {
-        use divecomputer_protocol::suunto_d9::{Link, Model, Session};
+        use divecomputer::protocol::suunto_d9::{Link, Model, Session};
         let code = self
             .metadata
             .model_code

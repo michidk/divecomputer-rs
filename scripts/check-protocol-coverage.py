@@ -288,7 +288,7 @@ def validate(manifest: dict, root: Path) -> tuple[list[str], list[str]]:
         implementation = family.get('implementation')
         if implementation:
             try:
-                expected = f"crates/divecomputer-protocol/src/{name.replace('-', '_')}"
+                expected = f"crates/divecomputer/src/protocol/{name.replace('-', '_')}"
                 if implementation['source'] != expected:
                     errors.append(f'{name}: implementation source does not match family')
                 safe_file(root, implementation['source'] + '/mod.rs')
@@ -297,7 +297,7 @@ def validate(manifest: dict, root: Path) -> tuple[list[str], list[str]]:
                 if f"pub mod {name.replace('-', '_')};" not in registration:
                     errors.append(f'{name}: missing implementation module registration')
                 if not re.search(r'^' + re.escape(name) + r'\s*=\s*\[',
-                                 safe_file(root, 'crates/divecomputer-protocol/Cargo.toml').read_text(), re.M):
+                                 safe_file(root, 'crates/divecomputer/Cargo.toml').read_text(), re.M):
                     errors.append(f'{name}: missing implementation feature')
             except (ValueError, KeyError) as exc:
                 errors.append(f'{name}: invalid implementation inventory: {exc}')
