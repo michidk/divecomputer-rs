@@ -1,5 +1,5 @@
-#![cfg(all(feature = "export", feature = "shearwater"))]
 //! DiveJSON export of parsed and hand-built dives.
+#![cfg(all(feature = "export", feature = "shearwater"))]
 
 #![allow(
     clippy::unwrap_used,
