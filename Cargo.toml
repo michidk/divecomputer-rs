@@ -18,7 +18,9 @@ categories = ["hardware-support", "parser-implementations", "no-std", "wasm"]
 divecomputer = { version = "0.2.0", path = "crates/divecomputer", default-features = false }
 btleplug = "0.13.5"
 blocking = "1.7"
-zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+# zbus 6 needs Rust 1.89, above the workspace minimum; it is only built for the
+# Linux `ble-native` feature.
+zbus = { version = "=6.8.0", default-features = false, features = ["tokio", "proxy", "service", "object-manager"] }
 tokio = { version = "1.54", features = ["rt", "time", "sync", "net"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 nusb = "0.2.9"

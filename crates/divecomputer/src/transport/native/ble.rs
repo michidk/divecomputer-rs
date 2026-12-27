@@ -8,7 +8,7 @@ use crate::{
     Error, Result,
     transport::{PacketLink, UnacknowledgedPacketLink},
 };
-use core::{future::Future, time::Duration};
+use core::{future::Future, num::NonZeroUsize, time::Duration};
 use futures_util::StreamExt;
 use std::{
     collections::HashMap,
@@ -19,16 +19,13 @@ use std::{
 };
 use tokio::{sync::mpsc, task::JoinHandle};
 use uuid::Uuid;
-use zbus::{
-    Connection, Proxy,
-    zvariant::{OwnedObjectPath, OwnedValue, Value},
-};
+use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy, Variant};
 
 const DEVICE: &str = "org.bluez.Device1";
 const SERVICE: &str = "org.bluez.GattService1";
 const CHARACTERISTIC: &str = "org.bluez.GattCharacteristic1";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
 
 /// One `BlueZ` device in the OS object cache. Pairing is controlled by the OS.
 #[derive(Clone, Debug)]
@@ -302,15 +299,12 @@ impl NativeBle {
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .sender("org.bluez")
-            .map_err(|e| Error::Transport(e.to_string()))?
             .interface(PROPERTIES)
-            .map_err(|e| Error::Transport(e.to_string()))?
             .member("PropertiesChanged")
-            .map_err(|e| Error::Transport(e.to_string()))?
             .path_namespace(path.as_str())
-            .map_err(|e| Error::Transport(e.to_string()))?
-            .build();
-        let source = zbus::MessageStream::for_match_rule(rule, &connection, Some(512))
+            .build()
+            .map_err(|e| Error::Transport(e.to_string()))?;
+        let source = zbus::MessageStream::for_match_rule(rule, &connection, NonZeroUsize::new(512))
             .await
             .map_err(|error| bus_error(&error))?;
         let mut link =
@@ -441,7 +435,7 @@ impl NativeBleChannel {
                 let Ok((interface, mut changed, _invalidated)) =
                     signal
                         .body()
-                        .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+                        .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
                 else {
                     failed.store(true, Ordering::Release);
                     break;
@@ -541,9 +535,9 @@ impl NativeBleChannel {
                 "BLE packet exceeds selected write capacity",
             ));
         }
-        let options: HashMap<&str, Value<'_>> = HashMap::from([(
+        let options: HashMap<&str, Variant<'_>> = HashMap::from([(
             "type",
-            Value::from(match kind {
+            Variant::from(match kind {
                 WriteKind::Command => "command",
                 WriteKind::Request => "request",
             }),
@@ -651,7 +645,7 @@ fn auxiliary_notification(message: &zbus::Message, paths: &[String; 2]) -> Resul
     }
     let (interface, mut changed, _) = message
         .body()
-        .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+        .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
         .map_err(|error| bus_error(&error))?;
     if interface != CHARACTERISTIC {
         return Ok(None);
