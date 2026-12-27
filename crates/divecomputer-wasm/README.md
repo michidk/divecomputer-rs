@@ -26,7 +26,7 @@ wasm-bindgen --target web --out-dir crates/divecomputer-wasm/www/pkg \
 ```
 
 The `wasm-bindgen` CLI version must equal the `wasm-bindgen` crate version pinned in the
-workspace `Cargo.toml` (`cargo install wasm-bindgen-cli --version 0.2.129`). The build
+workspace `Cargo.toml` (`cargo install wasm-bindgen-cli --version 0.2.130`). The build
 needs `--cfg=web_sys_unstable_apis`, which the repository's `.cargo/config.toml` sets.
 
 ## Published browser tools
