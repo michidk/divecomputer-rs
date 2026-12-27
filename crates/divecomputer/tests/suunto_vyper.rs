@@ -10,11 +10,10 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+mod common;
+use common::*;
 use divecomputer::protocol::suunto_vyper::{Session, parse, validate_read};
 use divecomputer::{checksum::Xor8, transport::Parity};
-use support::*;
 fn xor(mut d: Vec<u8>) -> Vec<u8> {
     d.push(Xor8::of(&d).value());
     d
@@ -72,22 +71,26 @@ fn vyper_and_spyder_replays_cancel_and_cleanup() {
     for spyder in [false, true] {
         let d = record(spyder);
         let stream = Replay::new(vec![identity(spyder), stream_step(8, &d)]);
-        let state = stream.state.clone();
+        let state = stream.serial.clone();
         let mut s = run(Session::open(stream, NoDelay)).unwrap();
         assert_eq!(s.identity().spyder, spyder);
         assert_eq!(s.identity().serial, "01020304");
         let mut dives = Vec::new();
-        run(s.download(None, |d| {
-            dives.push(d);
-            std::ops::ControlFlow::Break(())
-        }))
+        run(s.download(
+            None,
+            || false,
+            |d| {
+                dives.push(d);
+                std::ops::ControlFlow::Break(())
+            },
+        ))
         .unwrap();
         assert_eq!(dives[0].data(), d);
-        run(s.close()).unwrap().done();
+        run(s.close()).unwrap().finished();
         let state = state.lock().unwrap();
-        assert_eq!(state.settings[0].parity, Parity::Odd);
-        assert_eq!(state.dtr, [true, false]);
-        assert_eq!(state.rts, [true, false, true, false]);
+        assert_eq!(state.settings()[0].parity, Parity::Odd);
+        assert_eq!(state.dtr(), [true, false]);
+        assert_eq!(state.rts(), [true, false, true, false]);
     }
 }
 #[test]
@@ -97,24 +100,29 @@ fn stream_zero_discards_partial_and_stops() {
     packet.extend(xor(vec![8, 0]));
     let stream = Replay::new(vec![identity(false), step(&[8, 0xa5, 0xad], &packet)]);
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
-    run(s.download(None, |_| panic!("overwritten dive emitted"))).unwrap();
-    run(s.close()).unwrap().done();
+    run(s.download(None, || false, |_| panic!("overwritten dive emitted"))).unwrap();
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn fingerprint_stops_without_callback() {
     let d = record(false);
     let stream = Replay::new(vec![identity(false), stream_step(8, &d)]);
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
-    run(s.download(Some(&d[9..14]), |_| panic!("matched dive emitted"))).unwrap();
-    run(s.close()).unwrap().done();
+    run(s.download(
+        Some(&d[9..14]),
+        || false,
+        |_| panic!("matched dive emitted"),
+    ))
+    .unwrap();
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn malformed_stream_packet_and_failed_state() {
     let stream = Replay::new(vec![identity(false), step(&[8, 0xa5, 0xad], &[8, 33])]);
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
-    assert!(run(s.download(None, cancelled)).is_err());
-    assert!(run(s.download(None, cancelled)).is_err());
-    run(s.close()).unwrap().done();
+    assert!(run(s.download(None, || false, stop)).is_err());
+    assert!(run(s.download(None, || false, stop)).is_err());
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn read_validation_checks_all_fields() {

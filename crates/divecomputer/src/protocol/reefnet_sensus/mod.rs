@@ -1,6 +1,9 @@
 //! `ReefNet` Sensus serial sessions and pure record parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/reefnet-sensus.html).
 
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -8,7 +11,7 @@ use crate::{
     dive::RawDive,
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 
 mod log;
@@ -73,9 +76,6 @@ pub struct Session<S, C> {
     state: State,
 }
 
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Sensus: {message}"))
-}
 const TIMEOUT: Duration = Duration::from_secs(3);
 
 fn check_crc(data: &[u8]) -> Result<()> {
@@ -317,34 +317,19 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         }
         Ok(())
     }
-    /// Downloads validated memory and emits complete dives newest first.
-    /// A four-byte timestamp fingerprint stops at that timestamp or any older dive.
-    /// Ultra stops at an erased page; callback cancellation prevents further callbacks.
-    ///
-    /// # Errors
-    /// Rejects reused sessions, malformed replies and fingerprints of other lengths.
-    /// Any download error poisons the session. Ultra emits complete records as pages
-    /// arrive and stops acknowledging pages on a fingerprint or consumer break.
-    pub async fn download(
-        &mut self,
-        fingerprint: Option<&[u8]>,
-        callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        self.download_with_cancel(fingerprint, || false, callback)
-            .await
-    }
     /// Downloads with cancellation before commands, page reads and record callbacks.
     /// Ultra aborts by withholding the next page acknowledgment. Original/Pro can
     /// stop delivery after their full-memory transfer, which has no page flow control.
     ///
     /// # Errors
     /// The same state, fingerprint, framing and transport errors as [`Self::download`].
-    pub async fn download_with_cancel(
+    pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut cancelled: impl FnMut() -> bool,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if self.state != State::Waiting {
             return Err(invalid("session is not awaiting a command"));
         }
@@ -358,32 +343,34 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             })?),
             None => None,
         };
-        if cancelled() {
-            return Ok(());
+        if delivery.cancelled() {
+            return Ok(delivery.finish());
         }
         self.state = State::Failed;
         if self.identity.model == Model::Ultra {
             self.clock.sleep(Duration::from_millis(10)).await;
-            self.ultra_download(known, &mut cancelled, &mut callback)
-                .await?;
+            self.ultra_download(known, &mut || delivery.cancelled(), &mut |dive| {
+                delivery.push(dive)
+            })
+            .await?;
             self.state = State::Finished;
-            return Ok(());
+            return Ok(delivery.finish());
         }
         let memory = self.memory().await?;
         for record in extract(&memory, self.identity.model)? {
-            if cancelled() {
+            if delivery.cancelled() {
                 break;
             }
             let timestamp = u32::from_le_bytes(Reader::new(record.fingerprint()).field(0)?);
             if known.is_some_and(|value| timestamp <= value) {
                 break;
             }
-            if callback(record).is_break() {
+            if delivery.push(record).is_break() {
                 break;
             }
         }
         self.state = State::Finished;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Cancels a waiting original Sensus before returning the link.
     /// Other variants sleep when their command/prompt timeout elapses.

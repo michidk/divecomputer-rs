@@ -5,8 +5,14 @@
 // Keep the Rust 1.85 MSRV; the suggested replacements require newer Rust.
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
-use crate::protocol::cressi_goa::shared::{self, byte, bytes, invalid, word};
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::download::Delivery;
+use crate::error::invalid;
+use crate::protocol::cressi_goa::shared;
 pub use crate::transport::SerialControl as SerialPort;
+use crate::transport::read_vec;
 use crate::{
     Error, Result,
     dive::{Dive, DiveMode, Event, EventKind, RawDive},
@@ -14,6 +20,7 @@ use crate::{
     units::Depth,
 };
 use alloc::{string::ToString, vec::Vec};
+use core::ops::ControlFlow;
 use core::time::Duration;
 // Command bytes and integrity marker from the specification's Commands table.
 const INIT: &[u8] = &[0x41, 0x42, 0x43];
@@ -63,16 +70,15 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
         stream.purge().await?;
         let response = command(&mut stream, &clock, INIT, 3, false).await?;
         let init = [
-            byte(&response, 0)?,
-            byte(&response, 1)?,
-            byte(&response, 2)?,
+            Reader::new(&response).u8(0)?,
+            Reader::new(&response).u8(1)?,
+            Reader::new(&response).u8(2)?,
         ];
         // Keep the unknown init bytes instead of assigning a firmware interpretation.
         // A single initialization exchange is sufficient; no ignored handshake errors.
-        let model = match byte(
-            &command(&mut stream, &clock, &[CMD_MODEL], 1, false).await?,
-            0,
-        )? {
+        let model = match Reader::new(&command(&mut stream, &clock, &[CMD_MODEL], 1, false).await?)
+            .u8(0)?
+        {
             1 => Model::Archimede,
             5 => Model::Iq700,
             8 => Model::Edy,
@@ -139,8 +145,19 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
     /// # Errors
     ///
     /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
-    pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>> {
-        extract(self.model, &self.dump().await?, fingerprint)
+    pub async fn download(
+        &mut self,
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        for dive in extract(self.model, &self.dump().await?, fingerprint)? {
+            if delivery.push(dive).is_break() {
+                break;
+            }
+        }
+        Ok(delivery.finish())
     }
     /// Sends the echoed quit command and returns the adapter.
     ///
@@ -163,12 +180,12 @@ async fn command<S: SerialPort, C: Clock>(
         let result = async {
             for b in cmd {
                 s.write(&[*b]).await?;
-                if shared::read_exact(s, 1, Duration::from_secs(1)).await? != [*b] {
+                if read_vec(s, 1, Duration::from_secs(1)).await? != [*b] {
                     return Err(invalid("command echo"));
                 }
             }
-            let data = shared::read_exact(s, n, Duration::from_secs(1)).await?;
-            if trailer && shared::read_exact(s, 1, Duration::from_secs(1)).await? != [TRAILER] {
+            let data = read_vec(s, n, Duration::from_secs(1)).await?;
+            if trailer && read_vec(s, 1, Duration::from_secs(1)).await? != [TRAILER] {
                 return Err(invalid("page trailer"));
             }
             Ok(data)
@@ -200,21 +217,21 @@ pub fn extract(model: Model, data: &[u8], fingerprint: Option<&[u8]>) -> Result<
     if data.len() != size {
         return Err(invalid("memory size"));
     }
-    let block = bytes(data, log, 128)?;
+    let block = Reader::new(data).slice(log, 128)?;
     let ctrl = if width == 2 { 0x7c } else { 0x3c };
-    let last = usize::from(byte(block, ctrl)?);
+    let last = usize::from(Reader::new(block).u8(ctrl)?);
     if last == 255 {
         return Ok(Vec::new());
     }
-    let first = usize::from(byte(block, ctrl + 1)?);
+    let first = usize::from(Reader::new(block).u8(ctrl + 1)?);
     if last >= 60 || first >= 60 {
         return Err(invalid("logbook slot"));
     }
     let pointer = |at| -> Result<usize> {
         let p = if width == 2 {
-            usize::from(word(block, at)?)
+            usize::from(Reader::new(block).u16_le(at)?)
         } else {
-            usize::from(byte(block, at)?)
+            usize::from(Reader::new(block).u8(at)?)
         };
         start
             .checked_add(p.checked_mul(32).ok_or_else(|| invalid("page overflow"))?)
@@ -242,11 +259,11 @@ pub fn extract(model: Model, data: &[u8], fingerprint: Option<&[u8]>) -> Result<
             break;
         }
         let raw = shared::ring(data, start, end, cur, len)?;
-        let fp = bytes(&raw, 0, 16)?;
+        let fp = Reader::new(&raw).slice(0, 16)?;
         if Some(fp) == fingerprint {
             break;
         }
-        bytes(&raw, 0, 32)?;
+        Reader::new(&raw).slice(0, 32)?;
         result.push(RawDive::new(fp.to_vec(), raw));
         prev = cur;
     }
@@ -255,7 +272,7 @@ pub fn extract(model: Model, data: &[u8], fingerprint: Option<&[u8]>) -> Result<
 fn digits(data: &[u8], pos: usize, n: usize) -> Result<u16> {
     let mut value = 0u16;
     for p in pos..pos + n {
-        let b = byte(data, p / 2)?;
+        let b = Reader::new(data).u8(p / 2)?;
         let d = if p % 2 == 0 { b >> 4 } else { b & 15 };
         if d > 9 {
             return Err(invalid("nondecimal nibble"));
@@ -308,7 +325,8 @@ pub(crate) fn parse_zeagle(data: &[u8]) -> Result<Dive> {
 }
 
 fn parse_log(model: LogModel, data: &[u8], profile_limit: usize) -> Result<Dive> {
-    bytes(data, 0, 32)?;
+    let r = Reader::new(data);
+    r.slice(0, 32)?;
     if data.len() > profile_limit {
         return Err(invalid("dive exceeds model profile ring"));
     }
@@ -338,16 +356,15 @@ fn parse_log(model: LogModel, data: &[u8], profile_limit: usize) -> Result<Dive>
         }
         .to_string(),
     );
-    let mb = byte(data, month / 2)?;
+    let mb = r.u8(month / 2)?;
     let m = if month % 2 == 0 { mb >> 4 } else { mb & 15 };
-    let cv =
-        |p| -> Result<u8> { u8::try_from(digits(data, p, 2)?).map_err(|_| invalid("date digit")) };
-    dive.start = Some(shared::date(
+    dive.start = Some(datetime(
         2000 + digits(data, year, 2)?,
-        m,
-        cv(day)?,
-        cv(hour)?,
-        cv(minute)?,
+        u16::from(m),
+        digits(data, day, 2)?,
+        digits(data, hour, 2)?,
+        digits(data, minute, 2)?,
+        0,
     )?);
     dive.avg_depth = Some(Depth::from_metres(f64::from(digits(data, avg, 3)?) / 10.0));
     dive.max_depth = Some(Depth::from_metres(f64::from(digits(data, max, 3)?) / 10.0));
@@ -372,20 +389,19 @@ fn parse_log(model: LogModel, data: &[u8], profile_limit: usize) -> Result<Dive>
     parse_gases(data, gases, &mut dive)?;
     let interval = match model {
         LogModel::Edy => 1,
-        LogModel::Iq700 if byte(data, 7)? & 0x40 != 0 => 15,
+        LogModel::Iq700 if r.u8(7)? & 0x40 != 0 => 15,
         _ => 30,
     };
     let mut pos = 32;
     let mut time = 0u64;
     let mut previous = None;
     while pos < data.len() {
-        let b = byte(data, pos)?;
+        let b = r.u8(pos)?;
         if b == 255 {
             break;
         }
-        bytes(data, pos, 2)?;
         let size = if b & 0x80 != 0 { 6 } else { 2 };
-        bytes(data, pos, size)?;
+        r.slice(pos, size)?;
         let gas = if model.has_sample_gas() {
             usize::from((b >> 5) & 3)
         } else {
@@ -396,7 +412,7 @@ fn parse_log(model: LogModel, data: &[u8], profile_limit: usize) -> Result<Dive>
         }
         time += interval;
         let t = Duration::from_secs(time);
-        shared::sample(&mut dive, t, digits(bytes(data, pos, 2)?, 1, 3)?);
+        shared::sample(&mut dive, t, digits(r.slice(pos, 2)?, 1, 3)?);
         if previous != Some(gas) {
             dive.events
                 .push(Event::new(t, EventKind::GasSwitch { gas_mix: gas }));
@@ -413,8 +429,8 @@ fn parse_gases(
     dive: &mut Dive,
 ) -> Result<()> {
     for p in positions {
-        if byte(data, p / 2)? >> 4 == 15 && p % 2 == 0
-            || p % 2 == 1 && byte(data, p / 2)? & 15 == 15
+        if Reader::new(data).u8(p / 2)? >> 4 == 15 && p % 2 == 0
+            || p % 2 == 1 && Reader::new(data).u8(p / 2)? & 15 == 15
         {
             break;
         }

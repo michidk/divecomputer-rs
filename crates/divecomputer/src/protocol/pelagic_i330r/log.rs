@@ -1,5 +1,8 @@
 use super::Model;
-use crate::protocol::pelagic_veo250::common::{byte, date, deco, invalid, word};
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
+use crate::protocol::pelagic_veo250::common::deco;
 use crate::{
     Result,
     dive::{DecoModel, Dive, DiveMode, Event, EventKind, GasMix, Sample, Tank, TankPressure},
@@ -16,8 +19,9 @@ use core::time::Duration;
 /// Truncated/misaligned data, unknown mode, invalid calendar,
 /// zero interval, invalid gases, gas indices, or gradient factors.
 pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
+    let reader = Reader::new(data);
     let dsx = model == Model::Dsx;
-    let mode = byte(data, if dsx { 45 } else { 2 })?;
+    let mode = reader.u8(if dsx { 45 } else { 2 })?;
     let freedive = !dsx && mode == 2;
     let (entry, header, footer_size, sample_size) = if dsx {
         (512usize, 768usize, 64usize, 32usize)
@@ -48,20 +52,25 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
             _ => return Err(invalid("i330R dive mode")),
         }
     });
-    dive.start = Some(date(
-        2000i16.saturating_add(i16::from(byte(data, 7)?)),
-        byte(data, 6)?,
-        byte(data, 5)?,
-        byte(data, 3)?,
-        byte(data, 4)?,
+    dive.start = Some(datetime(
+        2000i16.saturating_add(i16::from(reader.u8(7)?)),
+        reader.u8(6)?,
+        reader.u8(5)?,
+        reader.u8(3)?,
+        reader.u8(4)?,
+        0,
     )?);
     dive.device.model = Some(format!("Pelagic {:04X}", model.code()));
-    dive.max_depth = Some(Depth::from_feet(f64::from(word(footer, 10)?) / 10.0));
-    dive.avg_depth = Some(Depth::from_feet(f64::from(word(footer, 12)?) / 10.0));
+    dive.max_depth = Some(Depth::from_feet(
+        f64::from(Reader::new(footer).u16_le(10)?) / 10.0,
+    ));
+    dive.avg_depth = Some(Depth::from_feet(
+        f64::from(Reader::new(footer).u16_le(12)?) / 10.0,
+    ));
     let interval = if freedive {
         1
     } else {
-        byte(data, entry.saturating_add(0x24))?
+        reader.u8(entry.saturating_add(0x24))?
     };
     if interval == 0 {
         return Err(invalid("i330R zero sample interval"));
@@ -96,6 +105,8 @@ fn decode_gases(
     footer: &[u8],
     dive: &mut Dive,
 ) -> Result<()> {
+    let reader = Reader::new(data);
+    let footer_reader = Reader::new(footer);
     let gas_count = if dsx {
         if mode <= 2 { 6 } else { 0 }
     } else {
@@ -110,19 +121,16 @@ fn decode_gases(
         } else {
             entry.saturating_add(0x10).saturating_add(index)
         };
-        let oxygen = match byte(data, offset)? {
+        let oxygen = match reader.u8(offset)? {
             0 => 21,
             20 if !dsx => 21,
             n => n,
         };
         let helium = if dsx {
-            byte(
-                data,
-                entry
-                    .saturating_add(0xb9)
-                    .saturating_add(16usize.saturating_mul(usize::from(mode)))
-                    .saturating_add(index),
-            )?
+            reader.u8(entry
+                .saturating_add(0xb9)
+                .saturating_add(16usize.saturating_mul(usize::from(mode)))
+                .saturating_add(index))?
         } else {
             0
         };
@@ -137,8 +145,8 @@ fn decode_gases(
         ));
     }
     if dsx {
-        let low = byte(data, entry.saturating_add(0x70))?;
-        let high = byte(data, entry.saturating_add(0x71))?;
+        let low = reader.u8(entry.saturating_add(0x70))?;
+        let high = reader.u8(entry.saturating_add(0x71))?;
         if low > 100 || high > 100 || low > high {
             return Err(invalid("DSX gradient factors"));
         }
@@ -146,12 +154,12 @@ fn decode_gases(
             gf_low: low,
             gf_high: high,
         });
-        dive.duration = Some(Duration::from_secs(u64::from(word(footer, 8)?)));
+        dive.duration = Some(Duration::from_secs(u64::from(footer_reader.u16_le(8)?)));
         dive.min_temperature = Some(Temperature::from_fahrenheit(
-            f64::from(word(footer, 16)?) / 10.0,
+            f64::from(footer_reader.u16_le(16)?) / 10.0,
         ));
         dive.max_temperature = Some(Temperature::from_fahrenheit(
-            f64::from(word(footer, 18)?) / 10.0,
+            f64::from(footer_reader.u16_le(18)?) / 10.0,
         ));
     }
     Ok(())
@@ -176,26 +184,31 @@ fn decode_samples(
             .ok_or_else(|| invalid("i330R elapsed time overflow"))?;
         let mut sample = Sample::default();
         sample.time = Duration::from_secs(elapsed);
-        sample.depth = Some(Depth::from_feet(f64::from(word(raw, 2)?) / 10.0));
-        sample.temperature = Some(Temperature::from_fahrenheit(
-            f64::from(word(raw, 10)?) / 10.0,
+        sample.depth = Some(Depth::from_feet(
+            f64::from(Reader::new(raw).u16_le(2)?) / 10.0,
         ));
-        let stop = byte(raw, 8)?;
-        sample.deco = Some(deco(stop, word(raw, if stop == 0 { 4 } else { 6 })?));
+        sample.temperature = Some(Temperature::from_fahrenheit(
+            f64::from(Reader::new(raw).u16_le(10)?) / 10.0,
+        ));
+        let stop = Reader::new(raw).u8(8)?;
+        sample.deco = Some(deco(
+            stop,
+            Reader::new(raw).u16_le(if stop == 0 { 4 } else { 6 })?,
+        ));
         sample.ppo2 = Some(Pressure::from_bar(
             if dsx {
-                f64::from(word(raw, 12)?)
+                f64::from(Reader::new(raw).u16_le(12)?)
             } else {
-                f64::from(byte(raw, 9)?)
+                f64::from(Reader::new(raw).u8(9)?)
             } / 100.0,
         ));
         if dsx {
-            sample.cns = Some(f64::from(byte(raw, 16)?));
+            sample.cns = Some(f64::from(Reader::new(raw).u8(16)?));
             sample.time_to_surface = Some(Duration::from_secs(
-                u64::from(byte(raw, 19)?).saturating_mul(60),
+                u64::from(Reader::new(raw).u8(19)?).saturating_mul(60),
             ));
-            let gas = byte(raw, 0)? >> 4;
-            let pressure = word(raw, 14)?;
+            let gas = Reader::new(raw).u8(0)? >> 4;
+            let pressure = Reader::new(raw).u16_le(14)?;
             if gas != 0 {
                 let index = usize::from(gas.saturating_sub(1));
                 if gas_count != 0 && index >= gas_count {
@@ -245,7 +258,9 @@ fn decode_freedive_samples(profile: &[u8], dive: &mut Dive) -> Result<u64> {
             .ok_or_else(|| invalid("i330R elapsed time overflow"))?;
         let mut sample = Sample::default();
         sample.time = Duration::from_secs(elapsed);
-        sample.depth = Some(Depth::from_feet(f64::from(word(raw, 0)?) / 10.0));
+        sample.depth = Some(Depth::from_feet(
+            f64::from(Reader::new(raw).u16_le(0)?) / 10.0,
+        ));
         dive.samples.push(sample);
     }
     Ok(elapsed)

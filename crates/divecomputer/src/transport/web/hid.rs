@@ -1,4 +1,5 @@
 //! WebHID reports for the Suunto EON and Uwatec Smart carriages.
+use crate::error::invalid;
 use std::{cell::RefCell, collections::VecDeque, rc::Rc, time::Duration};
 
 use crate::{Error, Result, transport::PacketLink};
@@ -25,7 +26,7 @@ impl Inbox {
     }
     fn next(&mut self) -> Result<Option<Vec<u8>>> {
         if let Some(message) = self.error {
-            return Err(Error::Protocol(message.into()));
+            return Err(invalid(message));
         }
         Ok(self.reports.pop_front())
     }
@@ -130,17 +131,15 @@ impl PacketLink for WebHidLink {
     }
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
         if packet.len() != self.reports.output_size() {
-            return Err(Error::Protocol(
-                "HID output report has an unexpected length".into(),
-            ));
+            return Err(invalid("HID output report has an unexpected length"));
         }
         let payload = if matches!(self.reports, HidReports::Suunto) {
             if packet.first() != Some(&self.reports.report_id()) {
-                return Err(Error::Protocol("HID output report ID mismatch".into()));
+                return Err(invalid("HID output report ID mismatch"));
             }
             packet
                 .get(1..)
-                .ok_or_else(|| Error::Protocol("HID report ID missing".into()))?
+                .ok_or_else(|| invalid("HID report ID missing"))?
         } else {
             packet
         };
@@ -169,7 +168,7 @@ impl PacketLink for WebHidLink {
     fn purge(&mut self) -> impl Future<Output = Result<()>> {
         let mut inbox = self.inbox.borrow_mut();
         let result = if let Some(message) = inbox.error {
-            Err(Error::Protocol(message.into()))
+            Err(invalid(message))
         } else {
             inbox.reports.clear();
             Ok(())

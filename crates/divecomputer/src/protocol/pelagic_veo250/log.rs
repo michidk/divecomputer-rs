@@ -1,7 +1,7 @@
-use super::{
-    Model,
-    common::{byte, date, deco, invalid, word},
-};
+use super::{Model, common::deco};
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{Dive, GasMix, Sample},
@@ -15,6 +15,7 @@ use core::time::Duration;
 /// # Errors
 /// Truncated/misaligned records, invalid dates or gas composition.
 pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
+    let reader = Reader::new(data);
     let end = data
         .len()
         .checked_sub(16)
@@ -28,18 +29,19 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
         _ => 0,
     };
     let year = 2000i16
-        .saturating_add(i16::from(byte(data, 5)? >> 4))
-        .saturating_add(i16::from((byte(data, 1)? & 0xe0) >> 1))
+        .saturating_add(i16::from(reader.u8(5)? >> 4))
+        .saturating_add(i16::from((reader.u8(1)? & 0xe0) >> 1))
         .saturating_add(offset);
-    dive.start = Some(date(
+    dive.start = Some(datetime(
         year,
-        byte(data, 7)? >> 4,
-        byte(data, 1)? & 31,
-        byte(data, 3)?,
-        byte(data, 2)?,
+        reader.u8(7)? >> 4,
+        reader.u8(1)? & 31,
+        reader.u8(3)?,
+        reader.u8(2)?,
+        0,
     )?);
     dive.device.model = Some(format!("Pelagic {:04X}", model.code()));
-    let oxygen = match byte(footer, 6)? {
+    let oxygen = match Reader::new(footer).u8(6)? {
         0 => 21,
         n => n,
     };
@@ -52,12 +54,12 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
         None,
     ));
     dive.duration = Some(Duration::from_secs(
-        u64::from(byte(footer, 3)?)
+        u64::from(Reader::new(footer).u8(3)?)
             .saturating_mul(60)
-            .saturating_add(u64::from(byte(footer, 4)?).saturating_mul(3600)),
+            .saturating_add(u64::from(Reader::new(footer).u8(4)?).saturating_mul(3600)),
     ));
     let shifted = matches!(model, Model::ReactPro | Model::ReactProWhite);
-    let index = (byte(data, 0x27)? & 3).saturating_add(u8::from(shifted)) % 4;
+    let index = (reader.u8(0x27)? & 3).saturating_add(u8::from(shifted)) % 4;
     let interval = match index {
         0 => 2,
         1 => 15,
@@ -83,18 +85,17 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
             .ok_or_else(|| invalid("Veo sample time"))?;
         let mut sample = Sample::default();
         sample.time = Duration::from_secs(elapsed);
-        let depth = byte(raw, 2)?;
+        let depth = Reader::new(raw).u8(2)?;
         max_depth = max_depth.max(depth);
         sample.depth = Some(Depth::from_feet(f64::from(depth)));
-        sample.temperature = Some(Temperature::from_fahrenheit(f64::from(byte(
-            raw,
-            if special { 6 } else { 7 },
-        )?)));
-        let stop = (byte(raw, if special { 7 } else { 5 })? >> 4).saturating_mul(10);
+        sample.temperature = Some(Temperature::from_fahrenheit(f64::from(
+            Reader::new(raw).u8(if special { 6 } else { 7 })?,
+        )));
+        let stop = (Reader::new(raw).u8(if special { 7 } else { 5 })? >> 4).saturating_mul(10);
         let minutes = if special {
-            (u16::from(byte(raw, 3)? & 0xc0) << 2) | u16::from(byte(raw, 4)?)
+            (u16::from(Reader::new(raw).u8(3)? & 0xc0) << 2) | u16::from(Reader::new(raw).u8(4)?)
         } else {
-            word(raw, 4)? & 0x0fff
+            Reader::new(raw).u16_le(4)? & 0x0fff
         };
         sample.deco = Some(deco(stop, minutes));
         dive.samples.push(sample);

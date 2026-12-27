@@ -1,5 +1,8 @@
 //! Pure OSTC versions20..24 header/profile decoding.
-use super::{invalid, u24};
+use super::u24;
+use crate::bytes::Cursor;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -216,16 +219,14 @@ impl<'a> Header<'a> {
         } else {
             (self.r.u8(at + 2)?, cv(at)?, cv(at + 1)?)
         };
-        let timestamp = jiff::civil::DateTime::new(
+        let timestamp = datetime(
             2000 + i16::from(year),
             month,
             day,
             cv(at + 3)?,
             cv(at + 4)?,
             0,
-            0,
-        )
-        .map_err(|_| invalid("local timestamp"))?;
+        )?;
         let duration = self.duration()?;
         dive.start = Some(if self.version == 0x24 {
             timestamp
@@ -418,26 +419,6 @@ struct Field {
     size: usize,
     divisor: u32,
 }
-struct SampleBytes<'a> {
-    data: &'a [u8],
-    cursor: usize,
-}
-impl<'a> SampleBytes<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let part = Reader::new(self.data).slice(self.cursor, n)?;
-        self.cursor += n;
-        Ok(part)
-    }
-    fn byte(&mut self) -> Result<u8> {
-        Reader::new(self.take(1)?).u8(0)
-    }
-    fn word(&mut self) -> Result<u16> {
-        Reader::new(self.take(2)?).u16_le(0)
-    }
-    fn remaining(&self) -> usize {
-        self.data.len() - self.cursor
-    }
-}
 struct LogDecoder<'a> {
     header: Header<'a>,
     options: ParseOptions,
@@ -513,10 +494,7 @@ impl LogDecoder<'_> {
             let mut sample = Sample::default();
             sample.time = when;
             sample.depth = Some(Depth::from_metres(f64::from(depth) / 100.0));
-            let mut bytes = SampleBytes {
-                data: payload,
-                cursor: 0,
-            };
+            let mut bytes = Cursor::new(payload);
             let event = if flag & 0x80 != 0 {
                 self.events(&mut bytes, dive, when)?
             } else {
@@ -525,11 +503,11 @@ impl LogDecoder<'_> {
             self.extended(&mut bytes, &mut sample, dive)?;
             if !self.header.modern() {
                 if event & 0x40 != 0 {
-                    self.setpoint = Some(Pressure::from_bar(f64::from(bytes.byte()?) / 100.0));
+                    self.setpoint = Some(Pressure::from_bar(f64::from(bytes.u8()?) / 100.0));
                 }
                 if event & 0x80 != 0 {
-                    let oxygen = bytes.byte()?;
-                    let helium = bytes.byte()?;
+                    let oxygen = bytes.u8()?;
+                    let helium = bytes.u8()?;
                     self.switch_manual(dive, oxygen, helium, when)?;
                 }
             }
@@ -541,19 +519,14 @@ impl LogDecoder<'_> {
         }
         Ok(())
     }
-    fn events(
-        &mut self,
-        bytes: &mut SampleBytes<'_>,
-        dive: &mut Dive,
-        when: Duration,
-    ) -> Result<u8> {
-        let first = bytes.byte()?;
+    fn events(&mut self, bytes: &mut Cursor<'_>, dive: &mut Dive, when: Duration) -> Result<u8> {
+        let first = bytes.u8()?;
         let mut second = 0;
         if self.header.modern() && first & 0x80 != 0 {
-            second = bytes.byte()?;
+            second = bytes.u8()?;
             let mut current = second;
             while current & 0x80 != 0 {
-                current = bytes.byte()?;
+                current = bytes.u8()?;
                 if current & 0x7f != 0 {
                     return Err(Error::Unsupported("unknown OSTC chained event payload"));
                 }
@@ -577,12 +550,12 @@ impl LogDecoder<'_> {
             ));
         }
         if first & 0x10 != 0 {
-            let oxygen = bytes.byte()?;
-            let helium = bytes.byte()?;
+            let oxygen = bytes.u8()?;
+            let helium = bytes.u8()?;
             self.switch_manual(dive, oxygen, helium, when)?;
         }
         if first & 0x20 != 0 {
-            let number = bytes.byte()?;
+            let number = bytes.u8()?;
             let index = self
                 .map_gas(number, dive)?
                 .ok_or_else(|| invalid("switch to disabled gas"))?;
@@ -592,11 +565,11 @@ impl LogDecoder<'_> {
         }
         if self.header.modern() {
             if first & 0x40 != 0 {
-                self.setpoint = Some(Pressure::from_bar(f64::from(bytes.byte()?) / 100.0));
+                self.setpoint = Some(Pressure::from_bar(f64::from(bytes.u8()?) / 100.0));
             }
             if second & 1 != 0 {
-                let oxygen = bytes.byte()?;
-                let helium = bytes.byte()?;
+                let oxygen = bytes.u8()?;
+                let helium = bytes.u8()?;
                 self.switch_manual(dive, oxygen, helium, when)?;
             }
             self.position_events(second, bytes, dive, when)?;
@@ -606,12 +579,12 @@ impl LogDecoder<'_> {
     fn position_events(
         &self,
         second: u8,
-        bytes: &mut SampleBytes<'_>,
+        bytes: &mut Cursor<'_>,
         dive: &mut Dive,
         when: Duration,
     ) -> Result<()> {
         if second & 2 != 0 {
-            let heading = bytes.word()?;
+            let heading = bytes.u16_le()?;
             dive.events.push(Event::new(
                 when,
                 EventKind::Bookmark {
@@ -641,7 +614,7 @@ impl LogDecoder<'_> {
             }
         }
         if second & 8 != 0 {
-            let raw = bytes.word()?;
+            let raw = bytes.u16_le()?;
             dive.events.push(Event::new(
                 when,
                 EventKind::Vendor {
@@ -667,7 +640,7 @@ impl LogDecoder<'_> {
     }
     fn extended(
         &mut self,
-        bytes: &mut SampleBytes<'_>,
+        bytes: &mut Cursor<'_>,
         sample: &mut Sample,
         dive: &mut Dive,
     ) -> Result<()> {

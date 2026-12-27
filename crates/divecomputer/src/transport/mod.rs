@@ -10,10 +10,21 @@
 // `Send` variants is an open decision in ARCHITECTURE.md.
 #![allow(async_fn_in_trait)]
 
+use crate::error::invalid;
 use alloc::vec::Vec;
 use core::time::Duration;
 
 use crate::Result;
+
+/// Nordic UART Service UUID, the BLE serial carriage several families share
+/// (see the specification's BLE transport document).
+pub const NORDIC_UART_SERVICE: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+/// Microchip transparent UART service UUID, shared by several families.
+pub const MICROCHIP_UART_SERVICE: &str = "49535343-fe7d-4ae5-8fa9-9fafd205e455";
+/// Microchip transparent UART host-to-device characteristic UUID.
+pub const MICROCHIP_UART_WRITE: &str = "49535343-8841-43f4-a8d4-ecbe34729bb3";
+/// Microchip transparent UART device-to-host notification characteristic UUID.
+pub const MICROCHIP_UART_NOTIFY: &str = "49535343-1e4d-4bd9-ba61-23c647249616";
 
 mod borrowed;
 mod packet_stream;
@@ -130,9 +141,23 @@ pub async fn read_exact(
         }
         output = output
             .get_mut(count..)
-            .ok_or_else(|| crate::Error::Protocol("stream read exceeds buffer capacity".into()))?;
+            .ok_or_else(|| invalid("stream read exceeds buffer capacity"))?;
     }
     Ok(())
+}
+
+/// Reads exactly `count` bytes into a new buffer; see [`read_exact`].
+///
+/// # Errors
+/// As [`read_exact`].
+pub async fn read_vec(
+    stream: &mut impl ByteStream,
+    count: usize,
+    timeout: Duration,
+) -> Result<Vec<u8>> {
+    let mut data = alloc::vec![0; count];
+    read_exact(stream, &mut data, timeout).await?;
+    Ok(data)
 }
 
 /// A byte stream: serial ports, USB-serial chips, Bluetooth classic RFCOMM, or a BLE

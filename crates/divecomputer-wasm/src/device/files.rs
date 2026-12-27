@@ -27,11 +27,11 @@ pub async fn download_file_device(
     on_dive: Option<Function>,
 ) -> std::result::Result<JsValue, JsError> {
     let metadata: RawMetadata = serde_wasm_bindgen::from_value(metadata)?;
-    let since = fingerprint
-        .as_deref()
-        .map(|bytes| <[u8; 4]>::try_from(bytes).map(u32::from_le_bytes))
-        .transpose()
-        .map_err(|_| Error::Unsupported("file fingerprint must contain four bytes"))?;
+    super::check_fingerprint(
+        fingerprint.as_deref(),
+        4,
+        "file fingerprint must contain four bytes",
+    )?;
     let mut store = WebFileStore::new(&files, MAX_ENTRIES)?;
     let dives = Array::new();
     let mut callback_error = None;
@@ -43,7 +43,7 @@ pub async fn download_file_device(
         total: 0,
         error: None,
     };
-    download.run(&mut store, since).await?;
+    download.run(&mut store, fingerprint.as_deref()).await?;
     if let Some(error) = download.error {
         return Err(error.into());
     }
@@ -97,12 +97,17 @@ impl Download<'_> {
             self.callback_error,
         )
     }
-    async fn run(&mut self, store: &mut impl FileStore, since: Option<u32>) -> Result<()> {
-        match (self.metadata.family.as_str(), self.metadata.parser_context) {
+    async fn run(&mut self, store: &mut impl FileStore, fingerprint: Option<&[u8]>) -> Result<()> {
+        let outcome = match (self.metadata.family.as_str(), self.metadata.parser_context) {
             ("garmin-descent", None) => {
-                garmin_descent::download_files(store, since, MAX_FILE_BYTES, MAX_ENTRIES, |raw| {
-                    self.emit(&raw)
-                })
+                garmin_descent::download_files(
+                    store,
+                    MAX_FILE_BYTES,
+                    MAX_ENTRIES,
+                    fingerprint,
+                    || false,
+                    |raw| self.emit(&raw),
+                )
                 .await
             }
             (
@@ -114,10 +119,11 @@ impl Download<'_> {
             ) => {
                 divesoft_freedom::download_files(
                     store,
-                    since,
                     MAX_FILE_BYTES,
                     MAX_ENTRIES,
                     tail.protocol(),
+                    fingerprint,
+                    || false,
                     |raw| self.emit(&raw),
                 )
                 .await
@@ -125,9 +131,10 @@ impl Download<'_> {
             ("xdeep-black", Some(ParserContext::Black { .. })) => {
                 xdeep_black::download(
                     store,
-                    since.map(u32::to_le_bytes),
                     MAX_FILE_BYTES,
                     MAX_ENTRIES,
+                    fingerprint,
+                    || false,
                     |record| match black_record(&record) {
                         Ok(raw) => self.emit(&raw),
                         Err(error) => {
@@ -141,6 +148,7 @@ impl Download<'_> {
             _ => Err(Error::Unsupported(
                 "mounted-file family requires its explicit parser context",
             )),
-        }
+        };
+        outcome.map(|_| ())
     }
 }

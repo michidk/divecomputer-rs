@@ -10,16 +10,15 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
+mod common;
 #[path = "../src/protocol/hw_ostc3/test_fixtures.rs"]
 mod fixtures;
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+use common::*;
 use divecomputer::protocol::{
     hw_ostc_legacy::{DatePolicy, FrogSession, ParseOptions, Session, extract, parse, parse_frog},
     hw_ostc3::{DownloadOptions, Generation},
 };
 use fixtures::*;
-use support::*;
 fn options() -> ParseOptions {
     ParseOptions {
         date_policy: Some(DatePolicy::TotalRoundedMinutes),
@@ -45,18 +44,23 @@ fn both_memory_sizes_and_model_conventions() {
         (0x025e, 7001, 3),
     ] {
         let image = dump(firmware, serial);
-        let stream = Replay::new(vec![step(&[0x61], &image)]);
+        let stream = Replay::new(vec![step(&[0x61], &image), step(&[0x61], &image)]);
         let mut session = run(Session::open_serial(stream, NoDelay)).unwrap();
         let mut count = 0;
-        let downloaded = run(session.download(None, |_| {
-            count += 1;
-            std::ops::ControlFlow::Break(())
-        }))
+        run(session.download(
+            None,
+            || false,
+            |_| {
+                count += 1;
+                std::ops::ControlFlow::Break(())
+            },
+        ))
         .unwrap();
         assert_eq!(count, 1);
+        let downloaded = run(session.dump()).unwrap();
         assert_eq!(downloaded.identity.inferred_model, model);
         assert_eq!(downloaded.raw, image);
-        session.close().done();
+        session.into_inner().finished();
     }
 }
 #[test]
@@ -122,14 +126,19 @@ fn frog_no_echo_headers_and_ring_length() {
     ]);
     let mut session = run(FrogSession::open_serial(stream, NoDelay, Generation::Frog)).unwrap();
     let mut dives = Vec::new();
-    run(session.download(None, DownloadOptions::default(), |raw| {
-        dives.push(raw);
-        std::ops::ControlFlow::Break(())
-    }))
+    run(session.download(
+        DownloadOptions::default(),
+        None,
+        || false,
+        |raw| {
+            dives.push(raw);
+            std::ops::ControlFlow::Break(())
+        },
+    ))
     .unwrap();
     assert_eq!(dives.len(), 1);
     assert_eq!(dives[0].data().len(), record.len());
-    run(session.close()).unwrap().done();
+    run(session.close()).unwrap().finished();
 }
 #[test]
 fn malformed_prefixes_trailers_and_unknown_versions() {

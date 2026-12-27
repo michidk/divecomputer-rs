@@ -1,5 +1,6 @@
 //! Identification before selecting firmware-dependent memory and sample layouts.
-use super::{Context, Model, Session, XenCrc, decode_reply, encode_command, invalid};
+use super::{Context, Model, Session, XenCrc, decode_reply, encode_command};
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,

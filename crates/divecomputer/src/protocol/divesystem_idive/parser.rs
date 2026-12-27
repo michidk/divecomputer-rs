@@ -1,5 +1,7 @@
 //! Pure decoding of documented 42-, 54- and 64-byte layouts.
-use super::{APOS4, CommandSet, Identity, Layout, field, invalid, layout, model_set};
+use super::{APOS4, CommandSet, Identity, Layout, layout, model_set};
+use crate::bytes::Reader;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{
@@ -25,9 +27,9 @@ pub fn parse(data: &[u8], identity: &Identity) -> Result<Dive> {
     let header = data
         .get(..session_layout.header)
         .ok_or_else(|| invalid("truncated header"))?;
-    let recorded = u32::from_le_bytes(field(header, session_layout.firmware_offset)?);
+    let recorded = u32::from_le_bytes(Reader::new(header).field(session_layout.firmware_offset)?);
     let recorded_layout = layout(identity.model, recorded)?;
-    let count = usize::from(u16::from_le_bytes(field(header, 1)?));
+    let count = usize::from(u16::from_le_bytes(Reader::new(header).field(1)?));
     let profile = data
         .get(session_layout.header..)
         .ok_or_else(|| invalid("profile offset"))?;
@@ -58,6 +60,7 @@ fn decode_header(
     session_layout: Layout,
     recorded_layout: Layout,
 ) -> Result<Dive> {
+    let header_reader = Reader::new(header);
     let mut dive = Dive::default();
     dive.device.brand = Some(
         if identity.model >= 0x1000 {
@@ -72,19 +75,19 @@ fn decode_header(
     dive.device.model = Some(format!("model {:#06x}", identity.model));
     dive.device.serial = Some(identity.serial.to_string());
     dive.device.firmware = Some(recorded.to_string());
-    dive.salinity = Some(if byte(header, 34)? == 0 {
+    dive.salinity = Some(if header_reader.u8(34)? == 0 {
         Salinity::Salt
     } else {
         Salinity::Fresh
     });
     dive.surface_pressure = Some(Pressure::from_bar(
-        f64::from(word(header, 11)?) / session_layout.atmospheric_divisor,
+        f64::from(header_reader.u16_le(11)?) / session_layout.atmospheric_divisor,
     ));
-    let seconds = i64::from(u32::from_le_bytes(field(header, 7)?))
+    let seconds = i64::from(u32::from_le_bytes(header_reader.field(7)?))
         .checked_add(1_199_145_600)
         .ok_or_else(|| invalid("start timestamp overflow"))?;
     let offset = if recorded_layout.record == APOS4.record {
-        let zone = byte(header, 48)?;
+        let zone = header_reader.u8(48)?;
         if zone % 2 != 0 {
             return Err(invalid("APOS4 time zone must be even"));
         }
@@ -118,16 +121,17 @@ struct ProfileState {
 }
 impl ProfileState {
     fn record(&mut self, dive: &mut Dive, record: &[u8], identity: &Identity) -> Result<()> {
-        if record.len() >= 54 && word(record, 52)? == 1 {
-            let longitude = f64::from(i32::from_le_bytes(field(record, 44)?)) / 10_000_000.0;
-            let latitude = f64::from(i32::from_le_bytes(field(record, 48)?)) / 10_000_000.0;
+        let record_reader = Reader::new(record);
+        if record.len() >= 54 && record_reader.u16_le(52)? == 1 {
+            let longitude = f64::from(i32::from_le_bytes(record_reader.field(44)?)) / 10_000_000.0;
+            let latitude = f64::from(i32::from_le_bytes(record_reader.field(48)?)) / 10_000_000.0;
             if !(-180.0..=180.0).contains(&longitude) || !(-90.0..=90.0).contains(&latitude) {
                 return Err(invalid("GPS coordinates outside WGS84 range"));
             }
             self.pending_location = Some(Location::new(latitude, longitude));
             return Ok(());
         }
-        let elapsed = u32::from_le_bytes(field(record, 2)?);
+        let elapsed = u32::from_le_bytes(record_reader.field(2)?);
         if self
             .previous_time
             .is_some_and(|previous| elapsed <= previous)
@@ -136,7 +140,7 @@ impl ProfileState {
         }
         self.previous_time = Some(elapsed);
         let time = Duration::from_secs(u64::from(elapsed));
-        let mode = match byte(record, 18)? {
+        let mode = match record_reader.u8(18)? {
             0 => DiveMode::OpenCircuit,
             1 => DiveMode::SemiClosed,
             2 => DiveMode::ClosedCircuit,
@@ -148,9 +152,9 @@ impl ProfileState {
             dive.mode = Some(mode);
             // The core model has no ZHL subtype or unspecified VPM conservatism.
             // Only the explicit legacy Dual/GF encoding is representable losslessly.
-            if !(0x60..0x1000).contains(&identity.model) && byte(record, 14)? == 2 {
-                let high = byte(record, 15)?;
-                let low = byte(record, 16)?;
+            if !(0x60..0x1000).contains(&identity.model) && record_reader.u8(14)? == 2 {
+                let high = record_reader.u8(15)?;
+                let low = record_reader.u8(16)?;
                 if low > 100 || high > 100 || low > high {
                     return Err(invalid("invalid gradient factors"));
                 }
@@ -162,23 +166,25 @@ impl ProfileState {
         }
         let mut sample = Sample::default();
         sample.time = time;
-        let depth = Depth::from_metres(f64::from(word(record, 6)?) / 10.0);
+        let depth = Depth::from_metres(f64::from(record_reader.u16_le(6)?) / 10.0);
         sample.depth = Some(depth);
         if dive.max_depth.is_none_or(|maximum| depth > maximum) {
             dive.max_depth = Some(depth);
         }
         sample.temperature = Some(Temperature::from_celsius(
-            f64::from(i16::from_le_bytes(field(record, 8)?)) / 10.0,
+            f64::from(i16::from_le_bytes(record_reader.field(8)?)) / 10.0,
         ));
-        sample.cns = Some(f64::from(word(record, 29)?));
+        sample.cns = Some(f64::from(record_reader.u16_le(29)?));
         if matches!(mode, DiveMode::ClosedCircuit | DiveMode::SemiClosed) {
-            sample.setpoint = Some(Pressure::from_millibar(f64::from(word(record, 19)?)));
+            sample.setpoint = Some(Pressure::from_millibar(f64::from(
+                record_reader.u16_le(19)?,
+            )));
         }
         self.gas(dive, record, mode, time)?;
-        let stop_depth = word(record, 21)?;
+        let stop_depth = record_reader.u16_le(21)?;
         if stop_depth != 0 {
             let stop_time = if record.len() == 64 {
-                let seconds = word(record, 23)?;
+                let seconds = record_reader.u16_le(23)?;
                 (seconds != u16::MAX).then(|| Duration::from_secs(u64::from(seconds)))
             } else {
                 // Legacy offset 23 is disputed; the stop depth is unambiguous.
@@ -212,8 +218,8 @@ impl ProfileState {
             mode,
             DiveMode::OpenCircuit | DiveMode::ClosedCircuit | DiveMode::SemiClosed
         ) {
-            let oxygen = byte(record, 10)?;
-            let helium = byte(record, 11)?;
+            let oxygen = Reader::new(record).u8(10)?;
+            let helium = Reader::new(record).u8(11)?;
             if oxygen == 0 || u16::from(oxygen).saturating_add(u16::from(helium)) > 100 {
                 return Err(invalid("invalid breathing gas percentages"));
             }
@@ -246,15 +252,16 @@ impl ProfileState {
         Ok(())
     }
     fn apos4(&mut self, dive: &mut Dive, record: &[u8], sample: &mut Sample) -> Result<()> {
-        let tts = word(record, 25)?;
+        let record_reader = Reader::new(record);
+        let tts = record_reader.u16_le(25)?;
         if tts != u16::MAX {
             sample.time_to_surface = Some(Duration::from_secs(u64::from(tts)));
         }
-        let tank = byte(record, 47)?;
-        let tank_word = word(record, 52)?;
+        let tank = record_reader.u8(47)?;
+        let tank_word = record_reader.u16_le(52)?;
         // Lost links and no-transmitter values must not create zero pressure tanks.
         if tank & 0xc0 == 0 && tank_word & 0x8000 != 0 {
-            let raw_pressure = u16::from(byte(record, 49)?) | ((tank_word & 0x20) << 3);
+            let raw_pressure = u16::from(record_reader.u8(49)?) | ((tank_word & 0x20) << 3);
             if raw_pressure != 0 {
                 let transmitter = tank & 0x0f;
                 let index = if let Some(index) =
@@ -298,11 +305,3 @@ const ZONES: [i16; 42] = [
     120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 585, 600, 630, 660,
     690, 720, 765, 780, 825, 840,
 ];
-fn byte(data: &[u8], offset: usize) -> Result<u8> {
-    data.get(offset)
-        .copied()
-        .ok_or_else(|| invalid("truncated byte"))
-}
-fn word(data: &[u8], offset: usize) -> Result<u16> {
-    Ok(u16::from_le_bytes(field(data, offset)?))
-}

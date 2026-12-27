@@ -2,6 +2,8 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/halcyon-symbios.html>.
 //! The caller enables notifications and negotiates complete protocol packets.
 mod log;
+use crate::DownloadOutcome;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -9,12 +11,9 @@ use crate::{
     dive::RawDive,
     transport::{Clock, PacketLink},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 pub use log::parse;
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Symbios: {message}"))
-}
 /// Documented GATT service.
 pub const SERVICE_UUID: &str = "00000001-8c3b-4f2c-a59e-8c08224f3253";
 /// Device-to-host notification characteristic.
@@ -68,17 +67,6 @@ pub struct Identity {
     pub firmware: [u8; 3],
     /// Unmodified status bytes; unknown fields are preserved.
     pub status: Vec<u8>,
-}
-/// Download termination reason.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// New dives delivered or fingerprint reached.
-    Complete,
-    /// Caller cancelled between blocks.
-    Cancelled,
-    /// Consumer stopped delivery.
-    Stopped,
 }
 /// A sequential BLE session with a caller-selected object allocation limit.
 pub struct Symbios<P, C> {
@@ -289,7 +277,7 @@ impl<P: PacketLink, C: Clock> Symbios<P, C> {
     }
     /// Returns the BLE link for disconnection. There is no logout command.
     /// Disconnect after cancelling an active block transfer to discard its device state.
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }

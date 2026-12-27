@@ -1,13 +1,11 @@
 //! Synthetic raw-dongle transactions, not captured traffic.
 use super::*;
-use crate::transport::Clock;
+use crate::test_support::{VirtualClock, run};
 use core::{
-    cell::Cell,
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
-use std::{collections::VecDeque, rc::Rc};
+use std::collections::VecDeque;
 #[derive(Default)]
 struct Link {
     registers: Vec<ControlRequest>,
@@ -52,7 +50,7 @@ impl ControlRead for Link {
             .unwrap_or_else(|| vec![0; buffer.len()]);
         buffer
             .get_mut(..bytes.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&bytes);
         Ok(bytes.len())
     }
@@ -65,7 +63,7 @@ impl BulkTransfer for Link {
         let data = self.input.pop_front().unwrap_or(Err(Error::Timeout))?;
         buffer
             .get_mut(..data.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&data);
         Ok(data.len())
     }
@@ -79,27 +77,8 @@ impl BulkWrite for Link {
         Ok(())
     }
 }
-#[derive(Default)]
-struct Timer(Rc<Cell<Duration>>);
-impl Clock for Timer {
-    async fn sleep(&self, duration: Duration) {
-        self.0.set(self.0.get().saturating_add(duration));
-    }
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(self.0.get())
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut f = pin!(future);
-    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(v) => v,
-        Poll::Pending => panic!("fixture unexpectedly blocked"),
-    }
-}
-fn adapter(variant: Stir4200) -> Result<RawSir<Link, Timer>> {
-    RawSir::new(Link::default(), Timer::default(), variant, 256, 64)
+fn adapter(variant: Stir4200) -> Result<RawSir<Link, VirtualClock>> {
+    RawSir::new(Link::default(), VirtualClock::default(), variant, 256, 64)
 }
 #[test]
 fn initialization_variants_and_speed_register_are_explicit() -> Result<()> {
@@ -147,10 +126,10 @@ fn partial_frame_survives_timeout_and_coalesced_frames_keep_tails() -> Result<()
     let mut link = adapter(Stir4200::Standard)?;
     run(link.configure(9600, 11))?;
     let frame = encode(&[0x54, 0x11], 0)?;
-    let mut tail = frame.get(3..).ok_or_else(invalid)?.to_vec();
+    let mut tail = frame.get(3..).ok_or_else(malformed)?.to_vec();
     tail.extend(encode(&[0x54, 0x31], 0)?);
     link.link.input.extend([
-        Ok(frame.get(..3).ok_or_else(invalid)?.to_vec()),
+        Ok(frame.get(..3).ok_or_else(malformed)?.to_vec()),
         Err(Error::Timeout),
         Ok(tail),
     ]);
@@ -217,7 +196,7 @@ fn canceled_operations_and_nonidle_purge_are_bounded() -> Result<()> {
 #[test]
 fn mcs_registers_transmit_length_and_transfer_receive_are_explicit() -> Result<()> {
     let mut link =
-        RawSir::mcs7780_transfer_experimental(Link::default(), Timer::default(), 256, 64)?;
+        RawSir::mcs7780_transfer_experimental(Link::default(), VirtualClock::default(), 256, 64)?;
     run(link.configure(9600, 0))?;
     assert_eq!(
         link.link.registers.first(),
@@ -238,7 +217,7 @@ fn mcs_registers_transmit_length_and_transfer_receive_are_explicit() -> Result<(
     let wire = encode(&[0x54, 0xc1, 0x7d], 0)?;
     link.link.input.push_back(Ok(wire
         .get(1..wire.len().saturating_sub(1))
-        .ok_or_else(invalid)?
+        .ok_or_else(malformed)?
         .to_vec()));
     assert_eq!(
         run(link.receive(Duration::from_secs(1)))?,
@@ -259,8 +238,12 @@ fn mcs_partial_corrupt_or_unbounded_bodies_fail_without_prefix_acceptance() -> R
         vec![0x54],
         vec![0; 576],
     ] {
-        let mut link =
-            RawSir::mcs7780_transfer_experimental(Link::default(), Timer::default(), 256, 64)?;
+        let mut link = RawSir::mcs7780_transfer_experimental(
+            Link::default(),
+            VirtualClock::default(),
+            256,
+            64,
+        )?;
         run(link.configure(9600, 0))?;
         link.link.input.push_back(Ok(input));
         assert!(run(link.receive(Duration::from_secs(1))).is_err());
@@ -271,7 +254,7 @@ fn mcs_partial_corrupt_or_unbounded_bodies_fail_without_prefix_acceptance() -> R
 #[test]
 fn mcs_timeout_is_reusable_but_canceled_input_requires_reconnect() -> Result<()> {
     let mut link =
-        RawSir::mcs7780_transfer_experimental(Link::default(), Timer::default(), 256, 64)?;
+        RawSir::mcs7780_transfer_experimental(Link::default(), VirtualClock::default(), 256, 64)?;
     run(link.configure(9600, 0))?;
     assert!(matches!(
         run(link.receive(Duration::from_secs(1))),

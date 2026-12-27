@@ -1,4 +1,5 @@
-use super::invalid;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     bytes::Reader,
@@ -65,18 +66,14 @@ pub fn parse(data: &[u8], context: &Context) -> Result<Dive> {
             .into(),
     );
     dive.device.firmware = Some(reader.u16_le(30)?.to_string());
-    dive.start = Some(
-        jiff::civil::DateTime::new(
-            i16::try_from(reader.u16_le(20)?).map_err(|_| invalid("year"))?,
-            i8::try_from(reader.u8(22)?).map_err(|_| invalid("month"))?,
-            i8::try_from(reader.u8(23)?).map_err(|_| invalid("day"))?,
-            i8::try_from(reader.u8(24)?).map_err(|_| invalid("hour"))?,
-            i8::try_from(reader.u8(25)?).map_err(|_| invalid("minute"))?,
-            0,
-            0,
-        )
-        .map_err(|_| invalid("invalid local date"))?,
-    );
+    dive.start = Some(datetime(
+        reader.u16_le(20)?,
+        reader.u8(22)?,
+        reader.u8(23)?,
+        reader.u8(24)?,
+        reader.u8(25)?,
+        0,
+    )?);
     dive.mode = Some(match reader.u8(36)? {
         0 | 2 => DiveMode::OpenCircuit,
         1 => DiveMode::ClosedCircuit,

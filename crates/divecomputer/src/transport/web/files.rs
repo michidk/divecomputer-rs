@@ -1,5 +1,6 @@
 //! Read-only file store rooted at one browser directory selection.
 use super::js_error;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::storage::{DirectoryEntry, EntryKind, FileStore, is_component},
@@ -145,9 +146,7 @@ impl FileStore for WebFileStore {
         }
         let data = Uint8Array::new(&file.array_buffer().await.map_err(js_error)?);
         if data.length() > limit || f64::from(data.length()) != size {
-            return Err(Error::Protocol(
-                "selected file length changed during read".into(),
-            ));
+            return Err(invalid("selected file length changed during read"));
         }
         Ok(data.to_vec())
     }

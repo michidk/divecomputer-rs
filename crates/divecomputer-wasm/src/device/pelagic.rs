@@ -82,9 +82,12 @@ pub(super) async fn download(
         parser_context: None,
     };
     let result = session
-        .download(&identity, fingerprint, |raw| {
-            emit(&raw, &metadata, dives, on_dive, callback_error)
-        })
+        .download(
+            &identity,
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, on_dive, callback_error),
+        )
         .await;
     let closed = session.close().await;
     result?;

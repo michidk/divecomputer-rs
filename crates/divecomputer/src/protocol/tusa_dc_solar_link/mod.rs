@@ -2,6 +2,10 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/tusa-dc-solar-link.html).
 //! Index offsets and marker interpretation require explicit caller choices because
 //! the available source does not establish them for every device.
+use crate::DownloadOutcome;
+use crate::civil::datetime;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -11,9 +15,6 @@ use crate::{
 };
 use alloc::{format, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Solar Link: {message}"))
-}
 /// Writes to the distinct session-control characteristic, without response.
 #[allow(async_fn_in_trait)]
 pub trait ControlLink: PacketLink {
@@ -206,9 +207,12 @@ impl<P: ControlLink> Session<P> {
     /// Rejects inferred-layout mismatches, invalid dates, malformed replies and limits.
     pub async fn download(
         &mut self,
-        fingerprint: Option<[u8; 5]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let fingerprint = crate::download::fingerprint::<5>(fingerprint)?;
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready {
             return Err(invalid("failed session"));
         }
@@ -245,12 +249,12 @@ impl<P: ControlLink> Session<P> {
             if date(Reader::new(&raw).slice(offset, 5)?, true)? != date(&mark, false)? {
                 return Err(invalid("returned dive date differs from index"));
             }
-            if callback(RawDive::new(mark.to_vec(), raw)).is_break() {
+            if delivery.push(RawDive::new(mark.to_vec(), raw)).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Ends the control session even after a failed download.
     ///
@@ -274,16 +278,14 @@ fn date(data: &[u8], masked: bool) -> Result<jiff::civil::DateTime> {
             i8::try_from(r.u8(i.saturating_add(1))? & mask).map_err(|_| invalid("date field"))?;
     }
     let [month, day, hour, minute] = fields;
-    jiff::civil::DateTime::new(
+    datetime(
         2000i16.saturating_add(i16::from(r.u8(0)?)),
         month,
         day,
         hour,
         minute,
         0,
-        0,
     )
-    .map_err(|_| invalid("calendar date"))
 }
 /// Parses the provisional documented header/sample interpretation with explicit marker policy.
 /// Uncertain temperature/depth offsets follow the specification and require real captures

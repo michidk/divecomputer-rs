@@ -369,31 +369,12 @@ async fn within<F: Future>(future: F, timeout: Duration) -> Option<F::Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{block_on, thread_waker};
     use std::{
         net::{TcpListener, TcpStream},
-        task::{Context, Poll, Wake, Waker},
+        task::Context,
     };
     const TIMEOUT: Duration = Duration::from_secs(2);
-    struct ThreadWake(std::thread::Thread);
-    impl Wake for ThreadWake {
-        fn wake(self: Arc<Self>) {
-            self.0.unpark();
-        }
-        fn wake_by_ref(self: &Arc<Self>) {
-            self.0.unpark();
-        }
-    }
-    fn block_on<T>(future: impl Future<Output = T>) -> T {
-        let waker = Waker::from(Arc::new(ThreadWake(std::thread::current())));
-        let mut context = Context::from_waker(&waker);
-        let mut future = core::pin::pin!(future);
-        loop {
-            match future.as_mut().poll(&mut context) {
-                Poll::Ready(value) => return value,
-                Poll::Pending => std::thread::park(),
-            }
-        }
-    }
     fn pair() -> Result<(NativeRfcomm, TcpStream)> {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| io_error(&error))?;
         let peer = TcpStream::connect(listener.local_addr().map_err(|error| io_error(&error))?)
@@ -404,7 +385,7 @@ mod tests {
         Ok((NativeRfcomm::wrap(Socket::from(stream), TIMEOUT), peer))
     }
     fn start(future: Pin<&mut impl Future>) -> bool {
-        let waker = Waker::from(Arc::new(ThreadWake(std::thread::current())));
+        let waker = thread_waker();
         future.poll(&mut Context::from_waker(&waker)).is_pending()
     }
     #[test]

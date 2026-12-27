@@ -1,8 +1,6 @@
 //! Exact version-name identification of documented binary-memory products.
-use super::{
-    Model,
-    wire::{invalid, version_name},
-};
+use super::{Model, wire::version_name};
+use crate::error::invalid;
 use crate::{Error, Result};
 
 /// Binary-memory product identified by the version reply's NUL-padded name.

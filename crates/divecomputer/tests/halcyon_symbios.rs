@@ -11,35 +11,12 @@
     clippy::unused_async_trait_impl,
     clippy::float_cmp
 )]
-use divecomputer::protocol::halcyon_symbios::{
-    DownloadOutcome, Symbios, decode_response, encode_request, parse,
-};
-use divecomputer::{
-    Error, Result,
-    checksum::CRC_8_SMBUS,
-    transport::{Clock, PacketLink},
-};
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(future: F) -> F::Output {
-    match pin!(future)
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("blocked replay"),
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+mod common;
+use common::{NoDelay, run};
+use divecomputer::DownloadOutcome;
+use divecomputer::protocol::halcyon_symbios::{Symbios, decode_response, encode_request, parse};
+use divecomputer::{Error, Result, checksum::CRC_8_SMBUS, transport::PacketLink};
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn record(kind: u8, size: usize) -> Vec<u8> {
     let mut bytes = vec![0; size];
     bytes[0] = kind;
@@ -217,7 +194,7 @@ impl PacketLink for Device {
 fn both_models_stream_retry_fingerprint_cancel_and_clock() {
     for model in [1, 7] {
         run(async {
-            let mut session = Symbios::connect(Device::new(model), Timer, 4096)
+            let mut session = Symbios::connect(Device::new(model), NoDelay, 4096)
                 .await
                 .unwrap();
             assert_eq!(session.identify().await.unwrap().model, model);
@@ -263,7 +240,7 @@ fn both_models_stream_retry_fingerprint_cancel_and_clock() {
                 .set_time(jiff::civil::DateTime::new(2024, 3, 15, 10, 20, 30, 0).unwrap())
                 .await
                 .unwrap();
-            assert_eq!(session.close().naks, 1);
+            assert_eq!(session.into_inner().naks, 1);
         });
     }
 }
@@ -272,7 +249,7 @@ fn missing_logbook_is_an_empty_success() {
     run(async {
         let mut device = Device::new(7);
         device.empty = true;
-        let mut session = Symbios::connect(device, Timer, 1024).await.unwrap();
+        let mut session = Symbios::connect(device, NoDelay, 1024).await.unwrap();
         session.identify().await.unwrap();
         assert_eq!(
             session

@@ -17,7 +17,7 @@ impl Download<'_> {
             host_unix_millis: contexts::clock_millis()?,
         });
         let result = session
-            .download(self.fingerprint, |raw| self.emit(&raw))
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;

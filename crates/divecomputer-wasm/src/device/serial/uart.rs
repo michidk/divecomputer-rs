@@ -20,9 +20,11 @@ impl Download<'_> {
         self.metadata.serial = Some(identity.serial.to_string());
         let firmware = identity.firmware.to_string();
         let result = session
-            .download_with_callback(self.fingerprint, |record| {
-                self.emit(&crate::device::contexts::goa_backup(record))
-            })
+            .download(
+                self.fingerprint,
+                || false,
+                |record| self.emit(&crate::device::contexts::goa_backup(record)),
+            )
             .await;
         let closed = session.close().await;
         result?;
@@ -45,7 +47,7 @@ impl Download<'_> {
             Ok::<_, JsError>(firmware)
         }
         .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result
     }
     pub(super) async fn idive(&mut self, stream: &mut WebSerialStream) -> Result<String, JsError> {
@@ -68,12 +70,12 @@ impl Download<'_> {
                 firmware: identity.firmware,
             });
             session
-                .download(self.fingerprint, |raw| self.emit(&raw))
+                .download(self.fingerprint, || false, |raw| self.emit(&raw))
                 .await?;
             Ok::<_, JsError>(identity.firmware.to_string())
         }
         .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result
     }
 }

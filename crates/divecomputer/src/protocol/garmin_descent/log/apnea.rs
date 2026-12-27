@@ -1,5 +1,6 @@
 //! Explicit FIT lap intervals, without inferred apnea boundaries.
-use super::{Dive, DiveMode, Duration, Field, Result, fit, invalid, metadata, number, timestamp};
+use super::{Dive, DiveMode, Duration, Field, Result, fit, metadata, number, timestamp};
+use crate::error::invalid;
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 
 struct Lap {

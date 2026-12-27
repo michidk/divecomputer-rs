@@ -56,11 +56,13 @@ async fn download_idive(
         }),
     };
     let result = session
-        .download(fingerprint, |raw| {
-            emit(&raw, &metadata, dives, callback, callback_error)
-        })
+        .download(
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, callback, callback_error),
+        )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: device.name().unwrap_or_else(|| "Ratio".into()),
@@ -80,11 +82,7 @@ async fn download_uwatec(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
-    let since = fingerprint
-        .map(|bytes| <[u8; 4]>::try_from(bytes).map(u32::from_le_bytes))
-        .transpose()
-        .map_err(|_| JsError::new("Uwatec fingerprint must contain four bytes"))?
-        .unwrap_or(0);
+    super::check_fingerprint(fingerprint, 4, "Uwatec fingerprint must contain four bytes")?;
     let mut session = smart::Session::new(smart::Packets::new(link, smart::PacketRoute::Ble));
     let identity = session.identify(&WebClock, smart::Handshake::Skip).await?;
     let host_unix_millis = js_sys::Date::now()
@@ -102,13 +100,16 @@ async fn download_uwatec(
             host_unix_millis,
         }),
     };
-    let result = session.download(since, 16 * 1024 * 1024).await;
-    let _ = session.close();
-    for raw in result? {
-        if emit(&raw, &metadata, dives, callback, callback_error).is_break() {
-            break;
-        }
-    }
+    let result = session
+        .download(
+            16 * 1024 * 1024,
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, callback, callback_error),
+        )
+        .await;
+    let _ = session.into_inner();
+    result?;
     Ok(DownloadedIdentity {
         model: device.name().unwrap_or_else(|| "Scubapro / Uwatec".into()),
         code: metadata.model_code,

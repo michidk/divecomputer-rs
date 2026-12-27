@@ -1,4 +1,5 @@
-use super::{Reader, Result, invalid};
+use super::{Reader, Result};
+use crate::error::invalid;
 use crate::{
     checksum::CRC_16_MODBUS,
     dive::{

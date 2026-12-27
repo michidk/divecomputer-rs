@@ -5,46 +5,25 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::reefnet_sensus::{Model, ParseOptions, Session, extract, parse};
 use divecomputer::{
     Error, Result,
     checksum::CRC_16_IBM_3740,
-    transport::{ByteStream, Clock, SerialControl, SerialSettings},
+    transport::{ByteStream, SerialControl, SerialSettings},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(out) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return out;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 struct Link {
     input: VecDeque<u8>,
     expected: VecDeque<Vec<u8>>,
 }
 impl ByteStream for Link {
     async fn read(&mut self, out: &mut [u8], _: Duration) -> Result<usize> {
-        let count = out.len().min(self.input.len()).min(7);
-        if count == 0 {
-            return Err(Error::Timeout);
+        match common::drain(&mut self.input, out, 7) {
+            0 => Err(Error::Timeout),
+            count => Ok(count),
         }
-        for b in out.iter_mut().take(count) {
-            *b = self.input.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         assert_eq!(Some(data.to_vec()), self.expected.pop_front());
@@ -110,7 +89,7 @@ fn original_cancel_and_shallow_termination() -> Result<()> {
             input: input.into(),
             expected: VecDeque::from([vec![0], vec![0]]),
         };
-        let session = Session::open(link, Timer, Model::Original).await?;
+        let session = Session::open(link, NoDelay, Model::Original).await?;
         let identity = session.identity();
         let link = session.close().await?;
         assert_eq!(link.expected.len(), 0);
@@ -149,17 +128,21 @@ fn pro_full_replay_incremental_and_failed_reuse() -> Result<()> {
             input: input.into(),
             expected: VecDeque::from([vec![0], vec![0xb4]]),
         };
-        let mut session = Session::open(link, Timer, Model::Pro).await?;
+        let mut session = Session::open(link, NoDelay, Model::Pro).await?;
         let options = ParseOptions::new(
             session.identity(),
             jiff::civil::date(2026, 11, 29).at(12, 0, 0, 0),
         );
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         let dive = parse(records[0].data(), &options)?;
@@ -167,7 +150,7 @@ fn pro_full_replay_incremental_and_failed_reuse() -> Result<()> {
         assert_eq!(dive.duration, Some(Duration::from_secs(10)));
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
@@ -178,9 +161,13 @@ fn pro_full_replay_incremental_and_failed_reuse() -> Result<()> {
             input: input.into(),
             expected: VecDeque::from([vec![0], vec![0xb4]]),
         };
-        let mut session = Session::open(link, Timer, Model::Pro).await?;
+        let mut session = Session::open(link, NoDelay, Model::Pro).await?;
         session
-            .download(Some(&900u32.to_le_bytes()), |_| ControlFlow::Break(()))
+            .download(
+                Some(&900u32.to_le_bytes()),
+                || false,
+                |_| ControlFlow::Break(()),
+            )
             .await?;
         Ok(())
     })
@@ -213,17 +200,21 @@ fn ultra_prompt_crc_retry_and_record_units() -> Result<()> {
             input: input.into(),
             expected: VecDeque::from([vec![0x21], vec![0xb4], vec![0], vec![0xa5]]),
         };
-        let mut session = Session::open(link, Timer, Model::Ultra).await?;
+        let mut session = Session::open(link, NoDelay, Model::Ultra).await?;
         let options = ParseOptions::new(
             session.identity(),
             jiff::civil::date(2026, 11, 29).at(12, 0, 0, 0),
         );
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Break(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Break(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         let dive = parse(records[0].data(), &options)?;
@@ -279,14 +270,18 @@ fn ultra_stops_page_acknowledgments_on_fingerprint_and_callback_break() -> Resul
                 input: input.into(),
                 expected: VecDeque::from([vec![0x21], vec![0xb4]]),
             };
-            let mut session = Session::open(link, Timer, Model::Ultra).await?;
+            let mut session = Session::open(link, NoDelay, Model::Ultra).await?;
             let fingerprint = 900u32.to_le_bytes();
             let mut count = 0;
             session
-                .download(known.then_some(fingerprint.as_slice()), |_| {
-                    count += 1;
-                    ControlFlow::Break(())
-                })
+                .download(
+                    known.then_some(fingerprint.as_slice()),
+                    || false,
+                    |_| {
+                        count += 1;
+                        ControlFlow::Break(())
+                    },
+                )
                 .await?;
             assert_eq!(count, usize::from(!known));
             assert_eq!(session.close().await?.expected.len(), 0);
@@ -309,11 +304,11 @@ fn ultra_joins_cross_page_records_before_emitting_and_can_cancel() -> Result<()>
             input: input.into(),
             expected: VecDeque::from([vec![0x21], vec![0xb4], vec![0xa5]]),
         };
-        let mut session = Session::open(link, Timer, Model::Ultra).await?;
+        let mut session = Session::open(link, NoDelay, Model::Ultra).await?;
         let cancelled = core::cell::Cell::new(false);
         let mut received = Vec::new();
         session
-            .download_with_cancel(
+            .download(
                 None,
                 || cancelled.get(),
                 |record| {

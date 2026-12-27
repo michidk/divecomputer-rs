@@ -1,7 +1,10 @@
 //! Oceans S1 text commands and 512-byte XMODEM-CRC transfers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/oceans-s1.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
-    Error, Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive,
+    Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive,
     transport::UnacknowledgedPacketLink,
 };
 use alloc::{
@@ -13,12 +16,9 @@ use alloc::{
 use core::{ops::ControlFlow, time::Duration};
 mod log;
 pub use log::{extract, parse};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Oceans S1: {message}"))
-}
 const TIMEOUT: Duration = Duration::from_secs(4);
 /// S1 UART service, from the vendor-app transport described in the specification.
-pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+pub const SERVICE_UUID: &str = crate::transport::NORDIC_UART_SERVICE;
 /// Host command and XMODEM control output characteristic.
 pub const WRITE_UUID: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 /// Device command replies and XMODEM notifications.
@@ -169,8 +169,10 @@ impl<P: UnacknowledgedPacketLink> Session<P> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         self.ensure_ready()?;
         let known = match fingerprint {
             Some(bytes) if bytes.len() == 8 => {
@@ -204,16 +206,16 @@ impl<P: UnacknowledgedPacketLink> Session<P> {
             if log::summary(record.data())? != (number, timestamp) {
                 return Err(invalid("dive/list identity mismatch"));
             }
-            if callback(record).is_break() {
+            if delivery.push(record).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the link. The protocol defines no logout command.
     #[must_use]
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }

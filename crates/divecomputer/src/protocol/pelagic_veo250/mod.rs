@@ -5,14 +5,17 @@
 //! pulse RTS low for 100 ms, then high for 100 ms before connecting.
 pub(crate) mod common;
 mod log;
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     dive::RawDive,
     transport::{ByteStream, Clock},
 };
 use alloc::vec::Vec;
-use common::{Cable, Serial, VEO, invalid};
-pub use common::{DownloadOutcome, decode_blocks};
+pub use common::decode_blocks;
+use common::{Cable, Serial, VEO};
 use core::{ops::ControlFlow, time::Duration};
 pub use log::parse;
 
@@ -155,7 +158,7 @@ impl<S: ByteStream, C: Clock> Veo250<S, C> {
             .find_map(|(prefix, model)| version.starts_with(prefix).then_some(*model))
             .ok_or(Error::Unsupported("Veo version string"))?;
         let info = self.inner.range(0, 16).await?;
-        let code = u16::from_be_bytes([common::byte(&info, 8)?, common::byte(&info, 9)?]);
+        let code = u16::from_be_bytes([Reader::new(&info).u8(8)?, Reader::new(&info).u8(9)?]);
         if code != model.code() {
             return Err(invalid("Veo version/model disagreement"));
         }

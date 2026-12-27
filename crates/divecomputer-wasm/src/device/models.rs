@@ -1,8 +1,6 @@
 //! Typed reconstruction of model-dependent parser inputs from saved metadata.
 use super::RawMetadata;
-use divecomputer::protocol::{
-    cressi_edy, cressi_leonardo, registry::Family, sporasub_sp2, suunto_vyper,
-};
+use divecomputer::protocol::{cressi_edy, cressi_leonardo, registry::Family, suunto_vyper};
 use divecomputer::{Error, Result, dive::Dive};
 
 pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Result<Dive> {
@@ -86,7 +84,6 @@ pub(super) fn parse(metadata: &RawMetadata, family: Family, data: &[u8]) -> Resu
             };
             suunto_vyper::parse(spyder, data)
         }
-        Family::SporasubSp2 => Ok(sporasub_sp2::parse(data)?.dive),
         _ => family.parse(data, metadata.model_code),
     }
 }

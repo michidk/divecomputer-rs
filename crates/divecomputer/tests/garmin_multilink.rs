@@ -6,6 +6,8 @@
     clippy::unused_async_trait_impl
 )]
 
+mod common;
+use common::run;
 use divecomputer::protocol::garmin_descent::multilink::{Multilink, Reliability};
 use divecomputer::{Error, Result, transport::PacketLink};
 use std::{
@@ -13,22 +15,10 @@ use std::{
     future::{Future, pending},
     num::NonZeroU64,
     pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
     time::Duration,
 };
 
-fn run<T>(future: impl Future<Output = Result<T>>) -> Result<T> {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => Err(Error::Protocol(
-            "synthetic replay unexpectedly blocked".into(),
-        )),
-    }
-}
 struct Link {
     input: VecDeque<Result<Vec<u8>>>,
     writes: Vec<Vec<u8>>,

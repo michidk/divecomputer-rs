@@ -1,7 +1,11 @@
 //! Mares Genius segmented object uploads and CRC-protected profile parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mares-genius.html).
 #![allow(async_fn_in_trait)]
-use crate::protocol::mares_iconhd::wire::{Mode, SessionLink, byte, dword, field, invalid, word};
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::download::Delivery;
+use crate::error::invalid;
+use crate::protocol::mares_iconhd::wire::{Mode, SessionLink};
 use crate::{
     Error, Result,
     dive::RawDive,
@@ -41,8 +45,8 @@ impl<S: ByteStream, C: Clock> FixedLink<S, C> {
         }
     }
     /// Returns the transport and clock for disconnection.
-    pub fn close(self) -> (S, C) {
-        self.link.close()
+    pub fn into_inner(self) -> (S, C) {
+        self.link.into_inner()
     }
 }
 impl<S: ByteStream, C: Clock> ObjectTransport for FixedLink<S, C> {
@@ -69,7 +73,7 @@ impl<P: PacketLink, C: Clock> VariableLink<P, C> {
         }
     }
     /// Returns the transport and clock for disconnection.
-    pub fn close(self) -> (P, C) {
+    pub fn into_inner(self) -> (P, C) {
         (self.link, self.clock)
     }
     async fn once(&mut self, command: u8, payload: &[u8]) -> Result<Vec<u8>> {
@@ -145,7 +149,7 @@ impl<L: ObjectTransport> Session<L> {
         }
     }
     /// Returns the carriage for backend cleanup; there is no logout command.
-    pub fn close(self) -> L {
+    pub fn into_inner(self) -> L {
         self.link
     }
     /// Reads and returns the undecoded 140-byte version payload.
@@ -195,7 +199,7 @@ impl<L: ObjectTransport> Session<L> {
             return Err(invalid("object init length"));
         }
         Self::check_echo(&init, index, sub)?;
-        let code = byte(&init, 0)?;
+        let code = Reader::new(&init).u8(0)?;
         if code == 0x80 {
             return abort(&init, sub);
         }
@@ -214,7 +218,8 @@ impl<L: ObjectTransport> Session<L> {
         if code != 0x41 {
             return Err(invalid("object init command specifier"));
         }
-        let size = usize::try_from(dword(&init, 4)?).map_err(|_| invalid("object length"))?;
+        let size =
+            usize::try_from(Reader::new(&init).u32_le(4)?).map_err(|_| invalid("object length"))?;
         if size > self.max_object || expected.is_some_and(|n| n != size) {
             return Err(invalid("object size limit/expected mismatch"));
         }
@@ -239,7 +244,7 @@ impl<L: ObjectTransport> Session<L> {
                 Self::check_echo(&reply, index, sub)?;
                 return abort(&reply, sub);
             }
-            let header = byte(&reply, 0)?;
+            let header = Reader::new(&reply).u8(0)?;
             if header >> 4 != toggle || header & 0x0e != 0 {
                 return Err(invalid("segment toggle/reserved bits"));
             }
@@ -256,7 +261,10 @@ impl<L: ObjectTransport> Session<L> {
         Ok(Some(output))
     }
     fn check_echo(data: &[u8], index: u16, sub: u8) -> Result<()> {
-        if data.len() != 16 || word(data, 1)? != index || byte(data, 3)? != sub {
+        if data.len() != 16
+            || Reader::new(data).u16_le(1)? != index
+            || Reader::new(data).u8(3)? != sub
+        {
             return Err(invalid("object echo mismatch"));
         }
         Ok(())
@@ -270,9 +278,10 @@ impl<L: ObjectTransport> Session<L> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 4) {
             return Err(invalid("Genius fingerprint requires four bytes"));
         }
@@ -280,14 +289,14 @@ impl<L: ObjectTransport> Session<L> {
             .object(0x2008, 1, Some(2))
             .await?
             .ok_or_else(|| invalid("missing dive count"))?;
-        let count = word(&count, 0)?;
+        let count = Reader::new(&count).u16_le(0)?;
         if count > 1024 {
             return Err(invalid("dive count exceeds documented 1024 limit"));
         }
         for i in 0..count {
-            if cancelled() {
+            if delivery.cancelled() {
                 self.failed = true;
-                return Ok(());
+                return Ok(delivery.finish());
             }
             let index = 0x3000u16
                 .checked_add(i)
@@ -296,29 +305,29 @@ impl<L: ObjectTransport> Session<L> {
                 .object(index, 2, None)
                 .await?
                 .ok_or_else(|| invalid("missing dive header"))?;
-            let fp = field::<4>(&header, 8)?.to_vec();
+            let fp = Reader::new(&header).field::<4>(8)?.to_vec();
             if fingerprint == Some(fp.as_slice()) {
                 break;
             }
-            if cancelled() {
+            if delivery.cancelled() {
                 self.failed = true;
-                return Ok(());
+                return Ok(delivery.finish());
             }
             if let Some(profile) = self.object(index, 3, None).await? {
                 header.extend_from_slice(&profile);
             }
-            if on_dive(RawDive::new(fp, header)).is_break() {
+            if delivery.push(RawDive::new(fp, header)).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
 }
 fn abort(data: &[u8], sub: u8) -> Result<Option<Vec<u8>>> {
     if data.len() != 16 {
         return Err(invalid("abort length"));
     }
-    if sub == 3 && dword(data, 4)? == 0x0800_0020 {
+    if sub == 3 && Reader::new(data).u32_le(4)? == 0x0800_0020 {
         Ok(None)
     } else {
         Err(invalid("object upload aborted"))

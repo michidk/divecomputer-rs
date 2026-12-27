@@ -5,6 +5,8 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::run;
 use divecomputer::protocol::tusa_dc_solar_link::{
     ControlLink, Markers, Model, Session, decode, parse,
 };
@@ -12,22 +14,7 @@ use divecomputer::{
     Error, Result,
     transport::{Clock, PacketLink},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 struct Timer;
 impl Clock for Timer {
     async fn sleep(&self, duration: Duration) {
@@ -130,10 +117,14 @@ fn fragmented_session_and_date_mismatch_cleanup() -> Result<()> {
         .await?;
         let mut records = vec![];
         session
-            .download(None, |r| {
-                records.push(r);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |r| {
+                    records.push(r);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].data(), raw);
@@ -156,13 +147,13 @@ fn fragmented_session_and_date_mismatch_cleanup() -> Result<()> {
         .await?;
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );

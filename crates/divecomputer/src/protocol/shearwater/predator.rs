@@ -1,6 +1,7 @@
 //! Full-memory extraction from the Predator's 128-byte log ring.
 //! See the family specification's Memory layout and Download procedure sections.
 
+use crate::error::invalid;
 use crate::{Error, Result, bytes::Reader, dive::RawDive, ring::Ring};
 use alloc::{format, vec::Vec};
 use core::ops::ControlFlow;
@@ -14,10 +15,6 @@ const BLOCK_SIZE: u32 = 128;
 const IDENTITY_OFFSET: usize = 0x20000;
 const OPEN: [u8; 2] = [0xFF, 0xFF];
 const CLOSE: [u8; 2] = [0xFF, 0xFE];
-
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Shearwater Predator: {message}"))
-}
 
 #[derive(Debug)]
 pub(super) struct Memory(Vec<u8>);

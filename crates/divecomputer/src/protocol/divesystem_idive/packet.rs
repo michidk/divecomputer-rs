@@ -1,5 +1,5 @@
 //! Frame codec from the family specification's Framing and integrity section.
-use super::invalid;
+use crate::error::invalid;
 use crate::{Error, Result, checksum::CRC_16_IBM_3740};
 use alloc::vec::Vec;
 

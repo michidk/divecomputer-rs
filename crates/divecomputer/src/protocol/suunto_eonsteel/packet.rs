@@ -1,28 +1,12 @@
 //! EON message integrity and HID/HDLC carriage.
 
-use crate::{Error, Result, checksum::CRC_32_ISO_HDLC};
-use alloc::{format, vec::Vec};
+use crate::bytes::Reader;
+use crate::error::invalid;
+use crate::{Result, checksum::CRC_32_ISO_HDLC};
+use alloc::vec::Vec;
 
 pub(super) const HEADER_SIZE: usize = 12;
 pub(super) const MAX_PAYLOAD: usize = 2048;
-
-pub(super) fn invalid(field: &str) -> Error {
-    Error::Protocol(format!("Suunto EON: {field}"))
-}
-
-pub(super) fn word(data: &[u8], offset: usize) -> Result<u16> {
-    data.get(offset..)
-        .and_then(<[u8]>::first_chunk::<2>)
-        .map(|v| u16::from_le_bytes(*v))
-        .ok_or_else(|| Error::Protocol(format!("Suunto EON: truncated u16 at {offset}")))
-}
-
-pub(super) fn dword(data: &[u8], offset: usize) -> Result<u32> {
-    data.get(offset..)
-        .and_then(<[u8]>::first_chunk::<4>)
-        .map(|v| u32::from_le_bytes(*v))
-        .ok_or_else(|| Error::Protocol(format!("Suunto EON: truncated u32 at {offset}")))
-}
 
 pub(super) fn length(value: u32) -> Result<usize> {
     usize::try_from(value).map_err(|_| invalid("length exceeds address space"))
@@ -43,7 +27,7 @@ pub(super) fn message(command: u16, magic: u32, sequence: u16, payload: &[u8]) -
 }
 
 pub(super) fn message_size(bytes: &[u8]) -> Result<usize> {
-    let payload = length(dword(bytes, 8)?)?;
+    let payload = length(Reader::new(bytes).u32_le(8)?)?;
     if payload > MAX_PAYLOAD {
         return Err(invalid("reply payload exceeds 2048 bytes"));
     }
@@ -129,7 +113,7 @@ impl BleDecoder {
                 .len()
                 .checked_sub(4)
                 .ok_or_else(|| invalid("HDLC frame lacks CRC"))?;
-            let crc = dword(&bytes, size)?;
+            let crc = Reader::new(&bytes).u32_le(size)?;
             bytes.truncate(size);
             if CRC_32_ISO_HDLC.checksum(&bytes) != crc {
                 return Ok(Some(Frame::BadChecksum));

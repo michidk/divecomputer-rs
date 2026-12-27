@@ -7,32 +7,12 @@
 )]
 // Synthetic transports complete immediately while exercising async trait callers.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context as TaskContext, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{NoDelay, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::mares_iconhd::{Context, Model, Session, extract, parse, wire::Mode};
-use divecomputer::{
-    Error, Result,
-    transport::{ByteStream, Clock},
-};
+use divecomputer::{Error, Result, transport::ByteStream};
 use std::collections::VecDeque;
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
 struct Memory {
     image: Vec<u8>,
     pending: VecDeque<u8>,
@@ -41,11 +21,7 @@ struct Memory {
 }
 impl ByteStream for Memory {
     async fn read(&mut self, buf: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buf.len().min(self.pending.len()).min(11);
-        for output in buf.iter_mut().take(count) {
-            *output = self.pending.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buf, 11))
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         if self.awaiting {
@@ -120,15 +96,19 @@ fn serial_dump_replay_and_parse() -> Result<()> {
             awaiting: false,
             next: 0,
         },
-        Timer,
+        NoDelay,
         Model::Puck,
         Mode::Serial,
     );
     let mut records = Vec::new();
-    run(session.download(None, |record| {
-        records.push(record);
-        ControlFlow::Continue(())
-    }))?;
+    run(session.download(
+        None,
+        || false,
+        |record| {
+            records.push(record);
+            ControlFlow::Continue(())
+        },
+    ))?;
     assert_eq!(records.len(), 1);
     let dive = parse(records[0].data(), &Context::new(Model::Puck))?;
     assert_eq!(dive.samples.len(), 40);
@@ -138,7 +118,7 @@ fn serial_dump_replay_and_parse() -> Result<()> {
     );
     assert_eq!(dive.duration, Some(Duration::from_secs(20)));
     assert_eq!(dive.start.map(jiff::civil::DateTime::year), Some(2024));
-    assert_eq!(session.close().0.next, 0x40000);
+    assert_eq!(session.into_inner().0.next, 0x40000);
     assert_eq!(
         extract(&image(), Model::Puck, Some(records[0].fingerprint()))?,
         Vec::<divecomputer::dive::RawDive>::new()

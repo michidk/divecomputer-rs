@@ -5,54 +5,11 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, Scripted, run};
 use divecomputer::protocol::mclean_extreme::{Session, decode, encode, parse};
-use divecomputer::{
-    Error, Result,
-    transport::{ByteStream, Clock},
-};
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
-struct Link {
-    input: VecDeque<u8>,
-    commands: VecDeque<Vec<u8>>,
-}
-impl ByteStream for Link {
-    async fn read(&mut self, out: &mut [u8], _: Duration) -> Result<usize> {
-        let count = out.len().min(self.input.len()).min(3);
-        if count == 0 {
-            return Err(Error::Timeout);
-        }
-        for slot in out.iter_mut().take(count) {
-            *slot = self.input.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
-    }
-    async fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        assert_eq!(Some(bytes.to_vec()), self.commands.pop_front());
-        Ok(())
-    }
-    async fn purge(&mut self) -> Result<()> {
-        Ok(())
-    }
-}
+use divecomputer::{Error, Result};
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn record() -> Vec<u8> {
     let mut data = vec![0; 98];
     data[1] = 21;
@@ -112,24 +69,21 @@ fn multi_frame_download_fingerprint_and_close() -> Result<()> {
             encode(0xa3, &0u16.to_le_bytes())?,
             encode(0xaa, &[])?,
         ]);
-        let mut session = Session::connect(
-            Link {
-                input: input.into(),
-                commands,
-            },
-            Timer,
-        )
-        .await?;
+        let mut session = Session::connect(Scripted::new(input, commands, 3), NoDelay).await?;
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].data(), raw);
-        assert_eq!(session.close().await?.commands.len(), 0);
+        assert_eq!(session.close().await?.expected.len(), 0);
         Ok(())
     })
 }
@@ -138,17 +92,10 @@ fn invalid_reply_poisons_but_close_still_works() -> Result<()> {
     run(async {
         let input = encode(0xad, &[0; 3])?;
         let commands = VecDeque::from([encode(0xad, &[])?, encode(0xaa, &[])?]);
-        let mut session = Session::connect(
-            Link {
-                input: input.into(),
-                commands,
-            },
-            Timer,
-        )
-        .await?;
+        let mut session = Session::connect(Scripted::new(input, commands, 3), NoDelay).await?;
         assert!(session.identify().await.is_err());
         assert!(session.identify().await.is_err());
-        assert_eq!(session.close().await?.commands.len(), 0);
+        assert_eq!(session.close().await?.expected.len(), 0);
         Ok(())
     })
 }

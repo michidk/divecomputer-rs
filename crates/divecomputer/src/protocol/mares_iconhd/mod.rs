@@ -1,5 +1,9 @@
 //! Mares memory sessions and pure log parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mares-iconhd.html).
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::RawDive,
@@ -12,7 +16,7 @@ pub use identity::Product;
 mod parser;
 pub mod wire;
 pub use parser::parse;
-use wire::{dword, field, invalid, linear_ring, word};
+use wire::linear_ring;
 
 /// Shared Mares BLE service UUID (family specification, Transport parameters / BLE).
 pub const SERVICE_UUID: &str = "544e326b-5b72-c6b0-1c46-41c1bc448118";
@@ -179,19 +183,21 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         let image = self.dump().await?;
         for record in extract(&image, self.model, fingerprint)? {
-            if on_dive(record).is_break() {
+            if delivery.push(record).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the configured transport and clock. There is no logout command.
-    pub fn close(self) -> (S, C) {
-        self.link.close()
+    pub fn into_inner(self) -> (S, C) {
+        self.link.into_inner()
     }
 }
 
@@ -206,11 +212,11 @@ fn tail_info(data: &[u8], model: Model) -> Result<(u16, usize)> {
     let (t, n) = if model.smart() {
         let e = k.saturating_sub(if model == Model::SmartApnea { 2 } else { 0 });
         (
-            word(tail, e.saturating_sub(2))?,
-            word(tail, e.saturating_sub(4))?,
+            Reader::new(tail).u16_le(e.saturating_sub(2))?,
+            Reader::new(tail).u16_le(e.saturating_sub(4))?,
         )
     } else {
-        (word(tail, 0)?, word(tail, 2)?)
+        (Reader::new(tail).u16_le(0)?, Reader::new(tail).u16_le(2)?)
     };
     Ok((t, usize::from(n)))
 }
@@ -233,9 +239,10 @@ fn record_length(data: &[u8], model: Model) -> Result<(usize, usize, usize, u16)
             )
             .ok_or_else(|| invalid("apnea header"))?;
         let rate = 1usize
-            .checked_shl(u32::from((word(header, 28)? >> 9) & 3))
+            .checked_shl(u32::from((Reader::new(header).u16_le(28)? >> 9) & 3))
             .ok_or_else(|| invalid("apnea rate"))?;
-        let seconds = usize::try_from(dword(header, 36)?).map_err(|_| invalid("apnea duration"))?;
+        let seconds = usize::try_from(Reader::new(header).u32_le(36)?)
+            .map_err(|_| invalid("apnea duration"))?;
         total = total
             .checked_add(
                 seconds
@@ -259,13 +266,13 @@ pub fn extract(image: &[u8], model: Model, fingerprint: Option<&[u8]>) -> Result
     if fingerprint.is_some_and(|f| f.len() != 10) {
         return Err(invalid("fingerprint length must be ten"));
     }
-    let first = dword(image, 0x2001)?;
+    let first = Reader::new(image).u32_le(0x2001)?;
     let valid =
         |p: u32| usize::try_from(p).is_ok_and(|v| (model.begin()..model.end()).contains(&v));
     let cursor = if valid(first) {
         first
     } else {
-        let fallback = dword(image, 0x3001)?;
+        let fallback = Reader::new(image).u32_le(0x3001)?;
         if valid(fallback) {
             fallback
         } else if first == u32::MAX {
@@ -294,10 +301,12 @@ pub fn extract(image: &[u8], model: Model, fingerprint: Option<&[u8]>) -> Result
         }
         let begin = pos.saturating_sub(total);
         let record = ring.get(begin..pos).ok_or_else(|| invalid("dive range"))?;
-        if usize::try_from(dword(record, 0)?).ok() != Some(total) {
+        if usize::try_from(Reader::new(record).u32_le(0)?).ok() != Some(total) {
             return Err(invalid("stored record length mismatch"));
         }
-        let fp = field::<10>(record, total.saturating_sub(h).saturating_add(f))?.to_vec();
+        let fp = Reader::new(record)
+            .field::<10>(total.saturating_sub(h).saturating_add(f))?
+            .to_vec();
         if fingerprint == Some(fp.as_slice()) {
             break;
         }

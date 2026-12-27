@@ -1,20 +1,17 @@
 //! Synthetic USB request replays, not captures or hardware validation.
-use super::{ClassBridge, Header, bofs, invalid, speed};
+use super::{ClassBridge, Header, bofs, malformed, speed};
+use crate::test_support::{VirtualClock, run};
 use crate::{
     Error, Result,
     irda::link::Physical,
-    transport::{BulkTransfer, BulkWrite, MonotonicClock, PacketLink},
+    transport::{BulkTransfer, BulkWrite, PacketLink},
 };
-use crate::{
-    irda::link::Stream,
-    transport::{ByteStream, Clock},
-};
+use crate::{irda::link::Stream, transport::ByteStream};
 use core::time::Duration;
 use core::{
     cell::Cell,
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 use std::{collections::VecDeque, rc::Rc};
 #[derive(Default)]
@@ -37,7 +34,7 @@ impl BulkTransfer for Link {
         let data = self.input.pop_front().unwrap_or(Err(Error::Timeout))?;
         buffer
             .get_mut(..data.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&data);
         Ok(data.len())
     }
@@ -51,29 +48,10 @@ impl BulkWrite for Link {
         Ok(())
     }
 }
-#[derive(Default, Clone)]
-struct Timer(Rc<Cell<Duration>>);
-impl Clock for Timer {
-    async fn sleep(&self, duration: Duration) {
-        self.0.set(self.0.get().saturating_add(duration));
-    }
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(self.0.get())
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut f = pin!(future);
-    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(v) => v,
-        Poll::Pending => panic!("fixture unexpectedly blocked"),
-    }
-}
-fn adapter(header: Header) -> Result<ClassBridge<Link, Timer>> {
-    let timer = Timer::default();
+fn adapter(header: Header) -> Result<ClassBridge<Link, VirtualClock>> {
+    let timer = VirtualClock::default();
     let link = Link {
-        elapsed: Rc::clone(&timer.0),
+        elapsed: Rc::clone(&timer.elapsed),
         ..Link::default()
     };
     ClassBridge::new(link, timer, header, 256, 64)
@@ -205,7 +183,7 @@ fn core_link_runs_over_actual_bridge_adapter_and_closes() -> Result<()> {
     ]);
     let mut stream = run(Stream::connect(
         &mut bridge,
-        Timer::default(),
+        VirtualClock::default(),
         host,
         remote,
         0x2a,
@@ -227,7 +205,7 @@ fn allocation_and_mode_limits_fail_before_io() -> Result<()> {
         assert!(
             ClassBridge::new(
                 Link::default(),
-                Timer::default(),
+                VirtualClock::default(),
                 Header::Standard,
                 maximum,
                 packet

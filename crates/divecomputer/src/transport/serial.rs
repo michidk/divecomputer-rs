@@ -1,7 +1,8 @@
 //! Serial line capabilities kept separate from a plain byte stream.
 
 use super::ByteStream;
-use crate::{Error, Result};
+use crate::Result;
+use crate::error::invalid;
 use core::{num::NonZeroU32, time::Duration};
 
 /// Number of payload bits per serial character.
@@ -75,7 +76,7 @@ impl SerialSettings {
     /// Rejects a zero baud rate. Backends may reject unsupported positive rates.
     pub fn new(baud_rate: u32) -> Result<Self> {
         let baud_rate = NonZeroU32::new(baud_rate)
-            .ok_or_else(|| Error::Protocol("serial baud rate must be positive".into()))?;
+            .ok_or_else(|| invalid("serial baud rate must be positive"))?;
         Ok(Self {
             baud_rate,
             data_bits: DataBits::Eight,

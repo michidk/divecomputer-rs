@@ -2,6 +2,7 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/transports/usb-storage-mtp.html#5-mtp).
 //! The host verifies the still-image interface and endpoints, owns cleanup, and
 //! must provide reusable bulk reads. Interrupted transactions require reconnecting.
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -23,8 +24,8 @@ const GET_OBJECT: u16 = 0x1009;
 const SUCCESS: u16 = 0x2001;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const ROOT: u32 = u32::MAX;
-fn invalid() -> Error {
-    Error::Protocol("MTP container, metadata or directory mismatch".into())
+fn malformed() -> Error {
+    invalid("MTP container, metadata or directory mismatch")
 }
 
 pub use crate::transport::storage::mtp::ObjectInfo;
@@ -88,12 +89,12 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         let limit = max_entries
             .checked_mul(4)
             .and_then(|n| n.checked_add(4))
-            .ok_or_else(invalid)?;
+            .ok_or_else(malformed)?;
         let data = this.command(STORAGE_IDS, &[], Some(limit)).await?;
         let ids = identifiers(&data, max_entries)?;
         this.storage = match storage {
             Some(id) if ids.contains(&id) => id,
-            None if ids.len() == 1 => *ids.first().ok_or_else(invalid)?,
+            None if ids.len() == 1 => *ids.first().ok_or_else(malformed)?,
             _ => return Err(Error::Unsupported("select one advertised MTP storage")),
         };
         Ok(this)
@@ -118,10 +119,10 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
             .exact(&mut self.link, &self.clock, 12, deadline)
             .await?;
         let r = Reader::new(&header);
-        let total = usize::try_from(r.u32_le(0)?).map_err(|_| invalid())?;
-        let size = total.checked_sub(12).ok_or_else(invalid)?;
+        let total = usize::try_from(r.u32_le(0)?).map_err(|_| malformed())?;
+        let size = total.checked_sub(12).ok_or_else(malformed)?;
         if size > maximum || r.u32_le(8)? != self.transaction {
-            return Err(invalid());
+            return Err(malformed());
         }
         Ok((
             r.u16_le(4)?,
@@ -143,13 +144,13 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
             ));
         }
         if parameters.len() > 5 {
-            return Err(invalid());
+            return Err(malformed());
         }
         let length = 12usize
-            .checked_add(parameters.len().checked_mul(4).ok_or_else(invalid)?)
-            .ok_or_else(invalid)?;
+            .checked_add(parameters.len().checked_mul(4).ok_or_else(malformed)?)
+            .ok_or_else(malformed)?;
         let mut command = u32::try_from(length)
-            .map_err(|_| invalid())?
+            .map_err(|_| malformed())?
             .to_le_bytes()
             .to_vec();
         command.extend(1u16.to_le_bytes());
@@ -158,30 +159,34 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         for p in parameters {
             command.extend(p.to_le_bytes());
         }
-        let deadline = self.clock.now()?.checked_add(TIMEOUT).ok_or_else(invalid)?;
+        let deadline = self
+            .clock
+            .now()?
+            .checked_add(TIMEOUT)
+            .ok_or_else(malformed)?;
         self.ready = false;
         self.link.write_bulk(&command, TIMEOUT).await?;
         let (kind, response, mut data) =
             self.container(limit.unwrap_or(0).max(20), deadline).await?;
         if kind == 2 {
             if limit.is_none_or(|n| data.len() > n) || response != code {
-                return Err(invalid());
+                return Err(malformed());
             }
             let (kind, status, parameters) = self.container(20, deadline).await?;
             if kind != 3 || status != SUCCESS || !parameters.is_empty() {
-                return Err(invalid());
+                return Err(malformed());
             }
         } else if kind == 3 && response == SUCCESS && data.is_empty() && limit.is_none() {
             data.clear();
         } else {
-            return Err(Error::Protocol(format!(
+            return Err(invalid(format!(
                 "MTP operation {code:04x}: response {response:04x}"
             )));
         }
         if !self.input.is_empty() {
-            return Err(invalid());
+            return Err(malformed());
         }
-        self.transaction = self.transaction.checked_add(1).ok_or_else(invalid)?;
+        self.transaction = self.transaction.checked_add(1).ok_or_else(malformed)?;
         self.ready = true;
         Ok(data)
     }
@@ -190,7 +195,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
             .max_entries
             .checked_mul(4)
             .and_then(|n| n.checked_add(4))
-            .ok_or_else(invalid)?;
+            .ok_or_else(malformed)?;
         let data = self
             .command(OBJECT_HANDLES, &[self.storage, 0, parent], Some(limit))
             .await?;
@@ -199,7 +204,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         let mut names = BTreeSet::new();
         for handle in handles {
             if handle == 0 || handle == ROOT {
-                return Err(invalid());
+                return Err(malformed());
             }
             let bytes = self.command(OBJECT_INFO, &[handle], Some(4096)).await?;
             let info = ObjectInfo::decode(&bytes)?;
@@ -208,7 +213,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
                 || info.parent != expected_parent
                 || !names.insert(info.name.to_ascii_lowercase())
             {
-                return Err(invalid());
+                return Err(malformed());
             }
             result.push((handle, info));
         }
@@ -220,7 +225,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
         }
         let components: Vec<_> = path.split('/').take(33).collect();
         if components.len() > 32 || components.iter().any(|p| !is_component(p)) {
-            return Err(invalid());
+            return Err(malformed());
         }
         let mut parent = ROOT;
         let mut previous = None;
@@ -229,14 +234,14 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> Mtp<L, C> {
                 .as_ref()
                 .is_some_and(|info: &ObjectInfo| info.kind != EntryKind::Directory)
             {
-                return Err(invalid());
+                return Err(malformed());
             }
             let (handle, info) = self
                 .children(parent)
                 .await?
                 .into_iter()
                 .find(|(_, info)| info.name.eq_ignore_ascii_case(component))
-                .ok_or_else(invalid)?;
+                .ok_or_else(malformed)?;
             parent = handle;
             previous = Some(info);
         }
@@ -247,7 +252,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> FileStore for Mtp<L, C> {
     async fn list(&mut self, path: &str) -> Result<Vec<DirectoryEntry>> {
         let (parent, info) = self.resolve(path).await?;
         if info.is_some_and(|i| i.kind != EntryKind::Directory) {
-            return Err(invalid());
+            return Err(malformed());
         }
         Ok(self
             .children(parent)
@@ -258,32 +263,32 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> FileStore for Mtp<L, C> {
     }
     async fn read(&mut self, path: &str, limit: usize) -> Result<Vec<u8>> {
         let (handle, info) = self.resolve(path).await?;
-        let info = info.ok_or_else(invalid)?;
-        let size = usize::try_from(info.size).map_err(|_| invalid())?;
+        let info = info.ok_or_else(malformed)?;
+        let size = usize::try_from(info.size).map_err(|_| malformed())?;
         if info.kind != EntryKind::File || size > limit {
-            return Err(invalid());
+            return Err(malformed());
         }
         let data = self.command(GET_OBJECT, &[handle], Some(size)).await?;
         if data.len() != size {
-            return Err(invalid());
+            return Err(malformed());
         }
         Ok(data)
     }
 }
 fn identifiers(data: &[u8], limit: usize) -> Result<Vec<u32>> {
     let r = Reader::new(data);
-    let count = usize::try_from(r.u32_le(0)?).map_err(|_| invalid())?;
+    let count = usize::try_from(r.u32_le(0)?).map_err(|_| malformed())?;
     let length = count
         .checked_mul(4)
         .and_then(|n| n.checked_add(4))
-        .ok_or_else(invalid)?;
+        .ok_or_else(malformed)?;
     if count > limit || length != data.len() {
-        return Err(invalid());
+        return Err(malformed());
     }
     let mut seen = BTreeSet::new();
-    for item in data.get(4..).ok_or_else(invalid)?.chunks_exact(4) {
+    for item in data.get(4..).ok_or_else(malformed)?.chunks_exact(4) {
         if !seen.insert(Reader::new(item).u32_le(0)?) {
-            return Err(invalid());
+            return Err(malformed());
         }
     }
     Ok(seen.into_iter().collect())

@@ -82,7 +82,7 @@ pub async fn download_usb_device(
         })
     }
     .await;
-    let closed = session.close().close().await;
+    let closed = session.into_inner().close().await;
     let identity = result?;
     closed?;
     if let Some(error) = callback_error {

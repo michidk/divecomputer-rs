@@ -83,17 +83,22 @@ impl Download<'_> {
             parser_context: None,
         };
         let result = session
-            .download(&identity, fingerprint, |raw| {
-                emit(
-                    &raw,
-                    &metadata,
-                    self.dives,
-                    self.callback,
-                    self.callback_error,
-                )
-            })
+            .download(
+                &identity,
+                fingerprint,
+                || false,
+                |raw| {
+                    emit(
+                        &raw,
+                        &metadata,
+                        self.dives,
+                        self.callback,
+                        self.callback_error,
+                    )
+                },
+            )
             .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result?;
         Ok(DownloadedIdentity {
             model: String::new(),
@@ -110,11 +115,7 @@ impl Download<'_> {
         handshake: smart::Handshake,
         fingerprint: Option<&[u8]>,
     ) -> Result<DownloadedIdentity, JsError> {
-        let since = fingerprint
-            .map(|bytes| <[u8; 4]>::try_from(bytes).map(u32::from_le_bytes))
-            .transpose()
-            .map_err(|_| Error::Unsupported("Uwatec fingerprint must contain four bytes"))?
-            .unwrap_or(0);
+        super::check_fingerprint(fingerprint, 4, "Uwatec fingerprint must contain four bytes")?;
         let mut session = smart::Session::new(smart::Packets::new(link, smart::PacketRoute::Hid));
         let identity = session.identify(&WebClock, handshake).await?;
         let metadata = RawMetadata {
@@ -128,21 +129,24 @@ impl Download<'_> {
                 host_unix_millis: contexts::clock_millis()?,
             }),
         };
-        let result = session.download(since, 16 * 1024 * 1024).await;
-        let _ = session.close();
-        for raw in result? {
-            if emit(
-                &raw,
-                &metadata,
-                self.dives,
-                self.callback,
-                self.callback_error,
+        let result = session
+            .download(
+                16 * 1024 * 1024,
+                fingerprint,
+                || false,
+                |raw| {
+                    emit(
+                        &raw,
+                        &metadata,
+                        self.dives,
+                        self.callback,
+                        self.callback_error,
+                    )
+                },
             )
-            .is_break()
-            {
-                break;
-            }
-        }
+            .await;
+        let _ = session.into_inner();
+        result?;
         Ok(DownloadedIdentity {
             model: String::new(),
             code: metadata.model_code,

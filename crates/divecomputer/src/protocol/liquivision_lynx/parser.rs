@@ -1,4 +1,6 @@
-use super::{Context, Model, invalid, validate_header};
+use super::{Context, Model, validate_header};
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -21,18 +23,14 @@ pub fn parse(data: &[u8], context: &Context) -> Result<Dive> {
     let mut dive = Dive::default();
     dive.device.brand = Some("Liquivision".into());
     dive.device.model = Some(format!("{:?}", context.model));
-    dive.start = Some(
-        jiff::civil::DateTime::new(
-            i16::try_from(r.u16_le(58)?).map_err(|_| invalid("year"))?,
-            i8::try_from(r.u16_le(56)?.saturating_add(1)).map_err(|_| invalid("month"))?,
-            i8::try_from(r.u16_le(52)?.saturating_add(1)).map_err(|_| invalid("day"))?,
-            i8::try_from(r.u16_le(48)?).map_err(|_| invalid("hour"))?,
-            i8::try_from(r.u16_le(46)?).map_err(|_| invalid("minute"))?,
-            i8::try_from(r.u16_le(44)?).map_err(|_| invalid("second"))?,
-            0,
-        )
-        .map_err(|_| invalid("invalid local date"))?,
-    );
+    dive.start = Some(datetime(
+        r.u16_le(58)?,
+        r.u16_le(56)?.saturating_add(1),
+        r.u16_le(52)?.saturating_add(1),
+        r.u16_le(48)?,
+        r.u16_le(46)?,
+        r.u16_le(44)?,
+    )?);
     dive.duration = Some(Duration::from_secs(u64::from(r.u32_le(4)?)));
     dive.number = Some(u32::from(r.u16_le(24)?));
     dive.max_depth = Some(Depth::from_metres(f64::from(r.u16_le(28)?) / 100.0));

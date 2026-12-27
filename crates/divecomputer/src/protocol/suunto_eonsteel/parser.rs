@@ -1,6 +1,8 @@
 //! Bounds-checked SBEM descriptor interpretation; no I/O or firmware-specific layouts.
 
-use super::packet::{dword, invalid, length, word};
+use super::packet::length;
+use crate::bytes::Reader;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     dive::{Deco, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Sample, Tank, TankPressure},
@@ -30,7 +32,7 @@ use core::time::Duration;
 /// missing group members, invalid gas references and non-finite numeric values.
 /// Format types whose sizes cannot be determined return `Unsupported`.
 pub fn parse(data: &[u8]) -> Result<Dive> {
-    let timestamp = dword(data, 0)?;
+    let timestamp = Reader::new(data).u32_le(0)?;
     if data.get(4..12) != Some(b"SBEM\0\0\0\0") {
         return Err(invalid("missing timestamp/SBEM header"));
     }
@@ -96,7 +98,7 @@ struct Input<'a> {
 impl<'a> Input<'a> {
     fn take(&mut self, size: usize) -> Result<&'a [u8]> {
         let bytes = self.bytes.get(..size).ok_or_else(|| {
-            Error::Protocol(format!(
+            invalid(format!(
                 "Suunto EON SBEM: truncated field at {} (need {size} bytes)",
                 self.offset
             ))
@@ -118,12 +120,12 @@ impl<'a> Input<'a> {
             .ok_or_else(|| invalid("SBEM byte missing"))
     }
     fn u16(&mut self) -> Result<u16> {
-        word(self.take(2)?, 0)
+        Reader::new(self.take(2)?).u16_le(0)
     }
     fn size(&mut self) -> Result<usize> {
         let n = self.byte()?;
         if n == 0xff {
-            length(dword(self.take(4)?, 0)?)
+            length(Reader::new(self.take(4)?).u32_le(0)?)
         } else {
             Ok(usize::from(n))
         }
@@ -415,7 +417,7 @@ fn signed16(bytes: &[u8]) -> Result<i16> {
     i16::try_from(integer(bytes, true)?).map_err(|_| invalid("signed sample overflow"))
 }
 fn float(bytes: &[u8]) -> Result<f64> {
-    let value = f64::from(f32::from_bits(dword(bytes, 0)?));
+    let value = f64::from(f32::from_bits(Reader::new(bytes).u32_le(0)?));
     if bytes.len() != 4 || !value.is_finite() {
         return Err(invalid("invalid/non-finite float32"));
     }

@@ -38,3 +38,8 @@ pub enum Error {
 
 /// Result type with [`Error`] as the error.
 pub type Result<T, E = Error> = core::result::Result<T, E>;
+
+/// A [`Error::Protocol`] naming the field or offset that violated the protocol.
+pub(crate) fn invalid(detail: impl Into<String>) -> Error {
+    Error::Protocol(detail.into())
+}

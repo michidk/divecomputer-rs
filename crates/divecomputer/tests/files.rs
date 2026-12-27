@@ -6,13 +6,11 @@
 ))]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod common;
+use common::run;
 use divecomputer::transport::files::MountedFiles;
 use divecomputer::transport::storage::{EntryKind, FileStore};
-use std::{
-    future::Future,
-    path::PathBuf,
-    task::{Context, Poll, Waker},
-};
+use std::path::PathBuf;
 
 struct Fixture(PathBuf);
 impl Fixture {
@@ -30,16 +28,6 @@ impl Fixture {
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = std::pin::pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("filesystem operation unexpectedly suspended"),
     }
 }
 

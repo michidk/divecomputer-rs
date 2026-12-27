@@ -1,7 +1,8 @@
 //! Garmin GFDI multi-link and reliable multi-link carriage.
 //! [Wire format](https://michidk.github.io/divecomputer-rs/spec/families/garmin-descent.html#multi-link-carriage).
 
-use super::{Reader, Result, invalid};
+use super::{Reader, Result};
+use crate::error::invalid;
 use crate::{Error, transport::PacketLink};
 use alloc::{collections::VecDeque, vec::Vec};
 use core::{num::NonZeroU64, time::Duration};

@@ -43,10 +43,11 @@ pub async fn download_solar_device(
     if index_offset == 0 {
         return Err(JsError::new("Solar Link indexOffset must be at least one"));
     }
-    let fingerprint = fingerprint
-        .map(<[u8; 5]>::try_from)
-        .transpose()
-        .map_err(|_| JsError::new("Solar Link fingerprint must contain five bytes"))?;
+    super::check_fingerprint(
+        fingerprint.as_deref(),
+        5,
+        "Solar Link fingerprint must contain five bytes",
+    )?;
     let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "tusa-dc-solar-link")
@@ -75,15 +76,19 @@ pub async fn download_solar_device(
     let dives = Array::new();
     let mut callback_error = None;
     let result = session
-        .download(fingerprint, |raw| {
-            emit(
-                &raw,
-                &metadata,
-                &dives,
-                on_dive.as_ref(),
-                &mut callback_error,
-            )
-        })
+        .download(
+            fingerprint.as_deref(),
+            || false,
+            |raw| {
+                emit(
+                    &raw,
+                    &metadata,
+                    &dives,
+                    on_dive.as_ref(),
+                    &mut callback_error,
+                )
+            },
+        )
         .await;
     let closed = session.close().await;
     if let Some(error) = callback_error {

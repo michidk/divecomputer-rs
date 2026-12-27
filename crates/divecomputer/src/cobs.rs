@@ -1,5 +1,6 @@
 //! Consistent Overhead Byte Stuffing, without stream delimiters.
-use crate::{Error, Result};
+use crate::Result;
+use crate::error::invalid;
 use alloc::vec::Vec;
 /// Encodes a payload. Callers supply any stream delimiters separately.
 #[must_use]
@@ -41,22 +42,20 @@ pub fn decode(data: &[u8], maximum: usize) -> Result<Vec<u8>> {
     let mut output = Vec::new();
     let mut offset = 0usize;
     while offset < data.len() {
-        let code = *data
-            .get(offset)
-            .ok_or_else(|| Error::Protocol("COBS code".into()))?;
+        let code = *data.get(offset).ok_or_else(|| invalid("COBS code"))?;
         offset = offset.saturating_add(1);
         if code == 0 {
-            return Err(Error::Protocol("COBS zero code".into()));
+            return Err(invalid("COBS zero code"));
         }
         let length = usize::from(code).saturating_sub(1);
         let end = offset
             .checked_add(length)
-            .ok_or_else(|| Error::Protocol("COBS run overflow".into()))?;
+            .ok_or_else(|| invalid("COBS run overflow"))?;
         let run = data
             .get(offset..end)
-            .ok_or_else(|| Error::Protocol("COBS truncated run".into()))?;
+            .ok_or_else(|| invalid("COBS truncated run"))?;
         if run.contains(&0) {
-            return Err(Error::Protocol("COBS zero inside run".into()));
+            return Err(invalid("COBS zero inside run"));
         }
         let zero = code != 255 && end < data.len();
         if output
@@ -65,7 +64,7 @@ pub fn decode(data: &[u8], maximum: usize) -> Result<Vec<u8>> {
             .saturating_add(usize::from(zero))
             > maximum
         {
-            return Err(Error::Protocol("COBS output limit".into()));
+            return Err(invalid("COBS output limit"));
         }
         output.extend(run);
         if zero {
@@ -74,7 +73,7 @@ pub fn decode(data: &[u8], maximum: usize) -> Result<Vec<u8>> {
         offset = end;
     }
     if data.is_empty() {
-        return Err(Error::Protocol("COBS empty encoding".into()));
+        return Err(invalid("COBS empty encoding"));
     }
     Ok(output)
 }

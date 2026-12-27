@@ -1,4 +1,5 @@
-use super::invalid;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     bytes::Reader,
@@ -84,16 +85,14 @@ fn date(r: Reader<'_>) -> Result<(jiff::civil::DateTime, i32)> {
         .ok_or_else(|| invalid("timezone index"))?
         .saturating_mul(60);
     let component = |at| i8::try_from(r.u8(at)?).map_err(|_| invalid("date component"));
-    let utc = jiff::civil::DateTime::new(
+    let utc = datetime(
         2000i16.saturating_add(i16::from(r.u8(16)?)),
         component(15)?,
         component(14)?,
         component(11)?,
         component(12)?,
         component(13)?,
-        0,
-    )
-    .map_err(|_| invalid("calendar date"))?;
+    )?;
     let timestamp = jiff::tz::Offset::UTC
         .to_timestamp(utc)
         .map_err(|_| invalid("UTC timestamp"))?;

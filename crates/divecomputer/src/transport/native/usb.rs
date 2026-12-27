@@ -1,4 +1,5 @@
 //! Native control writes and bulk input, including Atomic Cobalt's USB carriage.
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::{
@@ -250,7 +251,7 @@ impl BulkTransfer for NativeUsbBulk {
                     }
                     let data = completion.buffer.into_vec();
                     if data.len() != completion.actual_len || data.len() > size {
-                        return Err(Error::Protocol("USB completion length mismatch".into()));
+                        return Err(invalid("USB completion length mismatch"));
                     }
                     Ok(data)
                 })));
@@ -271,7 +272,7 @@ impl BulkTransfer for NativeUsbBulk {
         let count = bytes.len();
         let output = buffer
             .get_mut(..count)
-            .ok_or_else(|| Error::Protocol("USB buffer cannot hold retained transfer".into()))?;
+            .ok_or_else(|| invalid("USB buffer cannot hold retained transfer"))?;
         output.copy_from_slice(bytes);
         self.pending = None;
         Ok(count)
@@ -387,7 +388,7 @@ impl ControlRead for NativeUsbBulk {
         let count = data.len();
         buffer
             .get_mut(..count)
-            .ok_or_else(|| Error::Protocol("USB control response exceeds capacity".into()))?
+            .ok_or_else(|| invalid("USB control response exceeds capacity"))?
             .copy_from_slice(&data);
         self.poisoned = false;
         Ok(count)

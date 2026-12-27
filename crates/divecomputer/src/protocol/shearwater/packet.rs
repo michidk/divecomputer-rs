@@ -1,8 +1,9 @@
 //! Packet header and SLIP framing ([spec](https://michidk.github.io/divecomputer-rs/spec/families/shearwater.html#framing-and-integrity)).
 
+use crate::error::invalid;
 use alloc::{format, vec::Vec};
 
-use crate::{Error, Result, slip};
+use crate::{Result, slip};
 
 /// The packet header variant a device uses.
 ///
@@ -70,7 +71,7 @@ impl Variant {
 /// Appends the host-to-device packet for `payload`, SLIP-encoded, to `out`.
 pub(crate) fn encode_request(variant: Variant, payload: &[u8], out: &mut Vec<u8>) -> Result<()> {
     if payload.len() > variant.max_payload() {
-        return Err(Error::Protocol(format!(
+        return Err(invalid(format!(
             "request payload of {} bytes is too long",
             payload.len()
         )));
@@ -82,7 +83,7 @@ pub(crate) fn encode_request(variant: Variant, payload: &[u8], out: &mut Vec<u8>
         Variant::V1 => packet.extend_from_slice(&[length_byte(payload.len())?, 0x00]),
         Variant::V2 => {
             let len = u16::try_from(payload.len())
-                .map_err(|_| Error::Protocol(format!("payload of {} bytes", payload.len())))?;
+                .map_err(|_| invalid(format!("payload of {} bytes", payload.len())))?;
             packet.push(0x00);
             packet.extend_from_slice(&len.to_be_bytes());
         }
@@ -96,27 +97,25 @@ fn length_byte(payload_len: usize) -> Result<u8> {
     payload_len
         .checked_add(1)
         .and_then(|len| u8::try_from(len).ok())
-        .ok_or_else(|| Error::Protocol(format!("payload of {payload_len} bytes")))
+        .ok_or_else(|| invalid(format!("payload of {payload_len} bytes")))
 }
 
 /// Checks the device-to-host header of a de-SLIPped `frame` and returns its payload.
 pub(crate) fn decode_response(variant: Variant, frame: &[u8]) -> Result<&[u8]> {
     let (header, payload) = frame
         .split_at_checked(variant.header_len())
-        .ok_or_else(|| Error::Protocol(format!("frame of {} bytes has no header", frame.len())))?;
+        .ok_or_else(|| invalid(format!("frame of {} bytes has no header", frame.len())))?;
     let declared = match (variant, header) {
         (Variant::V1, &[0x01, 0xFF, len, 0x00]) => usize::from(len).checked_sub(1),
         (Variant::V2, &[0x01, 0xFF, 0x00, hi, lo]) => {
             Some(usize::from(u16::from_be_bytes([hi, lo])))
         }
         _ => {
-            return Err(Error::Protocol(format!(
-                "invalid response header {header:02X?}"
-            )));
+            return Err(invalid(format!("invalid response header {header:02X?}")));
         }
     };
     if declared != Some(payload.len()) {
-        return Err(Error::Protocol(format!(
+        return Err(invalid(format!(
             "response header {header:02X?} does not match payload length {}",
             payload.len()
         )));

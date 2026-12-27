@@ -1,6 +1,7 @@
 //! Address arithmetic for nonempty circular device-memory regions.
 
-use crate::{Error, Result};
+use crate::Result;
+use crate::error::invalid;
 use alloc::format;
 use core::ops::Range;
 
@@ -18,7 +19,7 @@ impl Ring {
     /// Rejects empty and reversed regions.
     pub fn new(begin: u32, end: u32) -> Result<Self> {
         if begin >= end {
-            return Err(Error::Protocol("ring bounds must increase".into()));
+            return Err(invalid("ring bounds must increase"));
         }
         Ok(Self { begin, end })
     }
@@ -43,23 +44,21 @@ impl Ring {
 
     fn offset(self, address: u32) -> Result<u32> {
         if !self.contains(address) {
-            return Err(Error::Protocol(format!(
-                "address {address:#x} outside ring"
-            )));
+            return Err(invalid(format!("address {address:#x} outside ring")));
         }
         address
             .checked_sub(self.begin)
-            .ok_or_else(|| Error::Protocol("ring offset underflow".into()))
+            .ok_or_else(|| invalid("ring offset underflow"))
     }
 
     fn address(self, relative: u64) -> Result<u32> {
         let offset = relative
             .checked_rem(u64::from(self.len()))
             .and_then(|v| u32::try_from(v).ok())
-            .ok_or_else(|| Error::Protocol("ring offset range".into()))?;
+            .ok_or_else(|| invalid("ring offset range"))?;
         self.begin
             .checked_add(offset)
-            .ok_or_else(|| Error::Protocol("ring address overflow".into()))
+            .ok_or_else(|| invalid("ring address overflow"))
     }
 
     /// Advances by bytes, allowing multiple revolutions.
@@ -79,11 +78,11 @@ impl Ring {
         let length = u64::from(self.len());
         let shift = u64::from(amount)
             .checked_rem(length)
-            .ok_or_else(|| Error::Protocol("empty ring".into()))?;
+            .ok_or_else(|| invalid("empty ring"))?;
         let relative = u64::from(self.offset(address)?)
             .saturating_add(length)
             .checked_sub(shift)
-            .ok_or_else(|| Error::Protocol("ring decrement underflow".into()))?;
+            .ok_or_else(|| invalid("ring decrement underflow"))?;
         self.address(relative)
     }
 
@@ -95,11 +94,11 @@ impl Ring {
         let relative = u64::from(self.offset(to)?)
             .saturating_add(u64::from(self.len()))
             .checked_sub(u64::from(self.offset(from)?))
-            .ok_or_else(|| Error::Protocol("ring distance underflow".into()))?;
+            .ok_or_else(|| invalid("ring distance underflow"))?;
         let distance = relative
             .checked_rem(u64::from(self.len()))
-            .ok_or_else(|| Error::Protocol("empty ring".into()))?;
-        u32::try_from(distance).map_err(|_| Error::Protocol("ring distance overflow".into()))
+            .ok_or_else(|| invalid("empty ring"))?;
+        u32::try_from(distance).map_err(|_| invalid("ring distance overflow"))
     }
 
     /// Splits at most one revolution into absolute, nonwrapping memory ranges.
@@ -109,12 +108,12 @@ impl Ring {
     pub fn segments(self, from: u32, length: u32) -> Result<(Range<u32>, Option<Range<u32>>)> {
         self.offset(from)?;
         if length > self.len() {
-            return Err(Error::Protocol("ring span exceeds region".into()));
+            return Err(invalid("ring span exceeds region"));
         }
         let first = length.min(self.end.saturating_sub(from));
         let end = from
             .checked_add(first)
-            .ok_or_else(|| Error::Protocol("ring span overflow".into()))?;
+            .ok_or_else(|| invalid("ring span overflow"))?;
         let remaining = length.saturating_sub(first);
         let second = if remaining == 0 {
             None
@@ -124,7 +123,7 @@ impl Ring {
                     ..self
                         .begin
                         .checked_add(remaining)
-                        .ok_or_else(|| Error::Protocol("ring span overflow".into()))?,
+                        .ok_or_else(|| invalid("ring span overflow"))?,
             )
         };
         Ok((from..end, second))

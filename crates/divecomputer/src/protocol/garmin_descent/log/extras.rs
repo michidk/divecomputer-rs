@@ -1,5 +1,6 @@
 //! FIT transmitter mapping, local clock correlations and CCR setpoint alerts.
-use super::{Field, fit, invalid, number};
+use super::{Field, fit, number};
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{Dive, DiveMode, Sample, Tank, TankPressure},

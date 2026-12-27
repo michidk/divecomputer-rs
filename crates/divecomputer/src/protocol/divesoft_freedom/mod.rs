@@ -1,15 +1,15 @@
 //! Divesoft Freedom/Liberty BLE fragments and DLF logs.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/divesoft-freedom.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
-    Error, Result, bytes::Reader, checksum::CRC_16_IBM_SDLC, dive::RawDive, transport::PacketLink,
+    Result, bytes::Reader, checksum::CRC_16_IBM_SDLC, dive::RawDive, transport::PacketLink,
 };
 use alloc::{format, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod log;
 pub use log::{PointTail, parse};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Divesoft: {message}"))
-}
 /// Encodes one host fragment, including byte stuffing and delimiters.
 ///
 /// # Errors
@@ -194,10 +194,13 @@ impl<P: PacketLink> Session<P> {
     /// Rejects pagination cycles, count/byte limits, malformed headers and replies.
     pub async fn download(
         &mut self,
-        fingerprint: Option<[u8; 20]>,
         maximum_records: usize,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let fingerprint = crate::download::fingerprint::<20>(fingerprint)?;
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready {
             return Err(invalid("failed session"));
         }
@@ -267,16 +270,16 @@ impl<P: PacketLink> Session<P> {
             {
                 return Err(invalid("download header or length mismatch"));
             }
-            if callback(RawDive::new(mark.to_vec(), data)).is_break() {
+            if delivery.push(RawDive::new(mark.to_vec(), data)).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the link. This protocol has no documented logout command.
     #[must_use]
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }
@@ -294,16 +297,19 @@ impl<P: PacketLink> Session<P> {
 /// Propagates filesystem errors. A callback break stops before reading another file.
 pub async fn download_files(
     store: &mut impl crate::transport::storage::FileStore,
-    since: Option<u32>,
     file_limit: usize,
     file_count: usize,
     tail: PointTail,
-    mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-) -> Result<()> {
+    fingerprint: Option<&[u8]>,
+    cancelled: impl FnMut() -> bool,
+    on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+) -> Result<DownloadOutcome> {
     use crate::{
         checksum::CRC_32_ISO_HDLC,
         transport::storage::{EntryKind, is_component},
     };
+    let since = crate::download::since(fingerprint)?;
+    let delivery = Delivery::new(cancelled, on_dive);
     let root = store.list("").await?;
     let mut directory = None;
     for entry in root {
@@ -346,9 +352,12 @@ pub async fn download_files(
         if bytes.len() != length || CRC_32_ISO_HDLC.checksum(&bytes) != checksum {
             return Err(invalid("DLF file changed during enumeration"));
         }
-        if callback(RawDive::new(time.to_le_bytes().to_vec(), bytes)).is_break() {
+        if delivery
+            .push(RawDive::new(time.to_le_bytes().to_vec(), bytes))
+            .is_break()
+        {
             break;
         }
     }
-    Ok(())
+    Ok(delivery.finish())
 }

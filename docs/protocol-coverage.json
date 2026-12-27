@@ -11048,7 +11048,7 @@
   "evidence": {
     "shearwater-download": {
       "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
-      "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
+      "sha256": "06e06dda39d8ed59b7fd88ffa444f5f2325c27e3b9ac5e529c909a191ae3d3e1",
       "stage": "download",
       "anchors": [
         "pub async fn connect(",
@@ -11084,7 +11084,7 @@
     },
     "shearwater-parser": {
       "path": "crates/divecomputer/src/protocol/shearwater/log.rs",
-      "sha256": "e8018a93b62c963fe39bcb30bb0acb80c93a9bb7aa2d286735a84a9e0e3c9fc0",
+      "sha256": "62c5e909b7ed552283b0a25239043cbba37a2086387746234edd6517bd15f84b",
       "stage": "parser",
       "anchors": [
         "pub fn parse(data: &[u8]) -> Result<Dive>",
@@ -11099,7 +11099,7 @@
       "registration": [
         {
           "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
-          "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
+          "sha256": "06e06dda39d8ed59b7fd88ffa444f5f2325c27e3b9ac5e529c909a191ae3d3e1",
           "anchors": [
             "mod log;",
             "pub use log::parse;"
@@ -11109,7 +11109,7 @@
     },
     "web-bluetooth": {
       "path": "crates/divecomputer/src/transport/web/ble.rs",
-      "sha256": "c158ceaa04bd55cadd3baa91af558bae49ec173c0d535bdd0e740e4cc932068a",
+      "sha256": "cf6dcc236c5b28b43d46e527d3616dabab69b7cadb77ec6f896e3e809abc6c2f",
       "stage": "transport",
       "anchors": [
         "pub struct WebBluetoothLink",
@@ -11126,7 +11126,7 @@
       "registration": [
         {
           "path": "crates/divecomputer/src/transport/mod.rs",
-          "sha256": "8c4aa14ff170e0c10e7d83522993685223815459ad90c6a53e07a960ab3b3111",
+          "sha256": "6a6fa51d5ed3f751b03268616f4dca5ebfde21e75f9a291a31e84338cd7f56d5",
           "anchors": [
             "pub mod web;",
             "#[cfg(all(feature = \"transport\", target_arch = \"wasm32\", target_os = \"unknown\"))]"
@@ -11149,7 +11149,7 @@
         },
         {
           "path": "crates/divecomputer-wasm/src/shearwater.rs",
-          "sha256": "ab8ff43b54edc567017446cdba55579644f1e55ed02ec54fb491681dfbdc79c0",
+          "sha256": "0cc4d3687a987c63833c16b7c1ad8889cb14db495df10c38dc05bd3622491ea9",
           "anchors": [
             "WebBluetoothLink::connect(",
             "Shearwater::connect(BleStream::new(link, variant)"
@@ -11159,7 +11159,7 @@
     },
     "shearwater-ble-adapter": {
       "path": "crates/divecomputer/src/protocol/shearwater/ble.rs",
-      "sha256": "bd76217231adccd8c4a02fb273b7d635a55fbf08d252a1fc9f17c93cbc679813",
+      "sha256": "51771ee0713d8f923fc50b43669b97fa9779a868c3edea572b48faa79b8d5c3b",
       "stage": "transport",
       "anchors": [
         "pub struct BleStream",
@@ -11174,7 +11174,7 @@
       "registration": [
         {
           "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
-          "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
+          "sha256": "06e06dda39d8ed59b7fd88ffa444f5f2325c27e3b9ac5e529c909a191ae3d3e1",
           "anchors": [
             "mod ble;",
             "pub use ble::{BleStream,"
@@ -11184,7 +11184,7 @@
     },
     "shearwater-simulation": {
       "path": "crates/divecomputer/tests/shearwater.rs",
-      "sha256": "6e807111fe1a43000af29f16ee51099857ca253111da88a94c013f23696b63a2",
+      "sha256": "30da57b498523fc4828178bb2499970a143364b2d3f59ae101734e1639bf9222",
       "stage": "replay",
       "anchors": [
         "Downloads from a simulated Shearwater device",
@@ -11201,7 +11201,7 @@
       "registration": [
         {
           "path": "crates/divecomputer/tests/shearwater.rs",
-          "sha256": "6e807111fe1a43000af29f16ee51099857ca253111da88a94c013f23696b63a2",
+          "sha256": "30da57b498523fc4828178bb2499970a143364b2d3f59ae101734e1639bf9222",
           "anchors": [
             "#![cfg(feature = \"shearwater\")]"
           ]
@@ -11210,7 +11210,7 @@
     },
     "shearwater-predator-memory": {
       "path": "crates/divecomputer/src/protocol/shearwater/predator.rs",
-      "sha256": "9717a9d807719791f85226a7205fe85ecfd61d767b1cd06eff8fb0d304dd2a2c",
+      "sha256": "f5393165206eadc16b31111e7b439d8ee2efcb0159d7ab3dd6eeb9ea6be03a5d",
       "stage": "download",
       "anchors": [
         "pub fn extract_predator(",
@@ -11225,7 +11225,7 @@
       "registration": [
         {
           "path": "crates/divecomputer/src/protocol/shearwater/mod.rs",
-          "sha256": "a17fe53b1bc1193bb0998b37117521d7f7a28a9302146855596fa18447979183",
+          "sha256": "06e06dda39d8ed59b7fd88ffa444f5f2325c27e3b9ac5e529c909a191ae3d3e1",
           "anchors": [
             "mod predator;",
             "pub use predator::extract_predator;"
@@ -11235,7 +11235,7 @@
     },
     "oceans-s1-download": {
       "path": "crates/divecomputer/src/protocol/oceans_s1/mod.rs",
-      "sha256": "1266fc12a0d4883fe1d00d148d0441a529de96cb213b5ccfd0f1fb369d042504",
+      "sha256": "8d63a62a19cc6362865bf97a87e2e902a579dc6f628cf997d3cfa4063552e64e",
       "stage": "download",
       "anchors": [
         "async fn response(",
@@ -11269,7 +11269,7 @@
     },
     "oceans-s1-parser": {
       "path": "crates/divecomputer/src/protocol/oceans_s1/log.rs",
-      "sha256": "9d2bdfbd1acfab4936b8cf1195d33c87909cf67aae2876fe0f69a7336e616775",
+      "sha256": "dcc32cfa2c3fe2408912d6059aa1ff368c1a26eabeb8140a127308e681253480",
       "stage": "parser",
       "anchors": [
         "pub fn extract(",
@@ -11301,7 +11301,7 @@
         },
         {
           "path": "crates/divecomputer/src/protocol/oceans_s1/mod.rs",
-          "sha256": "1266fc12a0d4883fe1d00d148d0441a529de96cb213b5ccfd0f1fb369d042504",
+          "sha256": "8d63a62a19cc6362865bf97a87e2e902a579dc6f628cf997d3cfa4063552e64e",
           "anchors": [
             "mod log;",
             "pub use log::{extract, parse};"
@@ -11311,7 +11311,7 @@
     },
     "oceans-s1-browser": {
       "path": "crates/divecomputer-wasm/src/device/oceans.rs",
-      "sha256": "5dc267168c5206af81d849ca362c5e81eee467614aad4786ab813ad3ef898b8a",
+      "sha256": "e78ac080b79b07acc91bf9a7d42f4da3cd2407d3ccfe8b6c099fe5858695aa65",
       "stage": "transport",
       "anchors": [
         "pub(super) async fn download("
@@ -11324,7 +11324,7 @@
       "registration": [
         {
           "path": "crates/divecomputer-wasm/src/device.rs",
-          "sha256": "be64e2dcfcdc4216169c24d54530690c648f692ce6d3bd4d2b2fad086e284197",
+          "sha256": "56c85bf78ce9cfe612445618ad9dc74a81367012b207a42f1061cd812cc348ba",
           "anchors": [
             "mod oceans;",
             "\"oceans-s1\" => oceans::download("
@@ -11339,7 +11339,7 @@
         },
         {
           "path": "crates/divecomputer/src/protocol/registry.rs",
-          "sha256": "3e55ea3b7e2eb83cb6ca7e159bc287761e19586f4e5f3799198c237cb70e1972",
+          "sha256": "7747ef4b543b8a565c17411acc18118bf79868266285e362098ba6f1fc1a3626",
           "anchors": [
             "family: Family::OceansS1,",
             "service: crate::protocol::oceans_s1::SERVICE_UUID,"
@@ -11349,7 +11349,7 @@
     },
     "oceans-s1-simulation": {
       "path": "crates/divecomputer/tests/oceans_s1.rs",
-      "sha256": "d0bf3c8f636654d63dbc52dc4d450ff898a2fab2abd53705477f2e3df72fc370",
+      "sha256": "24e8eb44388f76936b73e25a9c9ca63ea269a12b8f8d799397ab70b621e18382",
       "stage": "replay",
       "anchors": [
         "fn fragmented_blocks_download_and_timestamp_stop()",
@@ -11366,7 +11366,7 @@
       "registration": [
         {
           "path": "crates/divecomputer/tests/oceans_s1.rs",
-          "sha256": "d0bf3c8f636654d63dbc52dc4d450ff898a2fab2abd53705477f2e3df72fc370",
+          "sha256": "24e8eb44388f76936b73e25a9c9ca63ea269a12b8f8d799397ab70b621e18382",
           "anchors": [
             "#![cfg(feature = \"oceans-s1\")]"
           ]

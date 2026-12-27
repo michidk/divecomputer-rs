@@ -1,7 +1,8 @@
 use super::{
     ByteStream, Clock, CommandLink, Duration, Error, Handshake, PacketLink, Result, TIMEOUT, Vec,
-    invalid, le32,
+    le32,
 };
+use crate::error::invalid;
 
 async fn exact(stream: &mut impl ByteStream, length: usize) -> Result<Vec<u8>> {
     let mut data = alloc::vec![0; length];
@@ -79,7 +80,7 @@ impl<P> Packets<P> {
     }
     /// Returns the backend.
     #[must_use]
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }
@@ -199,7 +200,7 @@ impl<S> Serial<S> {
     }
     /// Returns the backend.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }

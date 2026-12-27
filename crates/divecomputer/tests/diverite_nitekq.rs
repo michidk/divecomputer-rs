@@ -10,11 +10,10 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+mod common;
+use common::*;
 use divecomputer::dive::DiveMode;
 use divecomputer::protocol::diverite_nitekq::{Session, extract, parse};
-use support::*;
 fn profile(metric: bool, closed: bool) -> Vec<u8> {
     let mut p = vec![0; 27];
     p[0] = 255;
@@ -71,6 +70,8 @@ fn fragmented_dump_retains_unknown_checksums_and_upload() {
         reply.extend([i as u8, !(i as u8)]);
         steps.push(step(&[0x42], &reply));
     }
+    // The dump is replayed twice: once for the dive callback, once for the image.
+    steps.extend_from_within(1..);
     steps.push(Step {
         write: vec![0x44],
         reply: vec![],
@@ -79,17 +80,22 @@ fn fragmented_dump_retains_unknown_checksums_and_upload() {
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
     assert_eq!(s.identity().serial, 12345);
     let mut dives = Vec::new();
-    let dump = run(s.download(None, |d| {
-        dives.push(d);
-        std::ops::ControlFlow::Break(())
-    }))
+    run(s.download(
+        None,
+        || false,
+        |d| {
+            dives.push(d);
+            std::ops::ControlFlow::Break(())
+        },
+    ))
     .unwrap();
+    let dump = run(s.dump()).unwrap();
     assert_eq!(dump.memory, image);
     assert_eq!(dump.checksums.len(), 128);
     assert_eq!(dump.checksums[17], [17, !17]);
     assert_eq!(dump.upload, [0x5a; 258]);
     assert_eq!(dives[0].data(), record(true, false));
-    run(s.close()).unwrap().done();
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn metric_imperial_and_cc_samples() {

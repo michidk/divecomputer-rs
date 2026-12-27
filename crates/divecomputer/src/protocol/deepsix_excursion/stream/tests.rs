@@ -1,13 +1,14 @@
 //! Synthetic byte-stream fragmentation and failure cases, not captured traffic.
 #![allow(clippy::panic)]
 use super::*;
+use crate::error::invalid;
 use crate::protocol::deepsix_excursion::encode_frame;
+use crate::test_support::{NoDelay, run};
 use crate::transport::Clock;
 use alloc::{boxed::Box, collections::VecDeque, vec};
 use core::{
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 #[derive(Default)]
 struct Stream {
@@ -45,25 +46,6 @@ impl ByteStream for Stream {
         core::future::ready(Ok(()))
     }
 }
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(Duration::ZERO)
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("fixture blocked"),
-    }
-}
 #[test]
 fn split_headers_payloads_and_coalesced_frames_preserve_bytes() -> Result<()> {
     let frame = encode_frame(0xa1, 1, 1, &[1; 255])?;
@@ -75,7 +57,7 @@ fn split_headers_payloads_and_coalesced_frames_preserve_bytes() -> Result<()> {
         let mut tail = frame.get(split..).ok_or_else(|| invalid("tail"))?.to_vec();
         tail.extend(&frame);
         stream.input.push_back(tail);
-        let mut link = FrameLink::new(stream, Timer);
+        let mut link = FrameLink::new(stream, NoDelay);
         for _ in 0..2 {
             assert_eq!(run(link.receive(Duration::from_secs(3)))?, frame);
         }
@@ -84,7 +66,7 @@ fn split_headers_payloads_and_coalesced_frames_preserve_bytes() -> Result<()> {
 }
 #[test]
 fn outgoing_frame_validation_and_purge_are_checked() -> Result<()> {
-    let mut link = FrameLink::new(Stream::default(), Timer);
+    let mut link = FrameLink::new(Stream::default(), NoDelay);
     let frame = encode_frame(0xa0, 1, 1, &[])?;
     assert_eq!(link.max_packet_len(), 260);
     assert!(run(link.send(&[1, 2, 3])).is_err());
@@ -100,7 +82,7 @@ fn truncated_corrupt_and_canceled_receives_poison_the_link() -> Result<()> {
     for bytes in [vec![0xa1, 1], vec![0xa1, 1, 1, 0, 0]] {
         let mut stream = Stream::default();
         stream.input.push_back(bytes);
-        let mut link = FrameLink::new(stream, Timer);
+        let mut link = FrameLink::new(stream, NoDelay);
         assert!(run(link.receive(Duration::from_secs(3))).is_err());
         assert!(run(link.purge()).is_err());
     }
@@ -109,7 +91,7 @@ fn truncated_corrupt_and_canceled_receives_poison_the_link() -> Result<()> {
             wait: true,
             ..Stream::default()
         },
-        Timer,
+        NoDelay,
     );
     let mut receive = Box::pin(link.receive(Duration::from_secs(3)));
     assert!(

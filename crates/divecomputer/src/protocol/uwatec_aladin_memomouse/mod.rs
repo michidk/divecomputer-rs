@@ -21,6 +21,7 @@
 //!     Ok(())
 //! }
 //! ```
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -28,13 +29,10 @@ use crate::{
     dive::RawDive,
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
 mod log;
 pub use log::{ClockCorrelation, parse};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Aladin/Memomouse: {message}"))
-}
 /// Validates a logical Aladin transfer, including preamble and checksum.
 ///
 /// # Errors
