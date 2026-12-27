@@ -16,6 +16,16 @@ use core::time::Duration;
 
 use crate::Result;
 
+/// Nordic UART Service UUID, the BLE serial carriage several families share
+/// (see the specification's BLE transport document).
+pub const NORDIC_UART_SERVICE: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+/// Microchip transparent UART service UUID, shared by several families.
+pub const MICROCHIP_UART_SERVICE: &str = "49535343-fe7d-4ae5-8fa9-9fafd205e455";
+/// Microchip transparent UART host-to-device characteristic UUID.
+pub const MICROCHIP_UART_WRITE: &str = "49535343-8841-43f4-a8d4-ecbe34729bb3";
+/// Microchip transparent UART device-to-host notification characteristic UUID.
+pub const MICROCHIP_UART_NOTIFY: &str = "49535343-1e4d-4bd9-ba61-23c647249616";
+
 mod borrowed;
 mod packet_stream;
 pub use packet_stream::PacketStream;

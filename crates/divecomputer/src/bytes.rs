@@ -83,11 +83,13 @@ impl<'a> Reader<'a> {
 
 /// Sequential reads through a record, tracking the position for error messages.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(feature = "all-protocols"), allow(dead_code))]
 pub(crate) struct Cursor<'a> {
     data: &'a [u8],
     position: usize,
 }
 
+#[cfg_attr(not(feature = "all-protocols"), allow(dead_code))]
 impl<'a> Cursor<'a> {
     pub(crate) const fn new(data: &'a [u8]) -> Self {
         Self::starting_at(data, 0)
@@ -144,6 +146,7 @@ impl<'a> Cursor<'a> {
 ///
 /// # Errors
 /// Returns a protocol error if either nibble is above 9.
+#[cfg_attr(not(feature = "all-protocols"), allow(dead_code))]
 pub(crate) fn bcd(value: u8) -> Result<u8> {
     let (high, low) = (value >> 4, value & 0x0F);
     if high > 9 || low > 9 {

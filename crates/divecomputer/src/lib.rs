@@ -19,9 +19,12 @@ extern crate self as divecomputer;
 
 pub mod bytes;
 pub mod checksum;
+// Shared by family modules only, so unused when few families are compiled.
+#[cfg_attr(not(feature = "all-protocols"), allow(dead_code))]
 mod civil;
 pub mod cobs;
 pub mod dive;
+#[cfg_attr(not(feature = "all-protocols"), allow(dead_code))]
 mod download;
 mod error;
 #[cfg(feature = "export")]

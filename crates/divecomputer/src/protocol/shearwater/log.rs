@@ -373,7 +373,7 @@ struct Log<'a> {
 ///
 /// # Errors
 ///
-/// [`Error::Protocol`] naming the byte offset or record when the log is truncated, a
+/// [`crate::Error::Protocol`] naming the byte offset or record when the log is truncated, a
 /// marker is wrong, or a mandatory record is missing.
 ///
 /// [`RawDive::data`]: crate::dive::RawDive::data

@@ -17,7 +17,7 @@ mod parser;
 pub use parser::{parse, parse_with_density};
 
 /// BLE service UUID (Transport parameters); characteristic roles are discovered.
-pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+pub const SERVICE_UUID: &str = crate::transport::NORDIC_UART_SERVICE;
 
 /// Header bytes (Dive data format).
 pub const HEADER_SIZE: usize = 36;

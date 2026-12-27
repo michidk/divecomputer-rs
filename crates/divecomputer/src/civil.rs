@@ -50,8 +50,8 @@ mod tests {
     #[test]
     fn converts_widths_and_rejects_impossible_dates() {
         assert_eq!(
-            datetime(2024u16, 2u8, 29, 23, 59, 58).map(|d| d.to_string()),
-            Ok("2024-02-29T23:59:58".into())
+            datetime(2024u16, 2u8, 29, 23, 59, 58),
+            Ok(jiff::civil::date(2024, 2, 29).at(23, 59, 58, 0))
         );
         assert!(datetime(2023u16, 2u8, 29, 0, 0, 0).is_err());
         assert!(datetime(2024u16, 300u16, 1, 0, 0, 0).is_err());

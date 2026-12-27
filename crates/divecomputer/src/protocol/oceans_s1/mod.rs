@@ -18,7 +18,7 @@ mod log;
 pub use log::{extract, parse};
 const TIMEOUT: Duration = Duration::from_secs(4);
 /// S1 UART service, from the vendor-app transport described in the specification.
-pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+pub const SERVICE_UUID: &str = crate::transport::NORDIC_UART_SERVICE;
 /// Host command and XMODEM control output characteristic.
 pub const WRITE_UUID: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 /// Device command replies and XMODEM notifications.

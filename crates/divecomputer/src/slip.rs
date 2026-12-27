@@ -61,7 +61,7 @@ impl SlipDecoder {
     ///
     /// # Errors
     ///
-    /// [`Error::Protocol`] for an escape byte followed by anything other than `DC` or
+    /// [`crate::Error::Protocol`] for an escape byte followed by anything other than `DC` or
     /// `DD`, or for a frame longer than the limit. The partial frame is discarded and
     /// decoding restarts with the next byte.
     pub fn push(&mut self, byte: u8) -> Result<Option<Vec<u8>>> {

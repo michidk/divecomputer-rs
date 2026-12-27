@@ -9,7 +9,7 @@ original model's required cancel byte when it is waiting for a decision.
 Ultra validates page numbers, prompts and CRCs, rejects two corrupt page copies before
 failing the third, and stops at erased older pages. It scans newly received pages once, emits complete records as soon as their headers arrive,
 and stops acknowledging pages on a matching fingerprint, callback break or explicit
-`download_with_cancel` cancellation. Cross-page headers and profiles retain the same
+`cancelled` callback. Cross-page headers and profiles retain the same
 bounded reverse scan used for saved images. Original and Pro still require their
 full-memory transfer before delivery. It does not expose USER writes, sensing,
 or recording-parameter changes. Pro uses repeated zero-byte wake rather than BREAK.

@@ -18,11 +18,11 @@ pub use crate::transport::PacketStream as UartLink;
 pub use parser::parse;
 
 /// BLE service UUID (family specification, Transport parameters / BLE).
-pub const SERVICE_UUID: &str = "49535343-fe7d-4ae5-8fa9-9fafd205e455";
+pub const SERVICE_UUID: &str = crate::transport::MICROCHIP_UART_SERVICE;
 /// Host-to-device characteristic, using writes with response.
-pub const WRITE_UUID: &str = "49535343-8841-43f4-a8d4-ecbe34729bb3";
+pub const WRITE_UUID: &str = crate::transport::MICROCHIP_UART_WRITE;
 /// Device-to-host notification characteristic.
-pub const NOTIFY_UUID: &str = "49535343-1e4d-4bd9-ba61-23c647249616";
+pub const NOTIFY_UUID: &str = crate::transport::MICROCHIP_UART_NOTIFY;
 
 /// Documented command sets. Caller selects one from the expected model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
