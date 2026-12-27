@@ -20,6 +20,11 @@ impl Download<'_> {
                 Error::Unsupported("Uwatec cradle requires explicit serialHandshake").into(),
             );
         };
+        crate::device::check_fingerprint(
+            self.fingerprint,
+            4,
+            "Uwatec fingerprint must contain four bytes",
+        )?;
         stream.configure(SerialSettings::new(57_600)?).await?;
         let mut session = Session::new(Serial::new(stream, SerialChecksum::Either));
         let result = async {

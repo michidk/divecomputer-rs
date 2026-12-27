@@ -82,6 +82,7 @@ async fn download_uwatec(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
+    super::check_fingerprint(fingerprint, 4, "Uwatec fingerprint must contain four bytes")?;
     let mut session = smart::Session::new(smart::Packets::new(link, smart::PacketRoute::Ble));
     let identity = session.identify(&WebClock, smart::Handshake::Skip).await?;
     let host_unix_millis = js_sys::Date::now()

@@ -115,6 +115,7 @@ impl Download<'_> {
         handshake: smart::Handshake,
         fingerprint: Option<&[u8]>,
     ) -> Result<DownloadedIdentity, JsError> {
+        super::check_fingerprint(fingerprint, 4, "Uwatec fingerprint must contain four bytes")?;
         let mut session = smart::Session::new(smart::Packets::new(link, smart::PacketRoute::Hid));
         let identity = session.identify(&WebClock, handshake).await?;
         let metadata = RawMetadata {

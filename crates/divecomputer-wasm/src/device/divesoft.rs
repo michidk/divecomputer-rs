@@ -13,6 +13,11 @@ pub(super) async fn download(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
+    super::check_fingerprint(
+        fingerprint,
+        20,
+        "Divesoft BLE fingerprint must contain twenty bytes",
+    )?;
     let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "divesoft-freedom")

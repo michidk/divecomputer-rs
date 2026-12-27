@@ -27,6 +27,11 @@ pub async fn download_file_device(
     on_dive: Option<Function>,
 ) -> std::result::Result<JsValue, JsError> {
     let metadata: RawMetadata = serde_wasm_bindgen::from_value(metadata)?;
+    super::check_fingerprint(
+        fingerprint.as_deref(),
+        4,
+        "file fingerprint must contain four bytes",
+    )?;
     let mut store = WebFileStore::new(&files, MAX_ENTRIES)?;
     let dives = Array::new();
     let mut callback_error = None;

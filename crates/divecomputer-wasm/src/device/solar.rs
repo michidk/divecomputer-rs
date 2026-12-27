@@ -43,6 +43,11 @@ pub async fn download_solar_device(
     if index_offset == 0 {
         return Err(JsError::new("Solar Link indexOffset must be at least one"));
     }
+    super::check_fingerprint(
+        fingerprint.as_deref(),
+        5,
+        "Solar Link fingerprint must contain five bytes",
+    )?;
     let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "tusa-dc-solar-link")

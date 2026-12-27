@@ -259,6 +259,18 @@ fn emit(
     }
 }
 
+/// Rejects a stored fingerprint of the wrong width before any device I/O.
+fn check_fingerprint(
+    fingerprint: Option<&[u8]>,
+    len: usize,
+    message: &'static str,
+) -> Result<(), JsError> {
+    if fingerprint.is_some_and(|stored| stored.len() != len) {
+        return Err(JsError::new(message));
+    }
+    Ok(())
+}
+
 /// BLE download carriages available in this build, with stable family identifiers.
 /// These entries describe executable routes, not verified hardware compatibility.
 ///

@@ -43,6 +43,7 @@ pub(super) async fn download(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> core::result::Result<DownloadedIdentity, JsError> {
+    super::check_fingerprint(fingerprint, 4, "Garmin fingerprint must contain four bytes")?;
     let cleanup_warning = if multiplexed {
         // Client 2 identifies this independently implemented GFDI client. The
         // browser owns the selected GATT connection exclusively until drop.
