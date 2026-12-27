@@ -12,11 +12,24 @@ const DEVICE_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05";
 const SERVICE_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05/service1";
 const CHAR_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char1";
 const SERVICE_UUID: &str = "00000000-0000-4000-8000-000000000001";
-struct Bus(Child);
+// A private bus allowing everything, so the test needs no distribution session config.
+const BUS_CONFIG: &str = r#"<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"#;
+struct Bus(Child, std::path::PathBuf);
 impl Drop for Bus {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+        let _ = std::fs::remove_file(&self.1);
     }
 }
 struct DeviceMock(Arc<AtomicBool>);
@@ -112,13 +125,16 @@ async fn emit(connection: &Connection, bytes: Vec<u8>) -> zbus::Result<()> {
 #[test]
 fn actual_bus_discovery_subscription_packets_and_disconnect()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let config = std::env::temp_dir().join(format!("divecomputer-bus-{}.conf", std::process::id()));
+    std::fs::write(&config, BUS_CONFIG)?;
     let mut child = Command::new("dbus-daemon")
-        .args(["--session", "--nofork", "--print-address=1"])
+        .arg(format!("--config-file={}", config.display()))
+        .args(["--nofork", "--print-address=1"])
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()?;
     let stdout = child.stdout.take().ok_or("missing bus stdout")?;
-    let _bus = Bus(child);
+    let _bus = Bus(child, config);
     let mut address = String::new();
     BufReader::new(stdout).read_line(&mut address)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
