@@ -52,11 +52,12 @@ pub async fn download_ostc_device(
     let mut callback_error = None;
     let result = session
         .download(
-            fingerprint.as_deref(),
             hw_ostc3::DownloadOptions {
                 pre_093_extra_subtract,
                 ..hw_ostc3::DownloadOptions::default()
             },
+            fingerprint.as_deref(),
+            || false,
             |raw| {
                 emit(
                     &raw,

@@ -5,8 +5,11 @@
 //! service; exact characteristic UUIDs vary in confidence by model generation.
 //! Raw records are header + profile.
 
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{Error, Result, dive::RawDive, transport::ByteStream};
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
 
 pub mod packet;
@@ -14,7 +17,7 @@ mod parser;
 pub use parser::{parse, parse_with_density};
 
 /// BLE service UUID (Transport parameters); characteristic roles are discovered.
-pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+pub const SERVICE_UUID: &str = crate::transport::NORDIC_UART_SERVICE;
 
 /// Header bytes (Dive data format).
 pub const HEADER_SIZE: usize = 36;
@@ -30,10 +33,6 @@ const HEADER: u8 = 0x41;
 const HEADER_DATA: u8 = 0x42;
 const PROFILE: u8 = 0x43;
 const PROFILE_DATA: u8 = 0x44;
-
-pub(super) fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("COSMIQ: {message}"))
-}
 
 /// Device identity from firmware and MAC commands; model has no numeric code.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,17 +138,21 @@ impl<S: ByteStream> Session<S> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         self.ready()?;
         if fingerprint.is_some_and(|value| value.len() != FINGERPRINT_SIZE) {
             return Err(invalid("fingerprint must contain six bytes"));
         }
-        let result = self.download_inner(fingerprint, &mut on_dive).await;
+        let result = self
+            .download_inner(fingerprint, &mut |dive| delivery.push(dive))
+            .await;
         if result.is_err() {
             self.failed = true;
         }
-        result
+        result.map(|()| delivery.finish())
     }
 
     async fn download_inner(
@@ -197,7 +200,7 @@ impl<S: ByteStream> Session<S> {
 
     /// Returns the stream for caller-controlled disconnection. No logout is known.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 

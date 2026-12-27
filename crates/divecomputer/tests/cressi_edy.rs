@@ -8,10 +8,9 @@
     clippy::chunks_exact_to_as_chunks,
     clippy::manual_is_multiple_of
 )]
-#[path = "../src/protocol/cressi_goa/test_support.rs"]
-mod support;
+mod common;
+use common::{NoDelay, Replay, run};
 use divecomputer::protocol::cressi_edy::{Model, Session, extract, parse};
-use support::{Replay, Timer, run};
 fn nibble(data: &mut [u8], at: usize, value: u8) {
     let b = &mut data[at / 2];
     if at % 2 == 0 {
@@ -83,13 +82,15 @@ fn full_echoed_edy_dump_and_quit() {
     }
     exchanges.push((vec![0x46], vec![0x46]));
     run(async {
-        let mut session = Session::open(Replay::new(exchanges), Timer).await.unwrap();
+        let mut session = Session::open(Replay::new(exchanges), NoDelay)
+            .await
+            .unwrap();
         assert_eq!(session.initialization(), &[1, 2, 3]);
         assert_eq!(session.dump().await.unwrap().len(), 0x8000);
         let stream = session.close().await.unwrap();
-        stream.finished();
+        stream.finished_8n1();
         assert_eq!(
-            stream.configurations,
+            stream.serial().configurations(),
             vec![(1200, true, false), (4800, true, false)]
         );
     });
@@ -149,13 +150,18 @@ fn archimede_and_iq700_full_page_replays() {
         }
         exchanges.push((vec![0x46], vec![0x46]));
         run(async {
-            let mut session = Session::open(Replay::new(exchanges), Timer).await.unwrap();
+            let mut session = Session::open(Replay::new(exchanges), NoDelay)
+                .await
+                .unwrap();
             assert_eq!(session.model(), model);
             let memory = session.dump().await.unwrap();
             assert_eq!(memory, vec![if code == 1 { 0x12 } else { 0x21 }; 0x2000]);
             let stream = session.close().await.unwrap();
-            stream.finished();
-            assert_eq!(stream.configurations.len(), if code == 1 { 1 } else { 2 });
+            stream.finished_8n1();
+            assert_eq!(
+                stream.serial().configurations().len(),
+                if code == 1 { 1 } else { 2 }
+            );
         });
     }
 }
@@ -171,13 +177,13 @@ fn retries_bad_command_echo_before_initialization() {
         (vec![0x46], vec![0x46]),
     ];
     run(async {
-        Session::open(Replay::new(exchanges), Timer)
+        Session::open(Replay::new(exchanges), NoDelay)
             .await
             .unwrap()
             .close()
             .await
             .unwrap()
-            .finished();
+            .finished_8n1();
     });
 }
 

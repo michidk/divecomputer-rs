@@ -8,26 +8,12 @@
     clippy::float_cmp
 )]
 
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::run;
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::deepblu_cosmiq::{Session, packet, parse, parse_with_density};
 use divecomputer::{Error, Result, dive::DiveMode, transport::ByteStream};
 use std::{collections::VecDeque, fmt::Write};
-
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
 
 fn response(command: u8, bytes: &[u8]) -> Vec<u8> {
     // Independent test encoder, so production encode/decode do not validate each other.
@@ -182,12 +168,16 @@ fn synthetic_sequential_replay_and_parser() -> Result<()> {
         assert_eq!(identity.mac, [1, 2, 3, 4, 5, 6]);
         let mut dives = Vec::new();
         session
-            .download(None, |raw| {
-                dives.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    dives.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
-        session.close().finished();
+        session.into_inner().finished();
         assert_eq!(dives.len(), 1);
         assert_eq!(dives[0].fingerprint(), &h[6..12]);
         assert_eq!(dives[0].data(), [h, profile].concat());
@@ -237,29 +227,35 @@ fn fingerprint_and_callback_stop_before_profile_requests() -> Result<()> {
         session.identify().await?;
         let mut seen = 0;
         session
-            .download(Some(&older[6..12]), |_| {
-                seen += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                Some(&older[6..12]),
+                || false,
+                |_| {
+                    seen += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(seen, 1);
-        session.close().finished();
+        session.into_inner().finished();
         let mut script = prefix(2)?;
         script.push(header_exchange(1, &newest)?);
         script.push(header_exchange(2, &older)?);
         script.push(profile_exchange(1, &[])?);
         let mut session = Session::new(Replay::new(script));
         session.identify().await?;
-        session.download(None, |_| ControlFlow::Break(())).await?;
-        session.close().finished();
+        session
+            .download(None, || false, |_| ControlFlow::Break(()))
+            .await?;
+        session.into_inner().finished();
         let mut script = prefix(2)?;
         script.push(header_exchange(1, &newest)?);
         let mut session = Session::new(Replay::new(script));
         session.identify().await?;
         session
-            .download(Some(&newest[6..12]), |_| unreachable!())
+            .download(Some(&newest[6..12]), || false, |_| unreachable!())
             .await?;
-        session.close().finished();
+        session.into_inner().finished();
         Ok(())
     })
 }
@@ -286,7 +282,7 @@ fn malformed_lengths_streams_and_failed_session() -> Result<()> {
             session.identify().await?;
             assert!(
                 session
-                    .download(None, |_| ControlFlow::Continue(()))
+                    .download(None, || false, |_| ControlFlow::Continue(()))
                     .await
                     .is_err()
             );
@@ -300,7 +296,7 @@ fn malformed_lengths_streams_and_failed_session() -> Result<()> {
             session.identify().await?;
             assert!(
                 session
-                    .download(None, |_| ControlFlow::Continue(()))
+                    .download(None, || false, |_| ControlFlow::Continue(()))
                     .await
                     .is_err()
             );
@@ -361,7 +357,7 @@ fn empty_device_and_preconditions() -> Result<()> {
         assert!(session.count().await.is_err());
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
@@ -369,19 +365,23 @@ fn empty_device_and_preconditions() -> Result<()> {
         assert!(session.identify().await.is_err());
         assert!(
             session
-                .download(Some(&[1; 5]), |_| ControlFlow::Continue(()))
+                .download(Some(&[1; 5]), || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         let mut delivered = 0;
         session
-            .download(None, |_| {
-                delivered += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |_| {
+                    delivered += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(delivered, 0);
-        session.close().finished();
+        session.into_inner().finished();
         Ok(())
     })
 }
@@ -393,7 +393,7 @@ fn malformed_identity_and_profile_streams() -> Result<()> {
             let mut session = Session::new(Replay::new(vec![exchange(0x58, &[0], &firmware)?]));
             assert!(session.identify().await.is_err());
             assert!(session.identify().await.is_err());
-            session.close().finished();
+            session.into_inner().finished();
         }
         for mac in [vec![], vec![1; 5], vec![1; 7]] {
             let mut session = Session::new(Replay::new(vec![
@@ -402,7 +402,7 @@ fn malformed_identity_and_profile_streams() -> Result<()> {
             ]));
             assert!(session.identify().await.is_err());
             assert!(session.count().await.is_err());
-            session.close().finished();
+            session.into_inner().finished();
         }
         for tail in [
             vec![],
@@ -421,10 +421,14 @@ fn malformed_identity_and_profile_streams() -> Result<()> {
             let mut delivered = 0;
             assert!(
                 session
-                    .download(None, |_| {
-                        delivered += 1;
-                        ControlFlow::Continue(())
-                    })
+                    .download(
+                        None,
+                        || false,
+                        |_| {
+                            delivered += 1;
+                            ControlFlow::Continue(())
+                        }
+                    )
                     .await
                     .is_err()
             );

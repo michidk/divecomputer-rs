@@ -1,55 +1,15 @@
 //! Bounded parser fuzz entry points. Context bytes are synthetic host choices.
 //! They are not device captures or evidence of model compatibility.
-use divecomputer::protocol::{self as protocol, registry::Parser};
-
-/// Canonical families, matching the pinned specification inventory.
-pub const FAMILIES: &[&str] = &[
-    "atomics-cobalt",
-    "citizen-aqualand",
-    "cochran-commander",
-    "cressi-edy",
-    "cressi-goa",
-    "cressi-leonardo",
-    "deepblu-cosmiq",
-    "deepsix-excursion",
-    "diverite-nitekq",
-    "divesoft-freedom",
-    "divesystem-idive",
-    "garmin-descent",
-    "halcyon-symbios",
-    "hw-ostc-legacy",
-    "hw-ostc3",
-    "liquivision-lynx",
-    "mares-genius",
-    "mares-iconhd",
-    "mares-nemo-puck-darwin",
-    "mclean-extreme",
-    "oceans-s1",
-    "pelagic-atom2",
-    "pelagic-i330r",
-    "pelagic-veo250",
-    "pelagic-vtpro",
-    "reefnet-sensus",
-    "seac-screen",
-    "shearwater",
-    "sporasub-sp2",
-    "suunto-d9",
-    "suunto-eonsteel",
-    "suunto-solution-eon",
-    "suunto-vyper",
-    "tecdiving-divecomputereu",
-    "tusa-dc-solar-link",
-    "uwatec-aladin-memomouse",
-    "uwatec-smart",
-    "xdeep-black",
-    "zeagle-n2ition3",
-];
+use divecomputer::protocol::{
+    self as protocol,
+    registry::{Family, Parser},
+};
 
 /// Uses one selector byte to choose a family, retaining independent context and record bytes.
 pub fn exercise_all(input: &[u8]) {
     if let Some((&selector, data)) = input.split_first() {
-        if let Some(family) = FAMILIES.get(usize::from(selector) % FAMILIES.len()) {
-            exercise(family, data);
+        if let Some(family) = Family::ALL.get(usize::from(selector) % Family::ALL.len().max(1)) {
+            exercise(family.id(), data);
         }
     }
 }
@@ -322,10 +282,10 @@ mod tests {
     #[test]
     fn every_family_has_a_reachable_typed_parser() {
         let data = [0; 512];
-        for family in FAMILIES {
-            let parser = parser(family, &[0; 8], &data)
-                .unwrap_or_else(|| panic!("missing context for {family}"));
-            assert_eq!(parser.family().id(), *family);
+        for family in Family::ALL {
+            let parser = parser(family.id(), &[0; 8], &data)
+                .unwrap_or_else(|| panic!("missing context for {}", family.id()));
+            assert_eq!(parser.family(), *family);
             let _ = parser.parse(&data);
         }
     }

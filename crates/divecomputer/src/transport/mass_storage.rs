@@ -2,6 +2,7 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/transports/usb-storage-mtp.html#2-usb-mass-storage-bulk-only-transport).
 //! The host exclusively claims a verified SCSI-transparent BOT interface and
 //! selects its LUN and duplex endpoints. This module never sends disk writes.
+use crate::error::invalid;
 use crate::transport::bulk_input::BulkInput;
 use crate::{
     Error, Result,
@@ -10,8 +11,8 @@ use crate::{
 };
 use core::time::Duration;
 const TIMEOUT: Duration = Duration::from_secs(10);
-fn invalid() -> Error {
-    Error::Protocol("USB mass storage command or capacity".into())
+fn malformed() -> Error {
+    invalid("USB mass storage command or capacity")
 }
 
 /// A read-only disk with a verified standard READ CAPACITY(10) geometry.
@@ -63,11 +64,11 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> ScsiDisk<L, C> {
         if last == u32::MAX {
             return Err(Error::Unsupported("SCSI READ CAPACITY(16) required"));
         }
-        disk.sector_size = usize::try_from(r.u32_be(4)?).map_err(|_| invalid())?;
+        disk.sector_size = usize::try_from(r.u32_be(4)?).map_err(|_| malformed())?;
         if !matches!(disk.sector_size, 512 | 1024 | 2048 | 4096) {
             return Err(Error::Unsupported("SCSI logical sector size"));
         }
-        disk.sectors = u64::from(last).checked_add(1).ok_or_else(invalid)?;
+        disk.sectors = u64::from(last).checked_add(1).ok_or_else(malformed)?;
         Ok(disk)
     }
     async fn command(&mut self, cdb: &[u8], size: usize) -> Result<Vec<u8>> {
@@ -77,20 +78,24 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> ScsiDisk<L, C> {
             ));
         }
         if cdb.is_empty() || cdb.len() > 16 || size > 4096 {
-            return Err(invalid());
+            return Err(malformed());
         }
         let mut cbw = Vec::with_capacity(31);
         cbw.extend([0x55, 0x53, 0x42, 0x43]);
         cbw.extend(self.tag.to_le_bytes());
-        cbw.extend(u32::try_from(size).map_err(|_| invalid())?.to_le_bytes());
+        cbw.extend(u32::try_from(size).map_err(|_| malformed())?.to_le_bytes());
         cbw.extend([
             0x80,
             self.lun,
-            u8::try_from(cdb.len()).map_err(|_| invalid())?,
+            u8::try_from(cdb.len()).map_err(|_| malformed())?,
         ]);
         cbw.extend(cdb);
         cbw.resize(31, 0);
-        let deadline = self.clock.now()?.checked_add(TIMEOUT).ok_or_else(invalid)?;
+        let deadline = self
+            .clock
+            .now()?
+            .checked_add(TIMEOUT)
+            .ok_or_else(malformed)?;
         self.ready = false;
         self.link.write_bulk(&cbw, TIMEOUT).await?;
         let bytes = self
@@ -107,24 +112,22 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> ScsiDisk<L, C> {
             || r.u32_le(8)? != 0
             || !self.input.is_empty()
         {
-            return Err(invalid());
+            return Err(malformed());
         }
         match r.u8(12)? {
             0 => {}
             1 => {
                 return Err(Error::Rejected {
-                    command: *cdb.first().ok_or_else(invalid)?,
+                    command: *cdb.first().ok_or_else(malformed)?,
                     code: 1,
                 });
             }
             2 => {
-                return Err(Error::Protocol(
-                    "USB BOT phase error; reset recovery required".into(),
-                ));
+                return Err(invalid("USB BOT phase error; reset recovery required"));
             }
-            _ => return Err(invalid()),
+            _ => return Err(malformed()),
         }
-        self.tag = self.tag.checked_add(1).ok_or_else(invalid)?;
+        self.tag = self.tag.checked_add(1).ok_or_else(malformed)?;
         self.ready = true;
         Ok(bytes)
     }
@@ -138,9 +141,9 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> BlockDevice for ScsiDisk<L,
     }
     async fn read_sector(&mut self, lba: u64) -> Result<Vec<u8>> {
         if lba >= self.sectors {
-            return Err(invalid());
+            return Err(malformed());
         }
-        let lba = u32::try_from(lba).map_err(|_| invalid())?;
+        let lba = u32::try_from(lba).map_err(|_| malformed())?;
         let mut command = vec![0x28, 0];
         command.extend(lba.to_be_bytes());
         command.extend([0, 0, 1, 0]);

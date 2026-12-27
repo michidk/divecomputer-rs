@@ -6,6 +6,8 @@ use crate::{Error, Result, dive::Dive};
 
 // One declaration keeps feature gates, backup IDs and typed dispatch in agreement.
 macro_rules! protocols {
+    (@bare $parse:expr) => { $parse };
+    (@bare ($context:ident) $parse:expr) => { Err(Error::Unsupported("this family requires a typed registry::Parser context")) };
     ($data:ident; $( $feature:literal, $variant:ident, $id:literal $(, ($context:ident: $context_type:ty))? => $parse:expr; )*) => {
         /// A compiled family. Registration does not attest model/transport parity.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +22,10 @@ macro_rules! protocols {
             /// # Errors
             /// Rejects unknown identifiers and disabled features.
             pub fn from_id(id: &str) -> Result<Self> { match id { $( #[cfg(feature = $feature)] $id => Ok(Self::$variant), )* _ => Err(Error::Unsupported("unknown or disabled protocol family")), } }
+            /// Every compiled family, in specification order.
+            pub const ALL: &'static [Self] = &[ $( #[cfg(feature = $feature)] Self::$variant, )* ];
+            /// Parses a record of a family whose parser needs no context.
+            fn parse_without_context(self, $data: &[u8]) -> Result<Dive> { let _ = $data; match self { $( #[cfg(feature = $feature)] Self::$variant => protocols!(@bare $(($context))? $parse), )* } }
         }
         /// A parser with required model, identity, clock and interpretation context.
         #[non_exhaustive]
@@ -84,32 +90,8 @@ impl Family {
     /// # Errors
     /// Rejects missing context, malformed records and unsupported variants.
     pub fn parse(self, data: &[u8], model: Option<u16>) -> Result<Dive> {
-        let _ = (data, model);
+        let _ = model;
         match self {
-            #[cfg(feature = "shearwater")]
-            Self::Shearwater => crate::protocol::shearwater::parse(data),
-            #[cfg(feature = "suunto-eonsteel")]
-            Self::SuuntoEonSteel => crate::protocol::suunto_eonsteel::parse(data),
-            #[cfg(feature = "deepblu-cosmiq")]
-            Self::DeepbluCosmiq => crate::protocol::deepblu_cosmiq::parse(data),
-            #[cfg(feature = "deepsix-excursion")]
-            Self::DeepsixExcursion => crate::protocol::deepsix_excursion::parse(data),
-            #[cfg(feature = "halcyon-symbios")]
-            Self::HalcyonSymbios => crate::protocol::halcyon_symbios::parse(data),
-            #[cfg(feature = "citizen-aqualand")]
-            Self::CitizenAqualand => crate::protocol::citizen_aqualand::parse(data),
-            #[cfg(feature = "diverite-nitekq")]
-            Self::DiveriteNitekq => crate::protocol::diverite_nitekq::parse(data),
-            #[cfg(feature = "mclean-extreme")]
-            Self::McleanExtreme => crate::protocol::mclean_extreme::parse(data),
-            #[cfg(feature = "tecdiving-divecomputereu")]
-            Self::TecdivingDivecomputereu => crate::protocol::tecdiving_divecomputereu::parse(data),
-            #[cfg(feature = "zeagle-n2ition3")]
-            Self::ZeagleN2Ition3 => crate::protocol::zeagle_n2ition3::parse(data),
-            #[cfg(feature = "garmin-descent")]
-            Self::GarminDescent => crate::protocol::garmin_descent::parse(data),
-            #[cfg(feature = "mares-genius")]
-            Self::MaresGenius => crate::protocol::mares_genius::parse_record(data),
             #[cfg(feature = "pelagic-atom2")]
             Self::PelagicAtom2 => crate::protocol::pelagic_atom2::parse(
                 data,
@@ -118,9 +100,7 @@ impl Family {
                 )?,
             ),
             #[allow(unreachable_patterns)]
-            _ => Err(Error::Unsupported(
-                "this family requires a typed registry::Parser context",
-            )),
+            _ => self.parse_without_context(data),
         }
     }
 }
@@ -183,10 +163,10 @@ pub const BLE_PROFILES: &[BleProfile] = &[
     #[cfg(feature = "mclean-extreme")]
     BleProfile {
         family: Family::McleanExtreme,
-        service: "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+        service: crate::transport::MICROCHIP_UART_SERVICE,
         roles: BleRoles::Known {
-            write: "49535343-8841-43f4-a8d4-ecbe34729bb3",
-            notify: "49535343-1e4d-4bd9-ba61-23c647249616",
+            write: crate::transport::MICROCHIP_UART_WRITE,
+            notify: crate::transport::MICROCHIP_UART_NOTIFY,
         },
     },
     #[cfg(feature = "tusa-dc-solar-link")]

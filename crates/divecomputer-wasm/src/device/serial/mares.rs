@@ -25,7 +25,7 @@ impl Download<'_> {
             Ok::<_, JsError>(())
         }
         .await;
-        let _ = session.close().close();
+        let _ = session.into_inner().into_inner();
         result
     }
 
@@ -41,9 +41,9 @@ impl Download<'_> {
         };
         let mut session = memory::Session::open_serial(stream, WebClock, model.protocol()).await?;
         let result = session
-            .download(self.fingerprint, |raw| self.emit(&raw))
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result?;
         Ok(())
     }
@@ -60,7 +60,7 @@ impl Download<'_> {
         let mut session =
             legacy::Session::open_serial(stream, WebClock, variant.protocol()).await?;
         let result = session.dump(|| false).await;
-        let _ = session.close();
+        let _ = session.into_inner();
         if let Some((context, image)) = result? {
             self.metadata.model_code = Some(u16::from(context.model));
             for raw in legacy::extract(&image, context, self.fingerprint)? {

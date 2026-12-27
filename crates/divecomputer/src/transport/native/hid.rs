@@ -1,4 +1,5 @@
 //! Native HID reports. See the shared USB HID transport specification.
+use crate::error::invalid;
 use crate::transport::hid::HidReports;
 use crate::{Error, Result, transport::PacketLink};
 use core::{future::Future, pin::Pin, time::Duration};
@@ -147,14 +148,12 @@ impl<D: Device> Worker<D> {
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
         self.ready()?;
         if packet.len() != self.reports.output_size() {
-            return Err(Error::Protocol(
-                "HID output report has an unexpected length".into(),
-            ));
+            return Err(invalid("HID output report has an unexpected length"));
         }
         let bytes = match self.reports {
             HidReports::Suunto if packet.first() == Some(&0x3f) => packet.to_vec(),
             HidReports::Suunto => {
-                return Err(Error::Protocol("HID output report ID mismatch".into()));
+                return Err(invalid("HID output report ID mismatch"));
             }
             HidReports::Uwatec => std::iter::once(0).chain(packet.iter().copied()).collect(),
         };
@@ -162,7 +161,7 @@ impl<D: Device> Worker<D> {
         self.operation(move |device| {
             let count = device.write(&bytes)?;
             if count != bytes.len() {
-                return Err(Error::Protocol("short HID write".into()));
+                return Err(invalid("short HID write"));
             }
             Ok(())
         })
@@ -209,7 +208,7 @@ impl<D: Device> Worker<D> {
                     Err(error) => return Err(error),
                 }
             }
-            Err(Error::Protocol("HID purge exceeded 256 reports".into()))
+            Err(invalid("HID purge exceeded 256 reports"))
         })
         .await?;
         self.poisoned = false;
@@ -244,11 +243,9 @@ fn read_report(device: &impl Device, reports: HidReports, timeout: i32) -> Resul
     }
     let packet = buffer
         .get(..count)
-        .ok_or_else(|| Error::Protocol("HID read exceeds capacity".into()))?;
+        .ok_or_else(|| invalid("HID read exceeds capacity"))?;
     if count != 64 || (matches!(reports, HidReports::Suunto) && packet.first() != Some(&0x3f)) {
-        return Err(Error::Protocol(
-            "HID input report length or ID mismatch".into(),
-        ));
+        return Err(invalid("HID input report length or ID mismatch"));
     }
     Ok(packet.to_vec())
 }

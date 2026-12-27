@@ -32,11 +32,13 @@ pub(super) async fn download(
         parser_context: None,
     };
     let result = session
-        .download(fingerprint, |raw| {
-            emit(&raw, &metadata, dives, callback, callback_error)
-        })
+        .download(
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, callback, callback_error),
+        )
         .await;
-    drop(session.close());
+    drop(session.into_inner());
     result?;
     Ok(DownloadedIdentity {
         model: "Oceans S1".into(),

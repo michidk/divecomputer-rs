@@ -5,6 +5,10 @@
 //! Transport ownership stays with the caller: closing returns the link, which the caller
 //! disconnects. The protocol has no logout command.
 
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     dive::RawDive,
@@ -15,7 +19,7 @@ use core::{ops::ControlFlow, time::Duration};
 
 mod packet;
 mod parser;
-use packet::{dword, invalid, length, word};
+use packet::length;
 pub use parser::parse;
 
 /// Primary BLE service from the specification's BLE transport table.
@@ -165,8 +169,10 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
         &mut self,
         identity: &Identity,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready || identity.session_magic != self.magic {
             return Err(invalid("identify this session before download"));
         }
@@ -199,16 +205,16 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
             closed?;
             let mut data = fp.to_vec();
             data.extend_from_slice(&contents);
-            if on_dive(RawDive::new(fp.to_vec(), data)).is_break() {
+            if delivery.push(RawDive::new(fp.to_vec(), data)).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
 
     /// Returns the transport for the caller to disconnect. There is no wire logout.
     #[must_use]
-    pub fn close(self) -> L {
+    pub fn into_inner(self) -> L {
         self.link
     }
 
@@ -217,8 +223,8 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
         let mut total = 0usize;
         loop {
             let reply = self.exchange(DIRECTORY_READ, &[]).await?;
-            let count = length(dword(&reply, 0)?)?;
-            let last = dword(&reply, 4)? != 0;
+            let count = length(Reader::new(&reply).u32_le(0)?)?;
+            let last = Reader::new(&reply).u32_le(4)? != 0;
             total = total
                 .checked_add(count)
                 .ok_or_else(|| invalid("directory count overflow"))?;
@@ -227,8 +233,8 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
             }
             let mut bytes = reply.get(8..).ok_or_else(|| invalid("directory prefix"))?;
             for _ in 0..count {
-                let kind = dword(bytes, 0)?;
-                let size = length(dword(bytes, 4)?)?;
+                let kind = Reader::new(bytes).u32_le(0)?;
+                let size = length(Reader::new(bytes).u32_le(4)?)?;
                 bytes = bytes
                     .get(8..)
                     .ok_or_else(|| invalid("directory entry header"))?;
@@ -273,7 +279,7 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
 
     async fn read_file(&mut self) -> Result<Vec<u8>> {
         let stat = self.exchange(FILE_STAT, &[]).await?;
-        let size = length(dword(&stat, 4)?)?;
+        let size = length(Reader::new(&stat).u32_le(4)?)?;
         if size > MAX_FILE_BYTES {
             return Err(invalid("file exceeds 64 MiB limit"));
         }
@@ -286,10 +292,10 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
             let mut request = READ_TOKEN.to_le_bytes().to_vec();
             request.extend_from_slice(&count.to_le_bytes());
             let reply = self.exchange(FILE_READ, &request).await?;
-            if dword(&reply, 0)? != READ_TOKEN {
+            if Reader::new(&reply).u32_le(0)? != READ_TOKEN {
                 return Err(invalid("file read token mismatch"));
             }
-            let actual = dword(&reply, 4)?;
+            let actual = Reader::new(&reply).u32_le(4)?;
             let bytes = reply.get(8..).ok_or_else(|| invalid("file read prefix"))?;
             if actual == 0 || actual > count || length(actual)? != bytes.len() {
                 return Err(invalid("file read count mismatch or premature EOF"));
@@ -346,13 +352,13 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
         if packet::message_size(&reply)? != reply.len() {
             return Err(invalid("reply message length mismatch"));
         }
-        if word(&reply, 6)? != self.sequence {
+        if Reader::new(&reply).u16_le(6)? != self.sequence {
             return Err(invalid("reply sequence mismatch"));
         }
-        let magic = dword(&reply, 2)?;
+        let magic = Reader::new(&reply).u32_le(2)?;
         if command == INIT {
             self.magic = (magic & 0xffff_0000) | 5;
-        } else if word(&reply, 0)? != command || magic != self.magic.wrapping_add(5) {
+        } else if Reader::new(&reply).u16_le(0)? != command || magic != self.magic.wrapping_add(5) {
             return Err(invalid("reply command or session magic mismatch"));
         }
         self.sequence = self.sequence.wrapping_add(1);

@@ -1,8 +1,9 @@
 //! Delta-depth profiles, with explicit Eon versus Spyder date encoding.
-use super::{
-    Model,
-    shared::{byte, bytes, date, invalid},
-};
+use super::Model;
+use crate::bytes::Reader;
+use crate::bytes::bcd;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{Dive, DiveMode, Event, EventKind, GasMix, Sample, Tank},
@@ -35,6 +36,7 @@ pub(crate) fn parse_legacy(data: &[u8], solution: bool, spyder: bool, vyper: boo
     Ok(dive)
 }
 fn parse_header(data: &[u8], layout: Layout) -> Result<(Dive, bool, u64, usize)> {
+    let reader = Reader::new(data);
     let Layout {
         solution,
         spyder,
@@ -47,32 +49,32 @@ fn parse_header(data: &[u8], layout: Layout) -> Result<(Dive, bool, u64, usize)>
     } else {
         11
     };
-    bytes(data, 0, header)?;
+    reader.slice(0, header)?;
     let interval = if solution {
         180
     } else {
-        u64::from(byte(data, 3)?)
+        u64::from(reader.u8(3)?)
     };
     if interval == 0 {
         return Err(invalid("zero profile interval"));
     }
     let mut dive = Dive::default();
     dive.device.brand = Some(String::from("Suunto"));
-    dive.mode = Some(if vyper && byte(data, 4)? & 0x40 != 0 {
+    dive.mode = Some(if vyper && reader.u8(4)? & 0x40 != 0 {
         DiveMode::Gauge
     } else {
         DiveMode::OpenCircuit
     });
-    let nitrox = !solution && !spyder && !vyper && byte(data, 4)? & 0x80 != 0;
+    let nitrox = !solution && !spyder && !vyper && reader.u8(4)? & 0x80 != 0;
     let oxygen = if solution || spyder {
         21
     } else if vyper {
-        match byte(data, 6)? {
+        match reader.u8(6)? {
             0 => 21,
             n => n,
         }
     } else if nitrox {
-        byte(data, 5)?
+        reader.u8(5)?
     } else {
         21
     };
@@ -81,14 +83,14 @@ fn parse_header(data: &[u8], layout: Layout) -> Result<(Dive, bool, u64, usize)>
     }
     if !solution {
         let offset = if vyper { 9 } else { 6 };
-        let fp = bytes(data, offset, 5)?;
+        let fp = reader.slice(offset, 5)?;
         let mut values = [0u8; 5];
         for (dst, src) in values.iter_mut().zip(fp) {
             *dst = if spyder || vyper { *src } else { bcd(*src)? };
         }
         let [year, month, day, hour, minute] = values;
         let cutoff = if spyder || vyper { 90 } else { 85 };
-        dive.start = Some(date(
+        dive.start = Some(datetime(
             if year < cutoff { 2000 } else { 1900 } + u16::from(year),
             month,
             day,
@@ -106,6 +108,7 @@ fn parse_profile(
     layout: Layout,
     dive: &mut Dive,
 ) -> Result<(usize, u64)> {
+    let reader = Reader::new(data);
     let Layout {
         solution, vyper, ..
     } = layout;
@@ -113,7 +116,7 @@ fn parse_profile(
     let mut depth = 0i32;
     let mut elapsed = 0u64;
     loop {
-        let b = byte(data, cursor)?;
+        let b = reader.u8(cursor)?;
         cursor += 1;
         if b == 0x80 {
             break;
@@ -122,7 +125,7 @@ fn parse_profile(
             return Err(invalid("ring marker inside profile"));
         }
         if vyper && b == 0x87 {
-            let oxygen = byte(data, cursor)?;
+            let oxygen = reader.u8(cursor)?;
             cursor += 1;
             if dive.mode == Some(DiveMode::Gauge) {
                 return Err(invalid("gas change in gauge profile"));
@@ -166,7 +169,7 @@ fn parse_profile(
         }
         let mut delta = i32::from(i8::from_ne_bytes([b]));
         if solution && matches!(b, 0x7d | 0x83) {
-            delta += i32::from(i8::from_ne_bytes([byte(data, cursor)?]));
+            delta += i32::from(i8::from_ne_bytes([reader.u8(cursor)?]));
             cursor += 1;
         }
         depth = depth
@@ -193,6 +196,7 @@ fn parse_trailer(
     nitrox: bool,
     dive: &mut Dive,
 ) -> Result<()> {
+    let reader = Reader::new(data);
     let Layout {
         solution,
         spyder,
@@ -205,23 +209,23 @@ fn parse_trailer(
     } else {
         2
     };
-    if bytes(data, cursor, trailer)?.len() + cursor != data.len() {
+    if reader.slice(cursor, trailer)?.len() + cursor != data.len() {
         return Err(invalid("trailing bytes after dive trailer"));
     }
     if solution {
         elapsed = elapsed
-            .checked_add(u64::from(byte(data, cursor)?) * 60)
+            .checked_add(u64::from(reader.u8(cursor)?) * 60)
             .ok_or_else(|| invalid("duration overflow"))?;
     } else {
-        let t = byte(data, cursor)?;
+        let t = reader.u8(cursor)?;
         dive.min_temperature = Some(Temperature::from_celsius(if spyder || vyper {
             f64::from(i8::from_ne_bytes([t]))
         } else {
             f64::from(t) - 40.0
         }));
         if !nitrox {
-            let start = byte(data, 5)?;
-            let end = byte(data, cursor + if vyper { 2 } else { 1 })?;
+            let start = reader.u8(5)?;
+            let end = reader.u8(cursor + if vyper { 2 } else { 1 })?;
             if start != 0 || end != 0 {
                 let mut tank = Tank::default();
                 tank.gas_mix = if dive.gas_mixes.is_empty() {
@@ -238,12 +242,6 @@ fn parse_trailer(
     }
     dive.duration = Some(Duration::from_secs(elapsed));
     Ok(())
-}
-fn bcd(b: u8) -> Result<u8> {
-    if b >> 4 > 9 || b & 15 > 9 {
-        return Err(invalid("nondecimal BCD"));
-    }
-    Ok((b >> 4) * 10 + (b & 15))
 }
 pub(crate) fn gas(o: u8) -> Result<GasMix> {
     if !(1..=100).contains(&o) {

@@ -1,18 +1,19 @@
 //! Tecdiving serial/SPP protocol and pure big-endian log parser.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/tecdiving-divecomputereu.html).
+use crate::DownloadOutcome;
+use crate::civil::datetime;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     dive::{Dive, RawDive, Sample},
     frame::encode_xmodem32,
     transport::{ByteStream, Clock},
     units::{Depth, Pressure, Temperature},
 };
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Tecdiving: {message}"))
-}
 /// Connected stream session. Configure a real serial adapter for 115200 8N1 externally.
 pub struct Session<S, C> {
     stream: S,
@@ -110,8 +111,10 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready {
             return Err(invalid("failed session"));
         }
@@ -129,12 +132,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 break;
             }
             let index = u16::try_from(i.saturating_add(1)).map_err(|_| invalid("logbook index"))?;
-            if callback(self.record(index, summary).await?).is_break() {
+            if delivery.push(self.record(index, summary).await?).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Sends exit even after failure and returns the link.
     ///
@@ -163,16 +166,14 @@ pub fn parse(data: &[u8]) -> Result<Dive> {
     let field = |offset| -> Result<i8> {
         i8::try_from(r.u8(offset)?).map_err(|_| invalid("calendar field"))
     };
-    let start = jiff::civil::DateTime::new(
+    let start = datetime(
         2000i16.saturating_add(i16::from(r.u8(2)?)),
         field(3)?,
         field(4)?,
         field(5)?,
         field(6)?,
         field(7)?,
-        0,
-    )
-    .map_err(|_| invalid("calendar date"))?;
+    )?;
     let signed = |offset| -> Result<f64> { Ok(f64::from(i8::from_ne_bytes([r.u8(offset)?]))) };
     let mut dive = Dive::default();
     dive.start = Some(start);

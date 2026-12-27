@@ -7,12 +7,9 @@
     clippy::float_cmp,
     clippy::unused_async_trait_impl
 )]
-use core::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::run;
+use core::time::Duration;
 use divecomputer::protocol::sporasub_sp2::{Session, extract, packet, parse};
 use divecomputer::{
     Error, Result,
@@ -20,14 +17,6 @@ use divecomputer::{
 };
 use std::{collections::VecDeque, ops::ControlFlow};
 
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
 struct Timer;
 impl Clock for Timer {
     async fn sleep(&self, duration: Duration) {
@@ -180,11 +169,7 @@ impl ByteStream for Device {
         Ok(())
     }
     async fn read(&mut self, buf: &mut [u8], _: Duration) -> Result<usize> {
-        let n = buf.len().min(7).min(self.pending.len());
-        for b in &mut buf[..n] {
-            *b = self.pending.pop_front().unwrap();
-        }
-        Ok(n)
+        Ok(common::drain(&mut self.pending, buf, 7))
     }
 }
 #[test]
@@ -194,14 +179,18 @@ fn full_replay_retries_and_callback_stop() {
     let mut session = Session::configured(device, Timer);
     assert_eq!(run(session.identify()).unwrap().serial, 42);
     let mut records = vec![];
-    run(session.download(None, |raw| {
-        records.push(raw);
-        ControlFlow::Break(())
-    }))
+    run(session.download(
+        None,
+        || false,
+        |raw| {
+            records.push(raw);
+            ControlFlow::Break(())
+        },
+    ))
     .unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].data(), record(29));
-    assert_eq!(session.close().reads, 513);
+    assert_eq!(session.into_inner().reads, 513);
 }
 #[test]
 fn malformed_initial_version_is_not_retried_and_poisons_session() {
@@ -210,6 +199,6 @@ fn malformed_initial_version_is_not_retried_and_poisons_session() {
     let mut session = Session::configured(device, Timer);
     assert!(run(session.identify()).is_err());
     assert!(run(session.identify()).is_err());
-    assert!(run(session.download(None, |_| ControlFlow::Continue(()))).is_err());
-    assert_eq!(session.close().reads, 0);
+    assert!(run(session.download(None, || false, |_| ControlFlow::Continue(()))).is_err());
+    assert_eq!(session.into_inner().reads, 0);
 }

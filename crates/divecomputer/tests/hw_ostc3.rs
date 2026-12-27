@@ -10,10 +10,10 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
+mod common;
 #[path = "../src/protocol/hw_ostc3/test_fixtures.rs"]
 mod fixtures;
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+use common::*;
 use divecomputer::protocol::hw_ostc3::{
     DatePolicy, DownloadOptions, Generation, LogFamily, ParseOptions, PressureUnit, Session,
     ble::{CreditLink, CreditStream, Notification, RadioProfile},
@@ -22,7 +22,6 @@ use divecomputer::protocol::hw_ostc3::{
 use divecomputer::{Error, Result, transport::ByteStream};
 use fixtures::*;
 use std::{collections::VecDeque, time::Duration};
-use support::*;
 fn fixed(command: u8, data: &[u8]) -> Step {
     let mut reply = vec![command];
     reply.extend(data);
@@ -91,13 +90,18 @@ fn compact_full_fallback_and_generation_replays() {
             .unwrap();
             assert_eq!(s.identity().serial, 12345);
             let mut dives = Vec::new();
-            run(s.download(None, DownloadOptions::default(), |d| {
-                dives.push(d);
-                std::ops::ControlFlow::Break(())
-            }))
+            run(s.download(
+                DownloadOptions::default(),
+                None,
+                || false,
+                |d| {
+                    dives.push(d);
+                    std::ops::ControlFlow::Break(())
+                },
+            ))
             .unwrap();
             assert_eq!(dives[0].data(), record);
-            run(s.close()).unwrap().done();
+            run(s.close()).unwrap().finished();
         }
     }
 }
@@ -106,14 +110,19 @@ fn invalid_profile_retains_header_only() {
     let (stream, _) = replay(false, false, true);
     let mut s = run(Session::open(stream, NoDelay, Generation::HwOs)).unwrap();
     let mut dives = Vec::new();
-    run(s.download(None, DownloadOptions::default(), |d| {
-        dives.push(d);
-        std::ops::ControlFlow::Continue(())
-    }))
+    run(s.download(
+        DownloadOptions::default(),
+        None,
+        || false,
+        |d| {
+            dives.push(d);
+            std::ops::ControlFlow::Continue(())
+        },
+    ))
     .unwrap();
     assert_eq!(dives[0].data().len(), 256);
     assert_eq!(parse(LogFamily::HwOs, dives[0].data()).unwrap().samples, []);
-    run(s.close()).unwrap().done();
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn explicit_fingerprint_stops_before_get_dive() {
@@ -124,13 +133,14 @@ fn explicit_fingerprint_stops_before_get_dive() {
     steps.push(fixed(0x6d, &table));
     steps.push(step(&[255], &[255]));
     let mut s = run(Session::open(Replay::new(steps), NoDelay, Generation::HwOs)).unwrap();
-    run(
-        s.download(Some(&record[12..17]), DownloadOptions::default(), |_| {
-            panic!("fingerprint emitted")
-        }),
-    )
+    run(s.download(
+        DownloadOptions::default(),
+        Some(&record[12..17]),
+        || false,
+        |_| panic!("fingerprint emitted"),
+    ))
     .unwrap();
-    run(s.close()).unwrap().done();
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn both_modern_versions_and_end_date_policies() {
@@ -235,7 +245,7 @@ fn unsupported_identification_falls_back_without_desynchronizing() {
     ))
     .unwrap();
     assert_eq!(s.identity().hardware, Some(0x13));
-    run(s.close()).unwrap().done();
+    run(s.close()).unwrap().finished();
 }
 struct Radio {
     events: VecDeque<Notification>,

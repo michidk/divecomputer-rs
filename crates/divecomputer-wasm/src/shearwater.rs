@@ -54,26 +54,31 @@ pub async fn download_shearwater(
     let dives = Array::new();
     let mut callback_error = None;
     let result = shearwater
-        .download(&identity, fingerprint.as_deref(), |dive| {
-            let (parsed, error) = match parse_shearwater_dive(dive.data()) {
-                Ok(parsed) => (parsed, JsValue::UNDEFINED),
-                Err(error) => (JsValue::UNDEFINED, JsValue::from(error.message)),
-            };
-            let object = object(&[
-                ("fingerprint", Uint8Array::from(dive.fingerprint()).into()),
-                ("data", Uint8Array::from(dive.data()).into()),
-                ("dive", parsed),
-                ("parseError", error),
-            ]);
-            dives.push(&object);
-            if let Some(on_dive) = &on_dive {
-                if let Err(error) = on_dive.call1(&JsValue::UNDEFINED, &object) {
-                    callback_error = Some(error);
-                    return ControlFlow::Break(());
+        .download(
+            &identity,
+            fingerprint.as_deref(),
+            || false,
+            |dive| {
+                let (parsed, error) = match parse_shearwater_dive(dive.data()) {
+                    Ok(parsed) => (parsed, JsValue::UNDEFINED),
+                    Err(error) => (JsValue::UNDEFINED, JsValue::from(error.message)),
+                };
+                let object = object(&[
+                    ("fingerprint", Uint8Array::from(dive.fingerprint()).into()),
+                    ("data", Uint8Array::from(dive.data()).into()),
+                    ("dive", parsed),
+                    ("parseError", error),
+                ]);
+                dives.push(&object);
+                if let Some(on_dive) = &on_dive {
+                    if let Err(error) = on_dive.call1(&JsValue::UNDEFINED, &object) {
+                        callback_error = Some(error);
+                        return ControlFlow::Break(());
+                    }
                 }
-            }
-            ControlFlow::Continue(())
-        })
+                ControlFlow::Continue(())
+            },
+        )
         .await;
     // End the session even when the download failed, so the device leaves its
     // communication screen; the download error takes precedence.

@@ -29,7 +29,7 @@ impl Download<'_> {
             Ok::<_, JsError>(())
         }
         .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result
     }
 }

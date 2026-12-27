@@ -1,4 +1,7 @@
-use super::{Reader, Result, invalid};
+use super::{Reader, Result};
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{checksum::CRC_16_ARC, cobs, dive::RawDive, transport::PacketLink};
 use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
@@ -279,10 +282,13 @@ impl<P: PacketLink> Session<P> {
     /// Rejects failed-session reuse, directory/file limits, malformed transfer and FIT data.
     pub async fn download(
         &mut self,
-        since: Option<u32>,
         maximum_files: usize,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let since = crate::download::since(fingerprint)?;
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready {
             return Err(invalid("failed GFDI session"));
         }
@@ -314,18 +320,20 @@ impl<P: PacketLink> Session<P> {
             let bytes = self.file(index).await?;
             if let Some(time) = super::log::inspect(&bytes)? {
                 if since.is_none_or(|known| time > known)
-                    && callback(RawDive::new(time.to_le_bytes().to_vec(), bytes)).is_break()
+                    && delivery
+                        .push(RawDive::new(time.to_le_bytes().to_vec(), bytes))
+                        .is_break()
                 {
                     break;
                 }
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the transport. GFDI has no documented dive-specific logout.
     #[must_use]
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }

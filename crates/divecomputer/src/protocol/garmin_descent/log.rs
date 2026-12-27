@@ -1,8 +1,8 @@
 use super::{
     Result,
     fit::{self, Field, float32, number, signed},
-    invalid,
 };
+use crate::error::invalid;
 use crate::{
     dive::{
         Deco, DecoModel, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Location, Salinity,

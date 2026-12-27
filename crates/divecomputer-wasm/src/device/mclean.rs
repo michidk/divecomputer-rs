@@ -34,9 +34,11 @@ pub(super) async fn download(
     let result = async {
         firmware = session.identify().await?.firmware.to_string();
         session
-            .download(fingerprint, |raw| {
-                emit(&raw, &metadata, dives, callback, callback_error)
-            })
+            .download(
+                fingerprint,
+                || false,
+                |raw| emit(&raw, &metadata, dives, callback, callback_error),
+            )
             .await
     }
     .await;

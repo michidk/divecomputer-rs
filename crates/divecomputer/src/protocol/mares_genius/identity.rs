@@ -1,6 +1,7 @@
 //! Version-name identification and object identity from the family specification.
 use super::{ObjectTransport, Session};
-use crate::protocol::mares_iconhd::wire::{invalid, version_name};
+use crate::error::invalid;
+use crate::protocol::mares_iconhd::wire::version_name;
 use crate::{Error, Result, bytes::Reader};
 use alloc::string::String;
 

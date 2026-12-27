@@ -2,14 +2,16 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/deepsix-excursion.html>.
 //! `FrameLink` assembles complete frames from a transparent notification byte stream.
 mod log;
+use crate::DownloadOutcome;
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     checksum::Sum8,
     dive::RawDive,
     transport::{Clock, PacketLink},
 };
-use alloc::{collections::BTreeSet, format, vec, vec::Vec};
+use alloc::{collections::BTreeSet, vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod stream;
 pub use log::parse;
@@ -20,9 +22,6 @@ pub const SERVICE_UUID: &str = "f000ffe0-ab12-45ec-84c8-46483f4626e9";
 /// Bidirectional BLE characteristic for host writes and device notifications.
 /// Captures advertise read, write, write without response and notify properties.
 pub const CHARACTERISTIC_UUID: &str = "f000ffe1-ab12-45ec-84c8-46483f4626e9";
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Deep Six: {message}"))
-}
 /// Encodes a request with complemented sum8 and a one-byte payload length.
 /// # Errors
 /// Payload exceeds 255 bytes.
@@ -66,17 +65,6 @@ pub struct Identity {
     pub software: [u8; 6],
     /// Full twelve serial response bytes, including the nine decimal digits at 3..12.
     pub serial: [u8; 12],
-}
-/// Why a sequential download ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// All new dives delivered or fingerprint reached.
-    Complete,
-    /// Caller cancelled between requests.
-    Cancelled,
-    /// Consumer stopped delivery.
-    Stopped,
 }
 /// A runtime-independent connection with a caller-selected profile allocation limit.
 pub struct Excursion<P, C> {
@@ -305,7 +293,7 @@ impl<P: PacketLink, C: Clock> Excursion<P, C> {
         Ok(Some(data))
     }
     /// Returns the packet link for disconnection; no logout command is documented.
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
     /// Borrows the injected clock, e.g. to inspect a virtual clock after a replay.

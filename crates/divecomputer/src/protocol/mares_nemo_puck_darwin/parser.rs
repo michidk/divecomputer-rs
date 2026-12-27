@@ -1,5 +1,7 @@
 use super::{Context, Variant, trailer};
-use crate::protocol::mares_iconhd::wire::{byte, date, field, invalid, word};
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{Dive, DiveMode, Event, EventKind, GasMix, Sample, Tank, TankPressure},
@@ -17,7 +19,7 @@ pub fn parse(data: &[u8], context: Context) -> Result<Dive> {
     if context.variant.darwin() {
         return darwin(data, context, dive);
     }
-    let length = usize::from(word(data, 0)?);
+    let length = usize::from(Reader::new(data).u16_le(0)?);
     let record = data
         .get(..length)
         .ok_or_else(|| invalid("truncated record"))?;
@@ -28,8 +30,8 @@ pub fn parse(data: &[u8], context: Context) -> Result<Dive> {
     if q < 28 {
         return Err(invalid("header too short"));
     }
-    let mode = byte(record, q.saturating_sub(1))?;
-    let count = usize::from(word(record, q.saturating_sub(3))?);
+    let mode = Reader::new(record).u8(q.saturating_sub(1))?;
+    let count = usize::from(Reader::new(record).u16_le(q.saturating_sub(3))?);
     let free = mode == context.freedive();
     dive.mode = Some(if free {
         DiveMode::Freedive
@@ -40,18 +42,19 @@ pub fn parse(data: &[u8], context: Context) -> Result<Dive> {
     } else {
         return Err(invalid("unknown N/P mode"));
     });
-    dive.start = Some(date(
-        u16::from(byte(record, q.saturating_sub(8))?).saturating_add(2000),
-        u16::from(byte(record, q.saturating_sub(7))?),
-        u16::from(byte(record, q.saturating_sub(6))?),
-        u16::from(byte(record, q.saturating_sub(5))?),
-        u16::from(byte(record, q.saturating_sub(4))?),
+    dive.start = Some(datetime(
+        u16::from(Reader::new(record).u8(q.saturating_sub(8))?).saturating_add(2000),
+        u16::from(Reader::new(record).u8(q.saturating_sub(7))?),
+        u16::from(Reader::new(record).u8(q.saturating_sub(6))?),
+        u16::from(Reader::new(record).u8(q.saturating_sub(5))?),
+        u16::from(Reader::new(record).u8(q.saturating_sub(4))?),
+        0,
     )?);
     dive.max_depth = Some(Depth::from_metres(
-        f64::from(word(record, q.saturating_sub(10))?) / 10.0,
+        f64::from(Reader::new(record).u16_le(q.saturating_sub(10))?) / 10.0,
     ));
     dive.min_temperature = Some(Temperature::from_celsius(f64::from(i8::from_le_bytes([
-        byte(record, q.saturating_sub(11))?,
+        Reader::new(record).u8(q.saturating_sub(11))?,
     ]))));
     let sample_size = if free {
         6usize
@@ -87,6 +90,7 @@ fn freedive(
     context: Context,
     mut dive: Dive,
 ) -> Result<Dive> {
+    let reader = Reader::new(data);
     let mut elapsed = 0u64;
     let mut total = 0u64;
     let mut profile_cursor = length;
@@ -94,17 +98,17 @@ fn freedive(
     let detailed = data.len() > length;
     for i in 0..count {
         let offset = 2usize.saturating_add(i.saturating_mul(6));
-        let depth = word(data, offset)?;
-        let seconds = u64::from(byte(data, offset.saturating_add(2))?)
-            .saturating_add(u64::from(byte(data, offset.saturating_add(3))?).saturating_mul(60));
-        let surface = u64::from(byte(data, offset.saturating_add(4))?)
-            .saturating_add(u64::from(byte(data, offset.saturating_add(5))?).saturating_mul(60));
+        let depth = reader.u16_le(offset)?;
+        let seconds = u64::from(reader.u8(offset.saturating_add(2))?)
+            .saturating_add(u64::from(reader.u8(offset.saturating_add(3))?).saturating_mul(60));
+        let surface = u64::from(reader.u8(offset.saturating_add(4))?)
+            .saturating_add(u64::from(reader.u8(offset.saturating_add(5))?).saturating_mul(60));
         elapsed = elapsed.saturating_add(surface);
         total = total.saturating_add(seconds);
         if detailed {
             let samples = seconds.div_ceil(interval);
             for index in 0..samples {
-                let raw = word(data, profile_cursor)?;
+                let raw = reader.u16_le(profile_cursor)?;
                 profile_cursor = profile_cursor.saturating_add(2);
                 let step = seconds
                     .saturating_sub(index.saturating_mul(interval))
@@ -136,34 +140,36 @@ fn freedive(
     Ok(dive)
 }
 fn darwin(data: &[u8], context: Context, mut dive: Dive) -> Result<Dive> {
+    let reader = Reader::new(data);
     let air = context.variant == Variant::DarwinAir;
     let header = if air { 60usize } else { 52 };
     let size = if air { 3usize } else { 2 };
-    let count = usize::from(u16::from_be_bytes(field(data, 6)?));
+    let count = usize::from(u16::from_be_bytes(reader.field(6)?));
     if data.len() != header.saturating_add(count.saturating_mul(size)) {
         return Err(invalid("Darwin profile length/count"));
     }
-    dive.start = Some(date(
-        u16::from_be_bytes(field(data, 0)?),
-        u16::from(byte(data, 2)?),
-        u16::from(byte(data, 3)?),
-        u16::from(byte(data, 4)?),
-        u16::from(byte(data, 5)?),
+    dive.start = Some(datetime(
+        u16::from_be_bytes(reader.field(0)?),
+        u16::from(reader.u8(2)?),
+        u16::from(reader.u8(3)?),
+        u16::from(reader.u8(4)?),
+        u16::from(reader.u8(5)?),
+        0,
     )?);
     dive.max_depth = Some(Depth::from_metres(
-        f64::from(u16::from_be_bytes(field(data, 8)?)) / 10.0,
+        f64::from(u16::from_be_bytes(reader.field(8)?)) / 10.0,
     ));
     dive.min_temperature = Some(Temperature::from_celsius(f64::from(i8::from_le_bytes([
-        byte(data, 10)?,
+        reader.u8(10)?,
     ]))));
-    let mode = byte(data, 12)? & 3;
+    let mode = reader.u8(12)? & 3;
     dive.mode = Some(match mode {
         0 | 2 => DiveMode::OpenCircuit,
         1 => DiveMode::Gauge,
         _ => return Err(invalid("Darwin mode")),
     });
     if mode != 1 {
-        let oxygen = if mode == 0 { 21 } else { byte(data, 14)? };
+        let oxygen = if mode == 0 { 21 } else { reader.u8(14)? };
         if oxygen > 100 {
             return Err(invalid("Darwin oxygen"));
         }
@@ -175,18 +181,18 @@ fn darwin(data: &[u8], context: Context, mut dive: Dive) -> Result<Dive> {
     }
     let mut pressure = 0u16;
     if air {
-        pressure = u16::from_be_bytes(field(data, 23)?);
+        pressure = u16::from_be_bytes(reader.field(23)?);
         let mut tank = Tank::default();
         tank.begin_pressure = Some(Pressure::from_bar(f64::from(pressure)));
-        tank.end_pressure = Some(Pressure::from_bar(f64::from(u16::from_be_bytes(field(
-            data, 25,
-        )?))));
+        tank.end_pressure = Some(Pressure::from_bar(f64::from(u16::from_be_bytes(
+            reader.field(25)?,
+        ))));
         tank.gas_mix = (!dive.gas_mixes.is_empty()).then_some(0);
         dive.tanks.push(tank);
     }
     for i in 0..count {
         let offset = header.saturating_add(i.saturating_mul(size));
-        let raw = word(data, offset)?;
+        let raw = reader.u16_le(offset)?;
         let mut sample = Sample::default();
         sample.time = Duration::from_secs(
             u64::try_from(i.saturating_add(1))
@@ -196,7 +202,7 @@ fn darwin(data: &[u8], context: Context, mut dive: Dive) -> Result<Dive> {
         sample.depth = Some(Depth::from_metres(f64::from(raw & 0x7ff) / 10.0));
         if air && i % 3 == 0 {
             pressure = pressure
-                .checked_sub(u16::from(byte(data, offset.saturating_add(2))?))
+                .checked_sub(u16::from(reader.u8(offset.saturating_add(2))?))
                 .ok_or_else(|| invalid("Darwin pressure underflow"))?;
             sample.pressures.push(TankPressure::new(
                 0,
@@ -231,11 +237,12 @@ fn parse_scuba(
     sample_size: usize,
     dive: &mut Dive,
 ) -> Result<()> {
+    let record_reader = Reader::new(record);
     if mode <= 1 {
         let oxygen = if mode == 0 {
             21
         } else {
-            byte(record, q.saturating_sub(43))?
+            record_reader.u8(q.saturating_sub(43))?
         };
         if oxygen > 100 {
             return Err(invalid("oxygen percentage"));
@@ -249,13 +256,13 @@ fn parse_scuba(
     if trailer != 0 {
         let (start, end) = if trailer == 7 {
             (
-                f64::from(word(record, q)?),
-                f64::from(word(record, q.saturating_add(2))?),
+                f64::from(record_reader.u16_le(q)?),
+                f64::from(record_reader.u16_le(q.saturating_add(2))?),
             )
         } else {
             (
-                f64::from(word(record, q.saturating_add(4))?) / 100.0,
-                f64::from(word(record, q.saturating_add(6))?) / 100.0,
+                f64::from(record_reader.u16_le(q.saturating_add(4))?) / 100.0,
+                f64::from(record_reader.u16_le(q.saturating_add(6))?) / 100.0,
             )
         };
         let mut tank = Tank::default();
@@ -266,7 +273,7 @@ fn parse_scuba(
     }
     for i in 0..count {
         let offset = 2usize.saturating_add(i.saturating_mul(sample_size));
-        let packed = word(record, offset)?;
+        let packed = record_reader.u16_le(offset)?;
         let mut sample = Sample::default();
         sample.time = Duration::from_secs(
             u64::try_from(i.saturating_add(1))
@@ -286,7 +293,7 @@ fn parse_scuba(
         if trailer == 7 {
             sample.pressures.push(TankPressure::new(
                 0,
-                Pressure::from_bar(f64::from(byte(record, offset.saturating_add(2))?)),
+                Pressure::from_bar(f64::from(record_reader.u8(offset.saturating_add(2))?)),
             ));
         }
         // Nemo Air's conflicting pressure-drop interpretations remain raw.

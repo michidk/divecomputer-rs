@@ -2,6 +2,9 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc-legacy.html).
 // Fixed dump lengths bound cursor arithmetic.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 pub use crate::protocol::hw_ostc3::{DatePolicy, ParseOptions, PressureUnit};
 use crate::{
     Error, Result,
@@ -9,15 +12,12 @@ use crate::{
     dive::{Dive, RawDive},
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 /// Frog uses the `hwOS` engine with explicit [`crate::protocol::hw_ostc3::Generation::Frog`].
 pub type FrogSession<S, C> = crate::protocol::hw_ostc3::Session<S, C>;
 const PREFIX: usize = 266;
 const TIMEOUT: Duration = Duration::from_secs(4);
-fn invalid(s: &str) -> Error {
-    Error::Protocol(format!("OSTC legacy: {s}"))
-}
 /// Identity from a validated dump. Model numbers are a serial-threshold convention.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
@@ -76,26 +76,29 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         Ok(MemoryImage { raw, identity })
     }
     /// Downloads the complete dump then emits newest-first records until a matching
-    /// five-byte end-time fingerprint or a callback break. Returns the evidence image.
+    /// five-byte end-time fingerprint or a callback break.
+    /// Use [`Self::dump`] for the evidence image.
     /// # Errors
     /// Returns dump, marker/version, malformed-image or fingerprint errors.
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<MemoryImage> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         validate_fp(fingerprint)?;
         let image = self.dump().await?;
-        for raw in extract(&image.raw, fingerprint)? {
-            if on_dive(raw).is_break() {
+        for dive in extract(&image.raw, fingerprint)? {
+            if delivery.push(dive).is_break() {
                 break;
             }
         }
-        Ok(image)
+        Ok(delivery.finish())
     }
     /// Returns the caller-owned stream. Legacy PIC18 has no wire logout command.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }

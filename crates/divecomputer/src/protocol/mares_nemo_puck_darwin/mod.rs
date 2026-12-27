@@ -1,6 +1,10 @@
 //! Mares Nemo, Puck and Darwin ASCII/push sessions and pure memory parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mares-nemo-puck-darwin.html).
-use crate::protocol::mares_iconhd::wire::{byte, field, invalid, linear_ring, word};
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::download::Delivery;
+use crate::error::invalid;
+use crate::protocol::mares_iconhd::wire::linear_ring;
 use crate::{
     Error, Result,
     checksum::Sum8,
@@ -122,13 +126,16 @@ pub fn decode_response(frame: &[u8], count: usize) -> Result<Vec<u8>> {
     }
     let end = count.saturating_mul(2).saturating_add(1);
     let digits = frame.get(1..end).ok_or_else(|| invalid("ASCII digits"))?;
-    let cs = hex(byte(frame, end)?)?.saturating_mul(16) | hex(byte(frame, end.saturating_add(1))?)?;
+    let cs = hex(Reader::new(frame).u8(end)?)?.saturating_mul(16)
+        | hex(Reader::new(frame).u8(end.saturating_add(1))?)?;
     if Sum8::of(digits).value() != cs {
         return Err(invalid("ASCII checksum mismatch"));
     }
     digits
         .chunks_exact(2)
-        .map(|pair| Ok(hex(byte(pair, 0)?)?.saturating_mul(16) | hex(byte(pair, 1)?)?))
+        .map(|pair| {
+            Ok(hex(Reader::new(pair).u8(0)?)?.saturating_mul(16) | hex(Reader::new(pair).u8(1)?)?)
+        })
         .collect()
 }
 /// Validates both redundant Nemo copies; disagreement between two valid copies is corruption.
@@ -139,10 +146,10 @@ pub fn decode_push(packet: &[u8]) -> Result<[u8; 32]> {
     if packet.len() != 66 {
         return Err(invalid("push packet requires 66 bytes"));
     }
-    let a = field::<32>(packet, 0)?;
-    let b = field::<32>(packet, 33)?;
-    let good_a = Sum8::of(&a).value() == byte(packet, 32)?;
-    let good_b = Sum8::of(&b).value() == byte(packet, 65)?;
+    let a = Reader::new(packet).field::<32>(0)?;
+    let b = Reader::new(packet).field::<32>(33)?;
+    let good_a = Sum8::of(&a).value() == Reader::new(packet).u8(32)?;
+    let good_b = Sum8::of(&b).value() == Reader::new(packet).u8(65)?;
     match (good_a, good_b) {
         (true, true) if a != b => Err(invalid("valid redundant copies disagree")),
         (true, _) => Ok(a),
@@ -248,14 +255,14 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 self.read(&mut packet).await?;
                 image.extend_from_slice(&decode_push(&packet)?);
             }
-            let context = Context::new(self.variant, byte(&image, 1)?);
+            let context = Context::new(self.variant, Reader::new(&image).u8(1)?);
             Ok(Some((context, image)))
         } else {
             if cancelled() {
                 return Ok(None);
             }
             let mut image = self.block(0, 32).await?;
-            let context = Context::new(self.variant, byte(&image, 1)?);
+            let context = Context::new(self.variant, Reader::new(&image).u8(1)?);
             let size = context.geometry().0;
             for address in (32..size).step_by(32) {
                 if cancelled() {
@@ -282,19 +289,20 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         &mut self,
         fingerprint: Option<&[u8]>,
         cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        if let Some((context, image)) = self.dump(cancelled).await? {
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        if let Some((context, image)) = self.dump(|| delivery.cancelled()).await? {
             for dive in extract(&image, context, fingerprint)? {
-                if on_dive(dive).is_break() {
+                if delivery.push(dive).is_break() {
                     break;
                 }
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns transport and clock for backend cleanup; these variants have no logout.
-    pub fn close(self) -> (S, C) {
+    pub fn into_inner(self) -> (S, C) {
         (self.stream, self.clock)
     }
 }
@@ -313,9 +321,9 @@ pub fn extract(image: &[u8], context: Context, fingerprint: Option<&[u8]>) -> Re
         return Err(invalid("fingerprint size"));
     }
     let cursor = if context.variant.darwin() {
-        usize::from(u16::from_be_bytes(field(image, 0x8a)?))
+        usize::from(u16::from_be_bytes(Reader::new(image).field(0x8a)?))
     } else {
-        usize::from(word(image, 0x6b)?)
+        usize::from(Reader::new(image).u16_le(0x6b)?)
     };
     let ring = linear_ring(image, begin, end, cursor)?;
     let pos = ring.len();
@@ -369,7 +377,7 @@ fn extract_darwin(
     mut pos: usize,
     output: &mut Vec<RawDive>,
 ) -> Result<()> {
-    let newest = usize::from(byte(image, 0x8c)?);
+    let newest = usize::from(Reader::new(image).u8(0x8c)?);
     if newest >= 50 {
         return Err(invalid("Darwin newest slot"));
     }
@@ -389,7 +397,7 @@ fn extract_darwin(
         let entry = image
             .get(start..start.saturating_add(entry_size))
             .ok_or_else(|| invalid("logbook entry"))?;
-        let n = u16::from_be_bytes(field(entry, 6)?);
+        let n = u16::from_be_bytes(Reader::new(entry).field(6)?);
         if n == u16::MAX {
             break;
         }
@@ -397,7 +405,7 @@ fn extract_darwin(
         if length > pos {
             break;
         }
-        let fp = field::<6>(entry, 0)?.to_vec();
+        let fp = Reader::new(entry).field::<6>(0)?.to_vec();
         if fingerprint == Some(fp.as_slice()) {
             break;
         }
@@ -420,6 +428,7 @@ fn extract_np(
     mut pos: usize,
     output: &mut Vec<RawDive>,
 ) -> Result<()> {
+    let ring_reader = Reader::new(ring);
     let (size, _, end) = context.geometry();
     let mut freedive_seen = false;
     while pos >= 3 {
@@ -429,12 +438,12 @@ fn extract_np(
         if q < 3 {
             break;
         }
-        let mode = byte(ring, q.saturating_sub(1))?;
+        let mode = ring_reader.u8(q.saturating_sub(1))?;
         if mode == 255 {
             break;
         }
         let free = mode == context.freedive();
-        let n = usize::from(word(ring, q.saturating_sub(3))?);
+        let n = usize::from(ring_reader.u16_le(q.saturating_sub(3))?);
         let header = if free { 28usize } else { 53 };
         let sample = if free {
             6usize
@@ -453,7 +462,7 @@ fn extract_np(
             break;
         }
         let start = pos.saturating_sub(length);
-        let fp = field::<5>(ring, q.saturating_sub(8))?.to_vec();
+        let fp = ring_reader.field::<5>(q.saturating_sub(8))?.to_vec();
         if fingerprint == Some(fp.as_slice()) {
             break;
         }
@@ -461,7 +470,7 @@ fn extract_np(
             .get(start..pos)
             .ok_or_else(|| invalid("record range"))?
             .to_vec();
-        if usize::from(word(&record, 0)?) != length {
+        if usize::from(Reader::new(&record).u16_le(0)?) != length {
             return Err(invalid("N/P length prefix mismatch"));
         }
         if free && n != 0 && !freedive_seen && matches!(context.model, 0 | 17 | 18) {

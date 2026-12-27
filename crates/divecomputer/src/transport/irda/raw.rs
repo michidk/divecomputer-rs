@@ -1,6 +1,7 @@
 //! Raw SIR USB dongles, transport specification sections 6.2 and 6.3.
 //! Register meanings and compatible-device initialization remain single-source.
-use super::{IO_TIMEOUT, State, invalid};
+use super::{IO_TIMEOUT, State, malformed};
+use crate::error::invalid;
 use crate::{
     Error, Result,
     irda::{SirDecoder, encode, link::Physical},
@@ -133,10 +134,14 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
             .and_then(|n| n.checked_add(self.packet_size.saturating_sub(1)))
             .and_then(|n| n.checked_div(self.packet_size))
             .and_then(|n| n.checked_mul(self.packet_size))
-            .ok_or_else(invalid)
+            .ok_or_else(malformed)
     }
     async fn receive_mcs(&mut self, timeout: Duration) -> Result<Vec<u8>> {
-        let deadline = self.clock.now()?.checked_add(timeout).ok_or_else(invalid)?;
+        let deadline = self
+            .clock
+            .now()?
+            .checked_add(timeout)
+            .ok_or_else(malformed)?;
         let mut packet = vec![0; self.receive_capacity()?];
         for _ in 0..32 {
             let wait = deadline.saturating_sub(self.clock.now()?);
@@ -157,32 +162,32 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
                 continue;
             }
             if count >= packet.len() {
-                return Err(invalid());
+                return Err(malformed());
             }
-            let bytes = packet.get(..count).ok_or_else(invalid)?;
+            let bytes = packet.get(..count).ok_or_else(malformed)?;
             if bytes.iter().any(|b| matches!(*b, 0xc0 | 0xc1)) {
-                return Err(invalid());
+                return Err(malformed());
             }
             let mut decoder = SirDecoder::new(self.maximum)?;
             decoder.push(0xc0)?;
             for byte in bytes {
                 if decoder.push(*byte)?.is_some() {
-                    return Err(invalid());
+                    return Err(malformed());
                 }
             }
-            let frame = decoder.push(0xc1)?.ok_or_else(invalid)?;
+            let frame = decoder.push(0xc1)?.ok_or_else(malformed)?;
             self.state = State::Ready;
             return Ok(frame);
         }
         self.state = State::Interrupted;
-        Err(invalid())
+        Err(malformed())
     }
     async fn drained(&mut self) -> Result<()> {
         let deadline = self
             .clock
             .now()?
             .checked_add(IO_TIMEOUT)
-            .ok_or_else(invalid)?;
+            .ok_or_else(malformed)?;
         for _ in 0..2048 {
             let wait = deadline.saturating_sub(self.clock.now()?);
             if wait.is_zero() {
@@ -195,10 +200,14 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
             let mut status = [0; 3];
             let count = self
                 .link
-                .control_in(request, status.get_mut(..length).ok_or_else(invalid)?, wait)
+                .control_in(
+                    request,
+                    status.get_mut(..length).ok_or_else(malformed)?,
+                    wait,
+                )
                 .await?;
             if count != length {
-                return Err(Error::Protocol("raw IrDA TX status length".into()));
+                return Err(invalid("raw IrDA TX status length"));
             }
             if status.first().is_some_and(|byte| byte & busy == 0) {
                 return Ok(());
@@ -265,7 +274,7 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
             .checked_div(baud)
             .and_then(|v| v.checked_sub(1))
             .and_then(|v| u16::try_from(v).ok())
-            .ok_or_else(invalid)?;
+            .ok_or_else(malformed)?;
         match self.chip {
             Chip::Stir(_) => self.register(2, divisor).await?,
             Chip::McsTransferExperimental => {
@@ -275,7 +284,7 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
                     38400 => 0x60,
                     57600 => 0x80,
                     115_200 => 0xa0,
-                    _ => return Err(invalid()),
+                    _ => return Err(malformed()),
                 };
                 let mode = 0x5600 | code;
                 self.register(0, mode | 0x8000).await?;
@@ -296,12 +305,12 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
     async fn send(&mut self, frame: &[u8]) -> Result<()> {
         self.ready()?;
         if !(2..=self.maximum).contains(&frame.len()) {
-            return Err(invalid());
+            return Err(malformed());
         }
         let mut sir = encode(frame, self.extra_bofs)?;
         let data = match self.chip {
             Chip::Stir(_) => {
-                let count = u16::try_from(sir.len()).map_err(|_| invalid())?;
+                let count = u16::try_from(sir.len()).map_err(|_| malformed())?;
                 let mut data = vec![0x55, 0xaa];
                 data.extend(count.to_le_bytes());
                 data.extend(sir);
@@ -313,7 +322,7 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
                     .len()
                     .checked_add(2)
                     .and_then(|n| u16::try_from(n).ok())
-                    .ok_or_else(invalid)?;
+                    .ok_or_else(malformed)?;
                 let mut data = total.to_le_bytes().to_vec();
                 data.extend(sir);
                 data
@@ -330,7 +339,11 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
         if matches!(self.chip, Chip::McsTransferExperimental) {
             return self.receive_mcs(timeout).await;
         }
-        let deadline = self.clock.now()?.checked_add(timeout).ok_or_else(invalid)?;
+        let deadline = self
+            .clock
+            .now()?
+            .checked_add(timeout)
+            .ok_or_else(malformed)?;
         for _ in 0..16384 {
             while let Some(&byte) = self.pending.get(self.offset) {
                 self.offset = self.offset.saturating_add(1);
@@ -357,13 +370,13 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
                 }
                 Err(e) => return Err(e),
             };
-            packet.get(..count).ok_or_else(invalid)?;
+            packet.get(..count).ok_or_else(malformed)?;
             packet.truncate(count);
             self.pending = packet;
             self.state = State::Ready;
         }
         self.state = State::Interrupted;
-        Err(invalid())
+        Err(malformed())
     }
     async fn purge(&mut self) -> Result<()> {
         self.ready()?;
@@ -383,11 +396,11 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer + ControlRead, C: MonotonicCl
                     return Ok(());
                 }
                 Ok(count) if count <= packet.len() => {}
-                Ok(_) => return Err(invalid()),
+                Ok(_) => return Err(malformed()),
                 Err(e) => return Err(e),
             }
         }
-        Err(Error::Protocol("raw IrDA purge did not become idle".into()))
+        Err(invalid("raw IrDA purge did not become idle"))
     }
 }
 #[cfg(test)]

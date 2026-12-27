@@ -1,5 +1,8 @@
 //! Cochran Commander/EMC paced serial sessions and delta-profile parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/cochran-commander.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -7,13 +10,10 @@ use crate::{
     ring::Ring,
     transport::{Clock, SerialControl, SerialSettings, StopBits, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod parser;
 pub use parser::parse;
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Cochran: {message}"))
-}
 /// Documented model variants and their memory geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -323,26 +323,27 @@ impl<S: SerialControl, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        if cancelled() {
-            return Ok(());
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        if delivery.cancelled() {
+            return Ok(delivery.finish());
         }
         let config = self.configuration().await?;
-        if cancelled() {
-            return Ok(());
+        if delivery.cancelled() {
+            return Ok(delivery.finish());
         }
         let image = self.dump().await?;
         for record in extract(&config, &image, &self.context, fingerprint)? {
-            if cancelled() || on_dive(record).is_break() {
+            if delivery.cancelled() || delivery.push(record).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns transport and clock. Cochran has no shutdown command; backend disconnects.
-    pub fn close(self) -> (S, C) {
+    pub fn into_inner(self) -> (S, C) {
         (self.stream, self.clock)
     }
 }

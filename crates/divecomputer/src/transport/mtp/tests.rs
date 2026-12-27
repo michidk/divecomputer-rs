@@ -1,10 +1,9 @@
 //! Synthetic standard PTP transactions; no hardware captures.
 use super::*;
-use crate::transport::Clock;
+use crate::test_support::{NoDelay, run};
 use core::{
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 use std::collections::VecDeque;
 #[derive(Default)]
@@ -31,7 +30,7 @@ impl BulkTransfer for Link {
         let data = self.input.pop_front().ok_or(Error::Timeout)?;
         buffer
             .get_mut(..data.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&data);
         Ok(data.len())
     }
@@ -40,25 +39,6 @@ impl BulkWrite for Link {
     fn write_bulk(&mut self, data: &[u8], _: Duration) -> impl Future<Output = Result<()>> {
         self.writes.push(data.to_vec());
         core::future::ready(Ok(()))
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(Duration::ZERO)
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("synthetic replay blocked"),
     }
 }
 fn container(id: u32, kind: u16, code: u16, data: &[u8]) -> Vec<u8> {
@@ -111,11 +91,11 @@ fn info(name: &str, parent: u32, kind: EntryKind, size: u32) -> Vec<u8> {
     data.extend([0, 0, 0, 0, 0]);
     data
 }
-fn opened() -> Result<Mtp<Link, Timer>> {
+fn opened() -> Result<Mtp<Link, NoDelay>> {
     let mut link = Link::default();
     link.transaction(0, 0x1002, None);
     link.transaction(1, 0x1004, Some(ids(&[7])));
-    run(Mtp::open(link, Timer, 64, 1, None, 16))
+    run(Mtp::open(link, NoDelay, 64, 1, None, 16))
 }
 #[test]
 fn garmin_directory_walk_and_file_read_use_selected_storage_and_context() -> Result<()> {
@@ -164,11 +144,11 @@ fn container_fragments_and_coalesced_response_survive_every_split() -> Result<()
         store
             .link
             .input
-            .push_back(stream.get(..split).ok_or_else(invalid)?.to_vec());
+            .push_back(stream.get(..split).ok_or_else(malformed)?.to_vec());
         store
             .link
             .input
-            .push_back(stream.get(split..).ok_or_else(invalid)?.to_vec());
+            .push_back(stream.get(split..).ok_or_else(malformed)?.to_vec());
         assert_eq!(run(store.list(""))?.len(), 0);
     }
     let mut store = opened()?;
@@ -209,7 +189,7 @@ fn metadata_checks_parent_storage_names_utf16_and_truncation() -> Result<()> {
     let data = info("dívé.fit", 10, EntryKind::File, 3);
     assert_eq!(ObjectInfo::decode(&data)?.name, "dívé.fit");
     for end in 0..data.len() {
-        assert!(ObjectInfo::decode(data.get(..end).ok_or_else(invalid)?).is_err());
+        assert!(ObjectInfo::decode(data.get(..end).ok_or_else(malformed)?).is_err());
     }
     for name in ["..", "a/b", "a\\b", "C:x", "nul\0x"] {
         assert!(ObjectInfo::decode(&info(name, 0, EntryKind::File, 0)).is_err());
@@ -217,7 +197,7 @@ fn metadata_checks_parent_storage_names_utf16_and_truncation() -> Result<()> {
     let mut invalid_utf16 = data.clone();
     invalid_utf16
         .get_mut(53..55)
-        .ok_or_else(invalid)?
+        .ok_or_else(malformed)?
         .copy_from_slice(&0xd800u16.to_le_bytes());
     assert!(ObjectInfo::decode(&invalid_utf16).is_err());
     for (offset, bytes) in [(0usize, 8u32.to_le_bytes()), (38, 1u32.to_le_bytes())] {
@@ -225,7 +205,7 @@ fn metadata_checks_parent_storage_names_utf16_and_truncation() -> Result<()> {
         let mut metadata = info("dive.fit", 0, EntryKind::File, 3);
         metadata
             .get_mut(offset..offset.saturating_add(4))
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&bytes);
         store.link.transaction(2, 0x1007, Some(ids(&[10])));
         store.link.transaction(3, 0x1008, Some(metadata));
@@ -282,7 +262,7 @@ fn storage_selection_and_identifier_bounds_are_enforced() {
         link.transaction(0, 0x1002, None);
         link.transaction(1, 0x1004, Some(ids(&[7, 8])));
         assert_eq!(
-            run(Mtp::open(link, Timer, 64, 1, selection, 16)).is_ok(),
+            run(Mtp::open(link, NoDelay, 64, 1, selection, 16)).is_ok(),
             success
         );
     }
@@ -290,7 +270,7 @@ fn storage_selection_and_identifier_bounds_are_enforced() {
     assert!(identifiers(&ids(&[1, 2]), 1).is_err());
     assert!(identifiers(&[255, 255, 255, 255], 16).is_err());
     let mut link = Link::default();
-    assert!(run(Mtp::open(&mut link, Timer, 64, 0, None, 16)).is_err());
+    assert!(run(Mtp::open(&mut link, NoDelay, 64, 0, None, 16)).is_err());
     assert_eq!(link.writes.len(), 0);
 }
 #[test]

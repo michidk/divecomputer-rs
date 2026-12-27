@@ -1,4 +1,7 @@
 //! Shared, checked serial page operations for the two legacy Pelagic cables.
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     checksum::{NibbleSum, Sum8},
@@ -6,47 +9,9 @@ use crate::{
     transport::{ByteStream, Clock},
     units::Depth,
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 
-pub(crate) fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Pelagic: {message}"))
-}
-pub(crate) fn byte(data: &[u8], at: usize) -> Result<u8> {
-    crate::bytes::Reader::new(data).u8(at)
-}
-pub(crate) fn word(data: &[u8], at: usize) -> Result<u16> {
-    crate::bytes::Reader::new(data).u16_le(at)
-}
-#[cfg(feature = "pelagic-i330r")]
-pub(crate) fn dword(data: &[u8], at: usize) -> Result<u32> {
-    crate::bytes::Reader::new(data).u32_le(at)
-}
-#[cfg(feature = "pelagic-vtpro")]
-pub(crate) fn bcd(value: u8) -> Result<u8> {
-    if value & 15 > 9 || value >> 4 > 9 {
-        return Err(invalid("invalid BCD"));
-    }
-    Ok((value >> 4).saturating_mul(10).saturating_add(value & 15))
-}
-pub(crate) fn date(
-    year: i16,
-    month: u8,
-    day: u8,
-    hour: u8,
-    minute: u8,
-) -> Result<jiff::civil::DateTime> {
-    jiff::civil::DateTime::new(
-        year,
-        i8::try_from(month).map_err(|_| invalid("month"))?,
-        i8::try_from(day).map_err(|_| invalid("day"))?,
-        i8::try_from(hour).map_err(|_| invalid("hour"))?,
-        i8::try_from(minute).map_err(|_| invalid("minute"))?,
-        0,
-        0,
-    )
-    .map_err(|_| invalid("calendar date"))
-}
 pub(crate) fn deco(stop: u8, minutes: u16) -> Deco {
     let time = Duration::from_secs(u64::from(minutes).saturating_mul(60));
     if stop == 0 {
@@ -67,18 +32,6 @@ pub(crate) fn distance(begin: u32, end: u32, first: u32, last: u32, full: bool) 
     } else {
         value
     })
-}
-
-/// Completion status shared by legacy Pelagic downloads.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// Download reached the oldest dive, fingerprint, or overwritten profile.
-    Complete,
-    /// Caller requested cancellation between operations.
-    Cancelled,
-    /// Consumer stopped delivery.
-    Stopped,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Cable {
@@ -301,8 +254,8 @@ impl<S: ByteStream, C: Clock> Serial<S, C> {
         let mut entries = Vec::new();
         if matches!(self.cable, Cable::Ai500) {
             let pointers = self.range(0x110, 16).await?;
-            let first = byte(&pointers, 2)?;
-            let last = byte(&pointers, 3)?;
+            let first = Reader::new(&pointers).u8(2)?;
+            let last = Reader::new(&pointers).u8(3)?;
             if last < first {
                 return Err(invalid("500 AI entry index span"));
             }
@@ -327,8 +280,8 @@ impl<S: ByteStream, C: Clock> Serial<S, C> {
         }
         let pointers = self.range(0x40, 16).await?;
         let layout = self.layout;
-        let oldest = u32::from(word(&pointers, 4)?);
-        let newest = u32::from(word(&pointers, 6)?);
+        let oldest = u32::from(Reader::new(&pointers).u16_le(4)?);
+        let newest = u32::from(Reader::new(&pointers).u16_le(6)?);
         let valid = |v| (layout.log_begin..layout.log_end).contains(&v) && v % 8 == 0;
         let end = if layout.exclusive && newest == layout.log_end {
             layout.log_begin
@@ -393,14 +346,14 @@ impl<S: ByteStream, C: Clock> Serial<S, C> {
                 0x1fff
             };
             let first = if layout.packed {
-                word(&entry, 5)? & mask
+                Reader::new(&entry).u16_le(5)? & mask
             } else {
-                word(&entry, 4)? & mask
+                Reader::new(&entry).u16_le(4)? & mask
             };
             let last = if layout.packed {
-                (word(&entry, 6)? >> 4) & mask
+                (Reader::new(&entry).u16_le(6)? >> 4) & mask
             } else {
-                word(&entry, 6)? & mask
+                Reader::new(&entry).u16_le(6)? & mask
             };
             let first = u32::from(first).saturating_mul(16);
             let last = u32::from(last).saturating_add(1).saturating_mul(16);

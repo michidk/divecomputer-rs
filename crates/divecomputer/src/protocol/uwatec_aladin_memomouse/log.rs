@@ -1,4 +1,5 @@
-use super::{Reader, Result, invalid};
+use super::{Reader, Result};
+use crate::error::invalid;
 use crate::{
     dive::{Dive, Event, EventKind, GasMix, Sample, Tank},
     units::{Depth, GasFraction, Pressure, Temperature},

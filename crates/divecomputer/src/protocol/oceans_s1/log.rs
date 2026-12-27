@@ -1,4 +1,4 @@
-use super::invalid;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{Dive, DiveMode, Event, EventKind, GasMix, RawDive, Sample},

@@ -189,11 +189,14 @@ async fn download_eon(
         parser_context: None,
     };
     let result = session
-        .download(&identity, fingerprint, |raw| {
-            emit(&raw, &metadata, dives, on_dive, callback_error)
-        })
+        .download(
+            &identity,
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, on_dive, callback_error),
+        )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: device.name().unwrap_or_else(|| "Suunto EON family".into()),
@@ -254,6 +257,18 @@ fn emit(
     } else {
         ControlFlow::Continue(())
     }
+}
+
+/// Rejects a stored fingerprint of the wrong width before any device I/O.
+fn check_fingerprint(
+    fingerprint: Option<&[u8]>,
+    len: usize,
+    message: &'static str,
+) -> Result<(), JsError> {
+    if fingerprint.is_some_and(|stored| stored.len() != len) {
+        return Err(JsError::new(message));
+    }
+    Ok(())
 }
 
 /// BLE download carriages available in this build, with stable family identifiers.
@@ -343,7 +358,7 @@ async fn download_registered(
                 |raw| emit(&raw, &metadata, dives, callback, callback_error),
             )
             .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result?;
         Ok(DownloadedIdentity {
             model: device.name().unwrap_or_else(|| "Halcyon Symbios".into()),

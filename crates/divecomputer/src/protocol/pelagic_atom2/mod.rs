@@ -11,6 +11,10 @@ mod link;
 mod log;
 mod model;
 
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::bytes::bcd;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     checksum::{Sum8, Sum16},
@@ -99,18 +103,6 @@ impl Logbook {
     }
 }
 
-/// Reason the download stopped. The session remains open and can be closed explicitly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// All available new dives were delivered, or a stored fingerprint was reached.
-    Complete,
-    /// The cancellation callback requested termination between I/O operations.
-    Cancelled,
-    /// The consumer returned `ControlFlow::Break`.
-    Stopped,
-}
-
 /// Sequential Atom2 session over either [`BleLink`] or [`SerialLink`].
 #[derive(Debug)]
 pub struct Atom2<L, C> {
@@ -179,13 +171,13 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
             }
         }
         let config = self.read_range(layout, 0, 16).await?;
-        let config_model = word_be(&config, 8)?;
+        let config_model = Reader::new(&config).u16_be(8)?;
         if config_model != model.code() {
             return Err(invalid("device-info model disagrees with version"));
         }
-        let a = u32::from(bcd(byte(&config, 10)?)?);
-        let b = u32::from(bcd(byte(&config, 11)?)?);
-        let c = u32::from(bcd(byte(&config, 12)?)?);
+        let a = u32::from(bcd(Reader::new(&config).u8(10)?)?);
+        let b = u32::from(bcd(Reader::new(&config).u8(11)?)?);
+        let c = u32::from(bcd(Reader::new(&config).u8(12)?)?);
         let serial = format!("{a:02}{b:02}{c:02}");
         if let Some(name) = &self.advertised {
             if !name
@@ -207,62 +199,21 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         Ok(identity)
     }
 
-    /// Downloads newest first, excluding the stored fingerprint and older dives.
-    /// Consumer `Break` stops without fetching another profile; call [`Self::close`]
-    /// afterwards, including after a download error.
-    ///
-    /// # Errors
-    /// Invalid pointers, malformed records, wrong fingerprint size, checksum or transport errors.
-    pub async fn download(
-        &mut self,
-        identity: &Identity,
-        fingerprint: Option<&[u8]>,
-        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        self.download_with_cancel(identity, fingerprint, || false, on_dive)
-            .await
-            .map(|_| ())
-    }
-
     /// Downloads with cancellation checks before each memory block and each callback.
     /// Cancellation returns [`DownloadOutcome::Cancelled`] and leaves the link usable
     /// for an explicit close. Transport reads themselves use a one-second timeout.
     ///
     /// # Errors
     /// The same errors as [`Self::download`].
-    pub async fn download_with_cancel(
+    pub async fn download(
         &mut self,
         identity: &Identity,
         fingerprint: Option<&[u8]>,
         cancelled: impl FnMut() -> bool,
         on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
     ) -> Result<DownloadOutcome> {
-        self.download_logbook_with_cancel(
-            identity,
-            Logbook::Primary,
-            fingerprint,
-            cancelled,
-            on_dive,
-        )
-        .await
-    }
-
-    /// Downloads a selected independent logbook, preserving its original entry as fingerprint.
-    /// i450T freedive records require [`parse_i450t_freedive`]. Normal [`parse`] handles
-    /// the primary format. Consumers retain the selected logbook with every backup.
-    ///
-    /// # Errors
-    /// Unsupported model/logbook combination or the errors described by [`Self::download`].
-    pub async fn download_logbook(
-        &mut self,
-        identity: &Identity,
-        logbook: Logbook,
-        fingerprint: Option<&[u8]>,
-        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        self.download_logbook_with_cancel(identity, logbook, fingerprint, || false, on_dive)
+        self.download_logbook(identity, Logbook::Primary, fingerprint, cancelled, on_dive)
             .await
-            .map(|_| ())
     }
 
     /// Downloads a selected logbook with cancellation between reads and callbacks.
@@ -270,7 +221,7 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
     ///
     /// # Errors
     /// Unsupported model/logbook combination, invalid identity/pointers or transport errors.
-    pub async fn download_logbook_with_cancel(
+    pub async fn download_logbook(
         &mut self,
         identity: &Identity,
         logbook: Logbook,
@@ -335,7 +286,7 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
             let data_len = if layout.high_base == 0 {
                 length
             } else {
-                let packed = u32::from(word(&entry, 12)?);
+                let packed = u32::from(Reader::new(&entry).u16_le(12)?);
                 let pages = ((packed & 0xE000) >> 1) | (packed & 0x0FFF);
                 let size = pages
                     .checked_add(1)
@@ -379,8 +330,8 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         cancelled: &mut impl FnMut() -> bool,
     ) -> Result<Option<Vec<Vec<u8>>>> {
         let pointers = self.read_range(layout, pointer_page, 16).await?;
-        let oldest = u32::from(word(&pointers, 4)?);
-        let newest = u32::from(word(&pointers, 6)?);
+        let oldest = u32::from(Reader::new(&pointers).u16_le(4)?);
+        let newest = u32::from(Reader::new(&pointers).u16_le(6)?);
         let entry_size = u32::try_from(layout.entry_size).map_err(|_| invalid("entry size"))?;
         let valid_entry = |address| {
             (layout.log_begin..layout.log_end).contains(&address)
@@ -722,10 +673,11 @@ fn checked_reply(
 }
 
 fn profile_pointers(layout: Layout, entry: &[u8]) -> Result<(u32, u32)> {
+    let entry_reader = Reader::new(entry);
     let (mut first, mut last) = match layout.pointers {
-        0 => (word(entry, 5)?, word(entry, 6)? >> 4),
-        1 => (word(entry, 4)?, word(entry, 6)?),
-        2 | 3 => (word(entry, 16)?, word(entry, 18)?),
+        0 => (entry_reader.u16_le(5)?, entry_reader.u16_le(6)? >> 4),
+        1 => (entry_reader.u16_le(4)?, entry_reader.u16_le(6)?),
+        2 | 3 => (entry_reader.u16_le(16)?, entry_reader.u16_le(18)?),
         _ => return Err(invalid("profile pointer encoding")),
     };
     let unit = if layout.high_base == 0 { 16 } else { 256 };
@@ -787,27 +739,4 @@ fn ring_distance(begin: u32, end: u32, from: u32, to: u32, full: bool) -> Result
     } else {
         distance
     })
-}
-fn invalid(field: &str) -> Error {
-    Error::Protocol(format!("Pelagic Atom2: {field}"))
-}
-fn byte(data: &[u8], offset: usize) -> Result<u8> {
-    data.get(offset)
-        .copied()
-        .ok_or_else(|| invalid(&format!("missing byte at {offset:#x}")))
-}
-fn word(data: &[u8], offset: usize) -> Result<u16> {
-    data.get(offset..)
-        .and_then(<[u8]>::first_chunk::<2>)
-        .map(|&v| u16::from_le_bytes(v))
-        .ok_or_else(|| invalid(&format!("missing word at {offset:#x}")))
-}
-fn word_be(data: &[u8], offset: usize) -> Result<u16> {
-    word(data, offset).map(u16::swap_bytes)
-}
-fn bcd(value: u8) -> Result<u8> {
-    if value & 0x0F > 9 || value >> 4 > 9 {
-        return Err(invalid(&format!("invalid BCD digit in byte {value:#04x}")));
-    }
-    Ok((value >> 4).saturating_mul(10).saturating_add(value & 0x0F))
 }

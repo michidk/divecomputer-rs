@@ -1,5 +1,5 @@
 //! Credit-controlled serial emulation for Terminal I/O and u-blox SPS radios.
-use super::invalid;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::{ByteStream, PacketLink},

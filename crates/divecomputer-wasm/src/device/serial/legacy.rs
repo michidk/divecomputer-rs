@@ -30,7 +30,7 @@ impl Download<'_> {
         self.metadata.serial = Some(identity.serial.clone());
         let firmware = identity.firmware.to_string();
         let result = session
-            .download(self.fingerprint, |raw| self.emit(&raw))
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;
@@ -45,25 +45,23 @@ impl Download<'_> {
             cressi_edy::Model::Iq700 => 5,
             _ => return Err(JsError::new("unsupported Cressi Edy model")),
         });
-        let result = session.download(self.fingerprint).await;
+        let result = session
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
+            .await;
         let closed = session.close().await;
-        let records = result?;
-        for raw in records {
-            if self.emit(&raw).is_break() {
-                break;
-            }
-        }
+        result?;
         closed?;
         Ok(())
     }
     pub(super) async fn leonardo(&mut self, stream: &mut WebSerialStream) -> Result<(), JsError> {
         let mut session = cressi_leonardo::Session::open(stream, WebClock).await?;
-        let result = session.download(self.fingerprint).await;
+        let result = session.dump().await;
         let _ = session.into_inner();
-        let downloaded = result?;
-        self.metadata.model_code = Some(u16::from(downloaded.identity.model));
-        self.metadata.serial = Some(downloaded.identity.serial.to_string());
-        for raw in downloaded.dives {
+        let memory = result?;
+        let identity = cressi_leonardo::Identity::parse(&memory)?;
+        self.metadata.model_code = Some(u16::from(identity.model));
+        self.metadata.serial = Some(identity.serial.to_string());
+        for raw in cressi_leonardo::extract(&memory, self.fingerprint)? {
             if self.emit(&raw).is_break() {
                 break;
             }
@@ -82,7 +80,7 @@ impl Download<'_> {
         };
         let mut session = suunto_solution_eon::Session::open(stream, WebClock, model).await?;
         let result = session
-            .download(self.fingerprint, |raw| self.emit(&raw))
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;
@@ -95,7 +93,7 @@ impl Download<'_> {
         self.metadata.serial = Some(session.identity().serial.clone());
         let firmware = session.identity().firmware.to_string();
         let result = session
-            .download(self.fingerprint, |raw| self.emit(&raw))
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;
@@ -108,9 +106,9 @@ impl Download<'_> {
             .identity()
             .map(|identity| identity.serial.to_string());
         let result = session
-            .download(self.fingerprint, |raw| self.emit(&raw))
+            .download(self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result?;
         Ok(())
     }

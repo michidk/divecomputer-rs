@@ -1,4 +1,6 @@
-use super::{Duration, MARKER, Model, Result, Vec, format, invalid, le32};
+use super::{Duration, MARKER, Model, Result, Vec, format, le32};
+use crate::bytes::Cursor;
+use crate::error::invalid;
 use crate::{
     dive::{Dive, DiveMode, Event, EventKind, GasMix, Salinity, Sample, Tank, TankPressure},
     units::{Depth, GasFraction, HeartRate, Pressure, Temperature},
@@ -316,17 +318,17 @@ pub fn parse(data: &[u8], model: Model, options: ParseOptions) -> Result<ParsedD
     };
     state.collect_metadata(data, l, &mut dive, freedive)?;
     let mut records = Vec::new();
-    let mut cursor = l.size;
-    while cursor < data.len() {
-        let offset = cursor;
+    let mut cursor = Cursor::starting_at(data, l.size);
+    while !cursor.is_empty() {
+        let offset = cursor.position();
         let time = Duration::from_secs(state.time);
-        let record = decode(data, &mut cursor, l.group)?;
+        let record = decode(&mut cursor, l.group)?;
         state.apply(record, &mut dive, l.group, freedive)?;
         records.push(RawRecord {
             offset,
             time,
             bytes: data
-                .get(offset..cursor)
+                .get(offset..cursor.position())
                 .ok_or_else(|| invalid("record bytes"))?
                 .to_vec(),
         });
@@ -417,31 +419,15 @@ struct Record<'a> {
     bits: u8,
     payload: &'a [u8],
 }
-fn take<'a>(data: &'a [u8], cursor: &mut usize, count: usize) -> Result<&'a [u8]> {
-    let end = cursor
-        .checked_add(count)
-        .ok_or_else(|| invalid("sample cursor overflow"))?;
-    let result = data
-        .get(*cursor..end)
-        .ok_or_else(|| invalid("truncated sample record"))?;
-    *cursor = end;
-    Ok(result)
-}
-fn byte(data: &[u8], cursor: &mut usize) -> Result<u8> {
-    take(data, cursor, 1)?
-        .first()
-        .copied()
-        .ok_or_else(|| invalid("sample byte"))
-}
-fn decode<'a>(data: &'a [u8], cursor: &mut usize, group: Group) -> Result<Record<'a>> {
-    let first = byte(data, cursor)?;
+fn decode<'a>(cursor: &mut Cursor<'a>, group: Group) -> Result<Record<'a>> {
+    let first = cursor.u8()?;
     if matches!(group, Group::G | Group::T) {
-        decode_byte(data, cursor, first)
+        decode_byte(cursor, first)
     } else {
-        decode_unary(data, cursor, first, group)
+        decode_unary(cursor, first, group)
     }
 }
-fn decode_byte<'a>(data: &'a [u8], cursor: &mut usize, first: u8) -> Result<Record<'a>> {
+fn decode_byte<'a>(cursor: &mut Cursor<'a>, first: u8) -> Result<Record<'a>> {
     use Kind::{
         Alarm, Apnea, Bearing, DepthAbsolute, DepthDelta, HeartAbsolute, HeartDelta, Misc,
         PressureAbsolute, PressureDelta, RbtAbsolute, RbtDelta, Repeat, TemperatureAbsolute,
@@ -473,11 +459,11 @@ fn decode_byte<'a>(data: &'a [u8], cursor: &mut usize, first: u8) -> Result<Reco
                 kind: Apnea,
                 value: 0,
                 bits: 0,
-                payload: take(data, cursor, 8)?,
+                payload: cursor.take(8)?,
             });
         }
         0xfb => {
-            let len = byte(data, cursor)?;
+            let len = cursor.u8()?;
             if len == 0 {
                 return Err(invalid("zero MISC length"));
             }
@@ -485,19 +471,14 @@ fn decode_byte<'a>(data: &'a [u8], cursor: &mut usize, first: u8) -> Result<Reco
                 kind: Misc,
                 value: 0,
                 bits: 0,
-                payload: take(data, cursor, usize::from(len.saturating_sub(1)))?,
+                payload: cursor.take(usize::from(len.saturating_sub(1)))?,
             });
         }
         _ => return Err(invalid("invalid byte sample prefix")),
     };
-    finish_record(data, cursor, kind, extra, bits, value)
+    finish_record(cursor, kind, extra, bits, value)
 }
-fn decode_unary<'a>(
-    data: &'a [u8],
-    cursor: &mut usize,
-    first: u8,
-    group: Group,
-) -> Result<Record<'a>> {
+fn decode_unary<'a>(cursor: &mut Cursor<'a>, first: u8, group: Group) -> Result<Record<'a>> {
     use Kind::{
         Alarm, Combined, DepthAbsolute, DepthDelta, PressureAbsolute, PressureDelta, RbtAbsolute,
         RbtDelta, Repeat, TemperatureAbsolute, TemperatureDelta,
@@ -505,7 +486,7 @@ fn decode_unary<'a>(
     let mut prefix = first;
     let mut ones = first.leading_ones();
     if ones == 8 {
-        prefix = byte(data, cursor)?;
+        prefix = cursor.u8()?;
         ones = ones.saturating_add(prefix.leading_ones());
     }
     if group == Group::C && ones > 11 {
@@ -561,24 +542,16 @@ fn decode_unary<'a>(
             _ => return Err(invalid("invalid U3/U4 prefix")),
         }
     };
-    finish_record(
-        data,
-        cursor,
-        kind,
-        extra,
-        bits,
-        if ignore { 0 } else { leftover },
-    )
+    finish_record(cursor, kind, extra, bits, if ignore { 0 } else { leftover })
 }
 fn finish_record<'a>(
-    data: &'a [u8],
-    cursor: &mut usize,
+    cursor: &mut Cursor<'a>,
     kind: Kind,
     extra: usize,
     bits: u8,
     mut value: u32,
 ) -> Result<Record<'a>> {
-    for b in take(data, cursor, extra)? {
+    for b in cursor.take(extra)? {
         value = value
             .checked_shl(8)
             .and_then(|v| v.checked_add(u32::from(*b)))
@@ -635,9 +608,9 @@ impl State {
         freedive: bool,
     ) -> Result<()> {
         // MISC definitions can follow samples referring to their gas/tank slots.
-        let mut cursor = layout.size;
-        while cursor < data.len() {
-            let record = decode(data, &mut cursor, layout.group)?;
+        let mut cursor = Cursor::starting_at(data, layout.size);
+        while !cursor.is_empty() {
+            let record = decode(&mut cursor, layout.group)?;
             if matches!(record.kind, Kind::Misc) {
                 self.apply(record, dive, layout.group, freedive)?;
             }

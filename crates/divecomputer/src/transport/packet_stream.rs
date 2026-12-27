@@ -1,12 +1,9 @@
 //! Transparent BLE/UART packet carriage shared by protocol families.
 use super::{ByteStream, PacketLink};
-use crate::{Error, Result};
-use alloc::{format, vec::Vec};
+use crate::Result;
+use crate::error::invalid;
+use alloc::vec::Vec;
 use core::time::Duration;
-
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("packet stream: {message}"))
-}
 
 /// Adapts transparent packets to a byte stream without losing coalesced frames.
 /// Outgoing frames are split to at most 20 bytes and the negotiated packet limit.

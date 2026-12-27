@@ -1,5 +1,9 @@
 use super::Model;
-use crate::protocol::pelagic_veo250::common::{bcd, byte, date, deco, invalid, word};
+use crate::bytes::Reader;
+use crate::bytes::bcd;
+use crate::civil::datetime;
+use crate::error::invalid;
+use crate::protocol::pelagic_veo250::common::deco;
 use crate::{
     Result,
     dive::{Dive, GasMix, Sample, Tank},
@@ -25,14 +29,14 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
     dive.start = Some(decode_date(data, ai)?);
     dive.device.model = Some(format!("Pelagic {:04X}", model.code()));
     dive.max_depth = Some(Depth::from_feet(f64::from(if ai {
-        u16::from(byte(footer, 1)?)
+        u16::from(Reader::new(footer).u8(1)?)
     } else {
-        word(footer, 0)? & 0x1ff
+        Reader::new(footer).u16_le(0)? & 0x1ff
     })));
     let oxygen = if ai {
-        (word(footer, 2)? & 0x0ff0) >> 4
+        (Reader::new(footer).u16_le(2)? & 0x0ff0) >> 4
     } else {
-        u16::from(byte(footer, 3)?)
+        u16::from(Reader::new(footer).u8(3)?)
     };
     let oxygen = if oxygen == 0 { 21 } else { oxygen };
     if oxygen > 100 {
@@ -43,8 +47,8 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
         GasFraction::from_percent(0.0),
         None,
     ));
-    let start = (word(data, 0x26)? & 0x0fff).saturating_mul(2);
-    let finish = (word(footer, 5)? & 0x0fff).saturating_mul(2);
+    let start = (Reader::new(data).u16_le(0x26)? & 0x0fff).saturating_mul(2);
+    let finish = (Reader::new(footer).u16_le(5)? & 0x0fff).saturating_mul(2);
     if start != 0 || finish != 0 {
         let mut tank = Tank::default();
         tank.gas_mix = Some(0);
@@ -52,7 +56,7 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
         tank.end_pressure = Some(Pressure::from_psi(f64::from(finish)));
         dive.tanks.push(tank);
     }
-    let index = (byte(data, 0x27)? >> 4) & if ai { 15 } else { 7 };
+    let index = (Reader::new(data).u8(0x27)? >> 4) & if ai { 15 } else { 7 };
     let interval = if ai {
         match index {
             3 => Some(2),
@@ -80,34 +84,36 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
 }
 
 fn decode_date(data: &[u8], ai: bool) -> Result<jiff::civil::DateTime> {
+    let reader = Reader::new(data);
     let (year, month, day, hour, pm) = if ai {
         (
-            1999i16.saturating_add(i16::from(byte(data, 2)? & 15)),
-            byte(data, 3)? >> 4,
-            (byte(data, 2)? >> 4) | ((byte(data, 3)? & 2) << 3),
-            bcd(byte(data, 1)? & 15)?.saturating_add(10u8.saturating_mul(byte(data, 3)? & 1)),
-            byte(data, 3)? & 8 != 0,
+            1999i16.saturating_add(i16::from(reader.u8(2)? & 15)),
+            reader.u8(3)? >> 4,
+            (reader.u8(2)? >> 4) | ((reader.u8(3)? & 2) << 3),
+            bcd(reader.u8(1)? & 15)?.saturating_add(10u8.saturating_mul(reader.u8(3)? & 1)),
+            reader.u8(3)? & 8 != 0,
         )
     } else {
         (
             2000i16.saturating_add(i16::from(bcd(
-                ((byte(data, 0x23)? & 0xc0) >> 2).saturating_add(byte(data, 0x22)? >> 4)
+                ((reader.u8(0x23)? & 0xc0) >> 2).saturating_add(reader.u8(0x22)? >> 4)
             )?)),
-            byte(data, 4)? >> 4,
-            bcd(byte(data, 3)? & 0x7f)?,
-            bcd(byte(data, 1)? & 0x7f)?,
-            byte(data, 1)? & 0x80 != 0,
+            reader.u8(4)? >> 4,
+            bcd(reader.u8(3)? & 0x7f)?,
+            bcd(reader.u8(1)? & 0x7f)?,
+            reader.u8(1)? & 0x80 != 0,
         )
     };
     if !(1..=12).contains(&hour) {
         return Err(invalid("VT 12-hour clock"));
     }
-    date(
+    datetime(
         year,
         month,
         day,
         (hour % 12).saturating_add(if pm { 12 } else { 0 }),
-        bcd(byte(data, 0)?)?,
+        bcd(reader.u8(0)?)?,
+        0,
     )
 }
 
@@ -117,11 +123,11 @@ fn decode_samples(profile: &[u8], ai: bool, interval: Option<u64>, dive: &mut Di
         if raw.iter().all(|&b| b == 0) || raw.iter().all(|&b| b == 0xff) {
             continue;
         }
-        let minute = bcd(byte(raw, 0)?)?;
+        let minute = bcd(Reader::new(raw).u8(0)?)?;
         if minute >= 60 {
             return Err(invalid("VT sample minute"));
         }
-        let stamp = u64::from(bcd(byte(raw, 1)? & 15)?)
+        let stamp = u64::from(bcd(Reader::new(raw).u8(1)? & 15)?)
             .saturating_mul(60)
             .saturating_add(u64::from(minute));
         if let Some((previous, samples)) = groups.last_mut() {
@@ -162,21 +168,21 @@ fn decode_samples(profile: &[u8], ai: bool, interval: Option<u64>, dive: &mut Di
             let mut sample = Sample::default();
             sample.time = Duration::from_secs(elapsed);
             let depth = if ai {
-                (word(raw, 2)? & 0x0ff0) >> 4
+                (Reader::new(raw).u16_le(2)? & 0x0ff0) >> 4
             } else {
-                u16::from(byte(raw, 3)?)
+                u16::from(Reader::new(raw).u8(3)?)
             };
             sample.depth = Some(Depth::from_feet(f64::from(depth)));
             let temperature = if ai {
-                (word(raw, 6)? & 0x0ff0) >> 4
+                (Reader::new(raw).u16_le(6)? & 0x0ff0) >> 4
             } else {
-                u16::from(byte(raw, 6)?)
+                u16::from(Reader::new(raw).u8(6)?)
             };
             sample.temperature = Some(Temperature::from_fahrenheit(f64::from(temperature)));
             if !ai {
                 sample.deco = Some(deco(
-                    (byte(raw, 5)? >> 4).saturating_mul(10),
-                    word(raw, 4)? & 0x0fff,
+                    (Reader::new(raw).u8(5)? >> 4).saturating_mul(10),
+                    Reader::new(raw).u16_le(4)? & 0x0fff,
                 ));
             }
             dive.samples.push(sample);

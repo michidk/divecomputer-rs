@@ -15,9 +15,10 @@
 //! assert_eq!(decoded, [Ok(vec![0x01, 0xC0, 0xDB])]);
 //! ```
 
+use crate::error::invalid;
 use alloc::{format, vec::Vec};
 
-use crate::{Error, Result};
+use crate::Result;
 
 const END: u8 = 0xC0;
 const ESC: u8 = 0xDB;
@@ -60,7 +61,7 @@ impl SlipDecoder {
     ///
     /// # Errors
     ///
-    /// [`Error::Protocol`] for an escape byte followed by anything other than `DC` or
+    /// [`crate::Error::Protocol`] for an escape byte followed by anything other than `DC` or
     /// `DD`, or for a frame longer than the limit. The partial frame is discarded and
     /// decoding restarts with the next byte.
     pub fn push(&mut self, byte: u8) -> Result<Option<Vec<u8>>> {
@@ -69,9 +70,7 @@ impl SlipDecoder {
             (true, ESC_ESC) => ESC,
             (true, other) => {
                 self.reset();
-                return Err(Error::Protocol(format!(
-                    "SLIP escape followed by {other:#04x}"
-                )));
+                return Err(invalid(format!("SLIP escape followed by {other:#04x}")));
             }
             (false, ESC) => {
                 self.escaped = true;
@@ -83,7 +82,7 @@ impl SlipDecoder {
         self.escaped = false;
         if self.frame.len() >= self.max_len {
             self.reset();
-            return Err(Error::Protocol(format!(
+            return Err(invalid(format!(
                 "SLIP frame longer than {} bytes",
                 self.max_len
             )));
@@ -101,6 +100,7 @@ impl SlipDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Error;
     use alloc::vec;
 
     fn decode_all(decoder: &mut SlipDecoder, bytes: &[u8]) -> Vec<Result<Vec<u8>>> {

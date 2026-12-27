@@ -13,44 +13,21 @@
     clippy::unused_async_trait_impl
 )]
 
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{NoDelay, run};
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 
 use divecomputer::protocol::shearwater::{BleStream, Model, Shearwater, Variant, extract_predator};
 use divecomputer::{
     Error, Result,
     dive::RawDive,
     slip::{self, SlipDecoder},
-    transport::{ByteStream, Clock, PacketLink},
+    transport::{ByteStream, PacketLink},
 };
 
 const DIVE_BASE: u32 = 0x8000_0000;
 const DIVE_SPACING: u32 = 0x1000;
 const MAX_BLOCK: usize = 146;
-
-/// Runs a future whose transports never wait.
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(output) => output,
-        Poll::Pending => panic!("simulated transports never wait"),
-    }
-}
-
-struct NoDelay;
-
-impl Clock for NoDelay {
-    async fn sleep(&self, _duration: Duration) {}
-}
 
 /// A Shearwater device holding `dives` (newest first) and `deleted` manifest entries
 /// placed after the first dive.
@@ -319,7 +296,7 @@ fn download(
     fingerprint: Option<&[u8]>,
     limit: usize,
 ) -> (Result<Vec<RawDive>>, Device) {
-    block_on(async {
+    run(async {
         let variant = device.variant;
         let mut shearwater = Shearwater::connect(device, NoDelay, variant).await.unwrap();
         let mut dives = Vec::new();
@@ -329,19 +306,24 @@ fn download(
             assert_eq!(identity.firmware(), "V92");
             assert_eq!(identity.model(), Model::Perdix2);
             shearwater
-                .download(&identity, fingerprint, |dive| {
-                    dives.push(dive);
-                    if dives.len() == limit {
-                        ControlFlow::Break(())
-                    } else {
-                        ControlFlow::Continue(())
-                    }
-                })
+                .download(
+                    &identity,
+                    fingerprint,
+                    || false,
+                    |dive| {
+                        dives.push(dive);
+                        if dives.len() == limit {
+                            ControlFlow::Break(())
+                        } else {
+                            ControlFlow::Continue(())
+                        }
+                    },
+                )
                 .await
         }
         .await;
         let device = shearwater.close().await.unwrap();
-        (result.map(|()| dives), device)
+        (result.map(|_| dives), device)
     })
 }
 
@@ -410,7 +392,7 @@ fn reports_rejected_commands() {
 }
 
 fn download_over_ble(variant: Variant) -> BleDevice {
-    block_on(async {
+    run(async {
         let link = BleDevice {
             device: Device::new(variant, 2),
             packets: Vec::new(),
@@ -421,10 +403,15 @@ fn download_over_ble(variant: Variant) -> BleDevice {
         let identity = shearwater.identify().await.unwrap();
         let mut count = 0;
         shearwater
-            .download(&identity, None, |_| {
-                count += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                &identity,
+                None,
+                || false,
+                |_| {
+                    count += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(count, 2);
@@ -580,7 +567,7 @@ fn predator_rejects_malformed_memory_and_mismatched_pairs() {
 
 #[test]
 fn predator_download_identifies_from_one_cached_memory_upload_without_rdbi() {
-    block_on(async {
+    run(async {
         let mut memory = predator_dump();
         let expected = place_predator_dive(&mut memory, 1003, 17);
         let mut device = Device::new(Variant::V1, 0);
@@ -595,10 +582,15 @@ fn predator_download_identifies_from_one_cached_memory_upload_without_rdbi() {
         assert_eq!(session.identify().await.unwrap(), identity);
         let mut dives = Vec::new();
         session
-            .download(&identity, None, |raw| {
-                dives.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                &identity,
+                None,
+                || false,
+                |raw| {
+                    dives.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(dives.len(), 1);
@@ -627,7 +619,7 @@ fn predator_download_identifies_from_one_cached_memory_upload_without_rdbi() {
 
 #[test]
 fn predator_recognized_by_rdbi_uses_memory_instead_of_manifest() {
-    block_on(async {
+    run(async {
         let mut device = Device::new(Variant::V1, 0);
         device.predator = Some(predator_dump());
         device.reject_item = Some(0x8021);
@@ -637,7 +629,7 @@ fn predator_recognized_by_rdbi_uses_memory_instead_of_manifest() {
         let identity = session.identify().await.unwrap();
         assert_eq!(identity.model(), Model::Predator);
         session
-            .download(&identity, None, |_| ControlFlow::Continue(()))
+            .download(&identity, None, || false, |_| ControlFlow::Continue(()))
             .await
             .unwrap();
         let device = session.close().await.unwrap();

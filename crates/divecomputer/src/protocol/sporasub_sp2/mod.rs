@@ -3,6 +3,10 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/sporasub-sp2.html).
 //! Header temperature semantics are unresolved; raw header values remain available.
 
+use crate::DownloadOutcome;
+use crate::civil::datetime;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -11,7 +15,7 @@ use crate::{
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
     units::{Depth, Temperature},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 
 const TIMEOUT: Duration = Duration::from_secs(1);
@@ -22,10 +26,6 @@ const PAGE_SIZE: usize = 128;
 const VERSION: u8 = 0x10;
 const READ: u8 = 0x12;
 const SET_CLOCK: u8 = 0x39;
-
-fn invalid(field: &str) -> Error {
-    Error::Protocol(format!("SP2: {field}"))
-}
 
 /// SP2 frame codec. Length covers the command and payload; checksum is big-endian sum16.
 pub mod packet {
@@ -174,8 +174,10 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if self.failed || self.identity.is_none() {
             return Err(invalid("identify first; reconnect after failure"));
         }
@@ -190,12 +192,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             memory.extend(self.exchange(READ, &[lo, hi, 128], PAGE_SIZE, 4).await?);
         }
         for raw in extract(&memory, fingerprint)? {
-            if callback(raw).is_break() {
+            if delivery.push(raw).is_break() {
                 break;
             }
         }
         self.failed = false;
-        Ok(())
+        Ok(delivery.finish())
     }
 
     /// Sets a validated local clock. No time zone is transmitted.
@@ -234,7 +236,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
 
     /// Returns the backend; this protocol has no logout command.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }
@@ -343,16 +345,14 @@ pub fn parse(data: &[u8]) -> Result<ParsedDive> {
     }
     let date_component =
         |offset| i8::try_from(reader.u8(offset)?).map_err(|_| invalid("date component"));
-    let start = jiff::civil::DateTime::new(
+    let start = datetime(
         2000i16.saturating_add(i16::from(reader.u8(4)?)),
         date_component(3)?,
         date_component(2)?,
         date_component(7)?,
         date_component(6)?,
         date_component(5)?,
-        0,
-    )
-    .map_err(|_| invalid("local date/time"))?;
+    )?;
     let seconds = reader.u8(8)?;
     if seconds >= 60 {
         return Err(invalid("duration seconds"));

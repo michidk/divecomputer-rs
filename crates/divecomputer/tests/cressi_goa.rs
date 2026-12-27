@@ -8,8 +8,8 @@
     clippy::chunks_exact_to_as_chunks,
     clippy::manual_is_multiple_of
 )]
-#[path = "../src/protocol/cressi_goa/test_support.rs"]
-mod support;
+mod common;
+use common::{NoDelay, Replay, run};
 use divecomputer::protocol::cressi_goa::{
     BleSession, Identity, Record, Session, decode, encode, index, parse,
 };
@@ -19,7 +19,6 @@ use divecomputer::{
     transport::PacketLink,
 };
 use std::{collections::VecDeque, time::Duration};
-use support::{Replay, Timer, run};
 fn identity() -> Vec<u8> {
     vec![0x12, 0x34, 0x56, 0x78, 2, 200, 0, 0, 0]
 }
@@ -98,14 +97,16 @@ fn synthetic_serial_identify_index_dive_exit() {
     serial_bulk(&mut exchanges, encode(0x22, &[7, 0]).unwrap(), &log());
     exchanges.push((encode(0x1d, &[]).unwrap(), encode(0x21, &[]).unwrap()));
     run(async {
-        let mut s = Session::open(Replay::new(exchanges), Timer).await.unwrap();
-        let records = s.download(None).await.unwrap();
+        let mut s = Session::open(Replay::new(exchanges), NoDelay)
+            .await
+            .unwrap();
+        let records = common::collected!(|sink| s.download(None, || false, sink).await).unwrap();
         assert_eq!(records.len(), 1);
         let dive = parse(&records[0]).unwrap();
         assert_eq!(dive.samples[0].depth.unwrap().metres(), 12.3);
         assert_eq!(dive.samples[0].time.as_secs(), 5);
         assert_eq!(dive.surface_pressure.unwrap().bar(), 1.013);
-        s.close().await.unwrap().finished();
+        s.close().await.unwrap().finished_8n1();
     });
 }
 #[test]
@@ -188,8 +189,8 @@ fn ble_fragmented_notifications_and_big_endian_dive_number() {
             .into(),
             incoming: VecDeque::new(),
         };
-        let mut s = BleSession::new(link, Timer, Identity::parse(&identity()).unwrap());
-        let records = s.download(None).await.unwrap();
+        let mut s = BleSession::new(link, NoDelay, Identity::parse(&identity()).unwrap());
+        let records = common::collected!(|sink| s.download(None, || false, sink).await).unwrap();
         assert_eq!(records.len(), 1);
         assert!(parse(&records[0]).is_ok());
         let link = s.into_inner();
@@ -210,8 +211,13 @@ fn ble_length_prefix_boundary_crosses_second_block() {
             .into(),
             incoming: VecDeque::new(),
         };
-        let mut s = BleSession::new(link, Timer, Identity::parse(&identity()).unwrap());
-        assert_eq!(s.download(None).await.unwrap().len(), 1);
+        let mut s = BleSession::new(link, NoDelay, Identity::parse(&identity()).unwrap());
+        assert_eq!(
+            common::collected!(|sink| s.download(None, || false, sink).await)
+                .unwrap()
+                .len(),
+            1
+        );
     });
 }
 
@@ -236,14 +242,17 @@ fn serial_nak_then_retransmission_is_checked() {
         (encode(0x1d, &[]).unwrap(), encode(0x21, &[]).unwrap()),
     ];
     run(async {
-        let mut s = Session::open(Replay::new(exchanges), Timer).await.unwrap();
+        let mut s = Session::open(Replay::new(exchanges), NoDelay)
+            .await
+            .unwrap();
         assert!(
-            s.download(Some(&[0xe8, 7, 3, 15, 10, 20]))
-                .await
-                .unwrap()
-                .is_empty()
+            common::collected!(|sink| s
+                .download(Some(&[0xe8, 7, 3, 15, 10, 20]), || false, sink)
+                .await)
+            .unwrap()
+            .is_empty()
         );
-        s.close().await.unwrap().finished();
+        s.close().await.unwrap().finished_8n1();
     });
 }
 
@@ -352,17 +361,21 @@ fn ble_callback_delivery_survives_later_failure_and_can_stop_before_it() {
                 .into(),
                 incoming: VecDeque::new(),
             };
-            let mut session = BleSession::new(link, Timer, Identity::parse(&identity()).unwrap());
+            let mut session = BleSession::new(link, NoDelay, Identity::parse(&identity()).unwrap());
             let mut delivered = Vec::new();
             let result = session
-                .download_with_callback(None, |record| {
-                    delivered.push(record);
-                    if stop {
-                        core::ops::ControlFlow::Break(())
-                    } else {
-                        core::ops::ControlFlow::Continue(())
-                    }
-                })
+                .download(
+                    None,
+                    || false,
+                    |record| {
+                        delivered.push(record);
+                        if stop {
+                            core::ops::ControlFlow::Break(())
+                        } else {
+                            core::ops::ControlFlow::Continue(())
+                        }
+                    },
+                )
                 .await;
             assert_eq!(delivered.len(), 1);
             assert_eq!(delivered[0].entry.number, 8);

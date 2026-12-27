@@ -170,6 +170,31 @@ download (async, needs transport)  →  RawDive { bytes, fingerprint, device inf
 parse    (sync, pure)              →  Dive
 ```
 
+Every family download ends with the same three arguments and returns the same type;
+family-specific arguments (identity, limits, options) come first:
+
+```rust
+async fn download(
+    &mut self,
+    /* family-specific arguments, */
+    fingerprint: Option<&[u8]>,                      // newest dive already stored
+    cancelled: impl FnMut() -> bool,                 // polled between transfers
+    on_dive: impl FnMut(RawDive) -> ControlFlow<()>, // Break stops the download
+) -> Result<DownloadOutcome>                         // Complete, Cancelled or Stopped
+```
+
+`download::Delivery` implements the cancellation and stop bookkeeping once. An async
+`close` sends the protocol's goodbye; a synchronous `into_inner` only returns the
+transport. `uwatec_aladin_memomouse` is the exception: its downloads return the device
+clock that dating needs.
+
+Shared helpers that families must use instead of local copies: `bytes::Reader` and
+`bytes::Cursor` for bounds-checked fields, `bytes::bcd`, `civil::datetime`,
+`transport::read_vec`, `error::invalid` for protocol violations, and
+`registry::Family::ALL` for iterating compiled families. Tests share replay
+transports, clocks and executors from `src/test_support.rs` (unit tests) and
+`tests/common/mod.rs` (integration tests).
+
 ### Transport traits by capability
 
 Transports differ in kind, not just in backend. Protocols state exactly what they need

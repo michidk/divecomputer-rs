@@ -7,7 +7,7 @@ use super::{BlockDevice, DirectoryEntry, EntryKind, FileStore, is_component};
 use crate::{Error, Result, bytes::Reader};
 use alloc::{collections::BTreeSet, format, string::String, vec::Vec};
 fn invalid(field: &str) -> Error {
-    Error::Protocol(format!("FAT {field}"))
+    crate::error::invalid(format!("FAT {field}"))
 }
 mod directory;
 mod layout;

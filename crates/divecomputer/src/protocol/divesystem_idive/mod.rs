@@ -1,12 +1,16 @@
 //! `DiveSystem` / Ratio sessions and pure parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/divesystem-idive.html).
 
+use crate::DownloadOutcome;
+use crate::bytes::Reader;
+use crate::download::Delivery;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     dive::RawDive,
     transport::{ByteStream, Clock},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 pub mod packet;
 mod parser;
@@ -14,15 +18,11 @@ pub use crate::transport::PacketStream as UartLink;
 pub use parser::parse;
 
 /// BLE service UUID (family specification, Transport parameters / BLE).
-pub const SERVICE_UUID: &str = "49535343-fe7d-4ae5-8fa9-9fafd205e455";
+pub const SERVICE_UUID: &str = crate::transport::MICROCHIP_UART_SERVICE;
 /// Host-to-device characteristic, using writes with response.
-pub const WRITE_UUID: &str = "49535343-8841-43f4-a8d4-ecbe34729bb3";
+pub const WRITE_UUID: &str = crate::transport::MICROCHIP_UART_WRITE;
 /// Device-to-host notification characteristic.
-pub const NOTIFY_UUID: &str = "49535343-1e4d-4bd9-ba61-23c647249616";
-
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("iDive: {message}"))
-}
+pub const NOTIFY_UUID: &str = crate::transport::MICROCHIP_UART_NOTIFY;
 
 /// Documented command sets. Caller selects one from the expected model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,12 +115,6 @@ fn layout(model: u16, firmware: u32) -> Result<Layout> {
         )),
     }
 }
-fn field<const N: usize>(data: &[u8], offset: usize) -> Result<[u8; N]> {
-    data.get(offset..)
-        .and_then(|b| b.first_chunk::<N>())
-        .copied()
-        .ok_or_else(|| invalid("truncated field"))
-}
 
 /// Device identity. Unknown identity extension bytes are retained without interpretation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -195,9 +189,9 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             .exchange(&[l.identity_command, 0xed], l.identity)
             .await?;
         let id = Identity {
-            model: u16::from_le_bytes(field(&bytes, 0)?),
-            firmware: u32::from_le_bytes(field(&bytes, 2)?),
-            serial: u32::from_le_bytes(field(&bytes, 6)?),
+            model: u16::from_le_bytes(Reader::new(&bytes).field(0)?),
+            firmware: u32::from_le_bytes(Reader::new(&bytes).field(2)?),
+            serial: u32::from_le_bytes(Reader::new(&bytes).field(6)?),
             extension: bytes
                 .get(10..)
                 .ok_or_else(|| invalid("identity extension"))?
@@ -240,8 +234,8 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             Err(Error::Rejected { code: 0x58, .. }) => return Ok(None),
             other => other?,
         };
-        let first = u16::from_le_bytes(field(&bytes, 0)?);
-        let last = u16::from_le_bytes(field(&bytes, 2)?);
+        let first = u16::from_le_bytes(Reader::new(&bytes).field(0)?);
+        let last = u16::from_le_bytes(Reader::new(&bytes).field(2)?);
         if first > last {
             return Err(invalid("reversed dive number range"));
         }
@@ -256,15 +250,19 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         let l = self.ready()?;
         if fingerprint.is_some_and(|f| f.len() != 4) {
             return Err(invalid("fingerprint requires four bytes"));
         }
-        let result = self.download_inner(l, fingerprint, &mut on_dive).await;
+        let result = self
+            .download_inner(l, fingerprint, &mut |dive| delivery.push(dive))
+            .await;
         self.failed = result.is_err();
-        result
+        result.map(|()| delivery.finish())
     }
     async fn download_inner(
         &mut self,
@@ -281,11 +279,11 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 Err(Error::Rejected { code: 0x5f, .. }) => continue,
                 other => other?,
             };
-            let fp = field::<4>(&data, 7)?.to_vec();
+            let fp = Reader::new(&data).field::<4>(7)?.to_vec();
             if fingerprint == Some(fp.as_slice()) {
                 break;
             }
-            let count = usize::from(u16::from_le_bytes(field(&data, 1)?));
+            let count = usize::from(u16::from_le_bytes(Reader::new(&data).field(1)?));
             for index in (0..count).step_by(l.batch) {
                 let request_index = u16::try_from(index.saturating_add(1))
                     .map_err(|_| invalid("sample index overflow"))?;
@@ -338,7 +336,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         result.map(|_| ())
     }
     /// Returns transport and clock. There is no shutdown command.
-    pub fn close(self) -> (S, C) {
+    pub fn into_inner(self) -> (S, C) {
         (self.stream, self.clock)
     }
     async fn exchange(&mut self, request: &[u8], size: usize) -> Result<Vec<u8>> {

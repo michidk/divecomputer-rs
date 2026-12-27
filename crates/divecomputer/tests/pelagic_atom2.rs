@@ -12,36 +12,19 @@
     clippy::unused_async_trait_impl
 )]
 
+mod common;
+use common::{NoDelay, run};
+use divecomputer::DownloadOutcome;
 use divecomputer::protocol::pelagic_atom2::{
-    Atom2, Atom2Link, BleLink, DownloadOutcome, Model, SerialLink, parse, parse_with_year,
+    Atom2, Atom2Link, BleLink, Model, SerialLink, parse, parse_with_year,
 };
 use divecomputer::{
     Error, Result,
     dive::RawDive,
     transport::{ByteStream, Clock, PacketLink},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 
-fn run<F: Future>(future: F) -> F::Output {
-    match pin!(future)
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("replay unexpectedly blocked"),
-    }
-}
-struct ClockFake;
-impl Clock for ClockFake {
-    async fn sleep(&self, _: Duration) {}
-}
 fn sum8(data: &[u8]) -> u8 {
     data.iter().fold(0u8, |sum, &byte| sum.wrapping_add(byte))
 }
@@ -176,11 +159,7 @@ impl ByteStream for Simulated {
         if self.pending.is_empty() {
             return Err(Error::Timeout);
         }
-        let count = buffer.len().min(self.pending.len()).min(7);
-        for byte in &mut buffer[..count] {
-            *byte = self.pending.pop_front().unwrap();
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buffer, 7))
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         let response = self.respond(data);
@@ -243,7 +222,7 @@ impl PacketLink for BleDevice {
 }
 fn download(wrapped: bool, fingerprint: Option<&[u8]>, limit: usize) -> (Vec<RawDive>, Simulated) {
     run(async {
-        let mut session = Atom2::connect(SerialLink::new(Simulated::new(wrapped)), ClockFake, None)
+        let mut session = Atom2::connect(SerialLink::new(Simulated::new(wrapped)), NoDelay, None)
             .await
             .unwrap();
         let identity = session.identify().await.unwrap();
@@ -252,14 +231,19 @@ fn download(wrapped: bool, fingerprint: Option<&[u8]>, limit: usize) -> (Vec<Raw
         assert_eq!(identity.version(), b"AQUA770R 10 0000");
         let mut dives = vec![];
         session
-            .download(&identity, fingerprint, |dive| {
-                dives.push(dive);
-                if dives.len() >= limit {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            })
+            .download(
+                &identity,
+                fingerprint,
+                || false,
+                |dive| {
+                    dives.push(dive);
+                    if dives.len() >= limit {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                },
+            )
             .await
             .unwrap();
         (dives, session.close().await.unwrap().into_inner())
@@ -329,14 +313,13 @@ fn consumer_break_avoids_older_profile_reads() {
 fn cancellation_before_io_and_during_profile_keeps_close_available() {
     run(async {
         for cancel_at in [0, 5, 9] {
-            let mut session =
-                Atom2::connect(SerialLink::new(Simulated::new(false)), ClockFake, None)
-                    .await
-                    .unwrap();
+            let mut session = Atom2::connect(SerialLink::new(Simulated::new(false)), NoDelay, None)
+                .await
+                .unwrap();
             let id = session.identify().await.unwrap();
             let mut calls = 0;
             let result = session
-                .download_with_cancel(
+                .download(
                     &id,
                     None,
                     || {
@@ -361,7 +344,7 @@ fn replays_ble_handshake_oversized_version_and_nak_access() {
             device.oversized_version = true;
             let mut session = Atom2::connect(
                 BleLink::new(BleDevice::new(device)),
-                ClockFake,
+                NoDelay,
                 Some("fq001124"),
             )
             .await
@@ -369,10 +352,15 @@ fn replays_ble_handshake_oversized_version_and_nak_access() {
             let id = session.identify().await.unwrap();
             let mut count = 0;
             session
-                .download(&id, None, |_| {
-                    count += 1;
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    &id,
+                    None,
+                    || false,
+                    |_| {
+                        count += 1;
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await
                 .unwrap();
             assert_eq!(count, 3);
@@ -392,7 +380,7 @@ fn retries_bad_checksums_and_rejects_exhausted_retries() {
         for corrupt in [1, 3] {
             let mut device = Simulated::new(false);
             device.corrupt = corrupt;
-            let mut session = Atom2::connect(SerialLink::new(device), ClockFake, None)
+            let mut session = Atom2::connect(SerialLink::new(device), NoDelay, None)
                 .await
                 .unwrap();
             assert_eq!(session.identify().await.is_ok(), corrupt == 1);
@@ -423,13 +411,9 @@ fn rejects_bad_names_before_any_device_io() {
             "éQ001124",
         ] {
             assert!(
-                Atom2::connect(
-                    SerialLink::new(Simulated::new(false)),
-                    ClockFake,
-                    Some(name)
-                )
-                .await
-                .is_err()
+                Atom2::connect(SerialLink::new(Simulated::new(false)), NoDelay, Some(name))
+                    .await
+                    .is_err()
             );
         }
     });
@@ -439,19 +423,19 @@ fn rejects_malformed_pointers_and_fingerprint_lengths() {
     run(async {
         let mut device = Simulated::new(false);
         device.memory[0x46..0x48].copy_from_slice(&0x1000u16.to_le_bytes());
-        let mut session = Atom2::connect(SerialLink::new(device), ClockFake, None)
+        let mut session = Atom2::connect(SerialLink::new(device), NoDelay, None)
             .await
             .unwrap();
         let id = session.identify().await.unwrap();
         assert!(
             session
-                .download(&id, Some(&[0; 8]), |_| ControlFlow::Continue(()))
+                .download(&id, Some(&[0; 8]), || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         assert!(
             session
-                .download(&id, None, |_| ControlFlow::Continue(()))
+                .download(&id, None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
@@ -544,16 +528,21 @@ fn profile_data_wraps_from_0x0064_0000_back_to_0x40000() {
         device.memory[0x2000..0x2010].copy_from_slice(&raw[..16]);
         device.memory[0x0063_FF00..0x0064_0000].copy_from_slice(&raw[16..272]);
         device.memory[0x40000..0x40080].copy_from_slice(&raw[272..]);
-        let mut session = Atom2::connect(SerialLink::new(device), ClockFake, None)
+        let mut session = Atom2::connect(SerialLink::new(device), NoDelay, None)
             .await
             .unwrap();
         let id = session.identify().await.unwrap();
         let mut result = vec![];
         session
-            .download(&id, None, |dive| {
-                result.push(dive);
-                ControlFlow::Continue(())
-            })
+            .download(
+                &id,
+                None,
+                || false,
+                |dive| {
+                    result.push(dive);
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(result.len(), 1);
@@ -578,16 +567,21 @@ fn skips_erased_entries_and_stops_before_overwritten_profiles() {
             } else {
                 device.memory[0x2014..0x2018].copy_from_slice(&[4, 0, 5, 0]);
             }
-            let mut session = Atom2::connect(SerialLink::new(device), ClockFake, None)
+            let mut session = Atom2::connect(SerialLink::new(device), NoDelay, None)
                 .await
                 .unwrap();
             let id = session.identify().await.unwrap();
             let mut dives = vec![];
             session
-                .download(&id, None, |dive| {
-                    dives.push(dive);
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    &id,
+                    None,
+                    || false,
+                    |dive| {
+                        dives.push(dive);
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await
                 .unwrap();
             assert_eq!(dives.len(), usize::from(!erased));
@@ -602,13 +596,13 @@ fn rejects_out_of_ring_profile_and_impossible_high_memory_length() {
         for (offset, value) in [(0x2024, 0x6000u16), (0x202C, 0x0FFF)] {
             let mut device = Simulated::new(false);
             device.memory[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-            let mut session = Atom2::connect(SerialLink::new(device), ClockFake, None)
+            let mut session = Atom2::connect(SerialLink::new(device), NoDelay, None)
                 .await
                 .unwrap();
             let id = session.identify().await.unwrap();
             assert!(
                 session
-                    .download(&id, None, |_| ControlFlow::Continue(()))
+                    .download(&id, None, || false, |_| ControlFlow::Continue(()))
                     .await
                     .is_err()
             );
@@ -701,7 +695,7 @@ fn vtx_raw_ble_uses_small_reads_without_wrapper_or_handshake() {
     run(async {
         let mut session = Atom2::connect(
             VtxLink::new(VtxPackets::default()),
-            ClockFake,
+            NoDelay,
             Some("EW001124"),
         )
         .await
@@ -710,7 +704,12 @@ fn vtx_raw_ble_uses_small_reads_without_wrapper_or_handshake() {
         assert_eq!(identity.model().code(), 0x4557);
         assert_eq!(identity.serial(), "001124");
         session
-            .download(&identity, None, |_| panic!("erased logbook emitted dive"))
+            .download(
+                &identity,
+                None,
+                || false,
+                |_| panic!("erased logbook emitted dive"),
+            )
             .await
             .unwrap();
         let packets = session.close().await.unwrap().into_inner();
@@ -728,21 +727,21 @@ fn vtx_raw_ble_uses_small_reads_without_wrapper_or_handshake() {
         assert!(
             Atom2::connect(
                 VtxLink::new(VtxPackets::default()),
-                ClockFake,
+                NoDelay,
                 Some("FQ001124")
             )
             .await
             .is_err()
         );
         assert!(
-            Atom2::connect(VtxLink::new(VtxPackets::default()), ClockFake, None)
+            Atom2::connect(VtxLink::new(VtxPackets::default()), NoDelay, None)
                 .await
                 .is_err()
         );
         assert!(
             Atom2::connect(
                 BleLink::new(VtxPackets::default()),
-                ClockFake,
+                NoDelay,
                 Some("EW001124")
             )
             .await
@@ -920,16 +919,22 @@ fn i450t_device() -> Simulated {
 fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
     use divecomputer::protocol::pelagic_atom2::{Logbook, parse_i450t_freedive};
     run(async {
-        let mut session = Atom2::connect(SerialLink::new(i450t_device()), ClockFake, None)
+        let mut session = Atom2::connect(SerialLink::new(i450t_device()), NoDelay, None)
             .await
             .unwrap();
         let identity = session.identify().await.unwrap();
         let mut records = Vec::new();
         session
-            .download_logbook(&identity, Logbook::I450tFreedive, None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download_logbook(
+                &identity,
+                Logbook::I450tFreedive,
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(records.len(), 2);
@@ -956,6 +961,7 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
                 &identity,
                 Logbook::I450tFreedive,
                 Some(records[0].fingerprint()),
+                || false,
                 |_| {
                     count += 1;
                     ControlFlow::Continue(())
@@ -966,15 +972,19 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
         assert_eq!(count, 0);
         assert!(
             session
-                .download_logbook(&identity, Logbook::I450tFreedive, Some(&[0; 16]), |_| {
-                    ControlFlow::Continue(())
-                })
+                .download_logbook(
+                    &identity,
+                    Logbook::I450tFreedive,
+                    Some(&[0; 16]),
+                    || false,
+                    |_| { ControlFlow::Continue(()) }
+                )
                 .await
                 .is_err()
         );
         assert_eq!(
             session
-                .download_logbook_with_cancel(
+                .download_logbook(
                     &identity,
                     Logbook::I450tFreedive,
                     None,
@@ -987,7 +997,7 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
         );
         assert_eq!(
             session
-                .download_logbook_with_cancel(
+                .download_logbook(
                     &identity,
                     Logbook::I450tFreedive,
                     None,

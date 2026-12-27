@@ -1,5 +1,5 @@
 //! Checked FAT BIOS parameter block geometry.
-use super::invalid;
+use crate::error::invalid;
 use crate::{Result, bytes::Reader};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {

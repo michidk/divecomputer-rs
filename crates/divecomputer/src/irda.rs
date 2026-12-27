@@ -8,8 +8,8 @@ const BOF: u8 = 0xc0;
 const EOF: u8 = 0xc1;
 const ESCAPE: u8 = 0x7d;
 const MAX_FRAME: usize = 65_535;
-fn invalid() -> Error {
-    Error::Protocol("IrDA SIR framing, size or FCS".into())
+fn malformed() -> Error {
+    crate::error::invalid("IrDA SIR framing, size or FCS")
 }
 /// Wraps an `IrLAP` frame including its address and control bytes in SIR delimiters.
 /// `extra_bofs` prepends that many FF synchronization bytes. The two-byte little-endian
@@ -19,7 +19,7 @@ fn invalid() -> Error {
 /// Rejects frames shorter than two bytes or larger than 65,535 bytes.
 pub fn encode(frame: &[u8], extra_bofs: u8) -> Result<Vec<u8>> {
     if !(2..=MAX_FRAME).contains(&frame.len()) {
-        return Err(invalid());
+        return Err(malformed());
     }
     let mut output = alloc::vec![0xff;usize::from(extra_bofs)];
     output.push(BOF);
@@ -57,7 +57,7 @@ impl SirDecoder {
     /// Rejects frame limits outside the supported range.
     pub fn new(maximum: usize) -> Result<Self> {
         if !(2..=MAX_FRAME).contains(&maximum) {
-            return Err(invalid());
+            return Err(malformed());
         }
         Ok(Self {
             maximum,
@@ -84,18 +84,18 @@ impl SirDecoder {
             self.active = false;
             if self.escaped || self.frame.len() < 4 {
                 self.frame.clear();
-                return Err(invalid());
+                return Err(malformed());
             }
             let end = self.frame.len().saturating_sub(2);
-            let payload = self.frame.get(..end).ok_or_else(invalid)?;
+            let payload = self.frame.get(..end).ok_or_else(malformed)?;
             let fcs = self
                 .frame
                 .get(end..)
                 .and_then(|bytes| bytes.first_chunk::<2>())
-                .ok_or_else(invalid)?;
+                .ok_or_else(malformed)?;
             if CRC_16_IBM_SDLC.checksum(payload) != u16::from_le_bytes(*fcs) {
                 self.frame.clear();
-                return Err(invalid());
+                return Err(malformed());
             }
             self.frame.truncate(end);
             return Ok(Some(core::mem::take(&mut self.frame)));
@@ -106,7 +106,7 @@ impl SirDecoder {
             if !matches!(decoded, BOF | EOF | ESCAPE) {
                 self.active = false;
                 self.frame.clear();
-                return Err(invalid());
+                return Err(malformed());
             }
             decoded
         } else if byte == ESCAPE {
@@ -118,7 +118,7 @@ impl SirDecoder {
         if self.frame.len() >= self.maximum.saturating_add(2) {
             self.active = false;
             self.frame.clear();
-            return Err(invalid());
+            return Err(malformed());
         }
         self.frame.push(decoded);
         Ok(None)
@@ -171,7 +171,7 @@ mod tests {
         assert!(SirDecoder::new(MAX_FRAME.saturating_add(1)).is_err());
         assert!(encode(&[1], 0).is_err());
         let mut bad = encode(&[0x55, 0x11], 0)?;
-        *bad.get_mut(2).ok_or_else(invalid)? ^= 1;
+        *bad.get_mut(2).ok_or_else(malformed)? ^= 1;
         let mut decoder = SirDecoder::new(2)?;
         assert!(
             decode(&mut decoder, &bad)

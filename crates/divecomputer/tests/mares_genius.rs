@@ -7,31 +7,14 @@
 )]
 // Synthetic transports complete immediately while exercising async trait callers.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{NoDelay, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::mares_genius::{
     ObjectTransport, Session, VariableLink, parse, parse_record,
 };
-use divecomputer::{
-    Error, Result,
-    checksum::CRC_16_XMODEM,
-    transport::{Clock, PacketLink},
-};
+use divecomputer::{Error, Result, checksum::CRC_16_XMODEM, transport::PacketLink};
 use std::collections::VecDeque;
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 struct Replay {
     commands: VecDeque<(u8, Vec<u8>, Vec<u8>)>,
 }
@@ -139,7 +122,7 @@ fn abort_and_fingerprint_download() -> Result<()> {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].data(), h);
     assert_eq!(records[0].fingerprint(), &h[8..12]);
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     let mut commands = upload(0x2008, 1, &1u16.to_le_bytes());
     commands.extend(upload(0x3000, 2, &h));
     let mut session = Session::new(Replay {
@@ -155,7 +138,7 @@ fn abort_and_fingerprint_download() -> Result<()> {
         },
     ))?;
     assert!(!emitted);
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     Ok(())
 }
 #[test]
@@ -166,7 +149,7 @@ fn toggles_abort_on_segment_and_cancel() -> Result<()> {
         commands: exchanges.clone().into(),
     });
     assert_eq!(run(session.object(0x3000, 3, None))?, Some(data));
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     exchanges[2].2[0] = 0;
     let mut session = Session::new(Replay {
         commands: exchanges.into(),
@@ -185,10 +168,6 @@ fn toggles_abort_on_segment_and_cancel() -> Result<()> {
     run(session.download(None, || true, |_| ControlFlow::Continue(())))?;
     assert!(run(session.object(0x3000, 2, None)).is_err());
     Ok(())
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
 }
 struct Packets {
     writes: VecDeque<Vec<u8>>,
@@ -220,12 +199,12 @@ fn variable_ble_packet_order() -> Result<()> {
         writes: vec![vec![0xbf, 0x1a], request].into(),
         replies: vec![vec![0xaa], init].into(),
     };
-    let mut session = Session::new(VariableLink::new(packets, Timer));
+    let mut session = Session::new(VariableLink::new(packets, NoDelay));
     assert_eq!(
         run(session.object(0x2000, 2, Some(4)))?,
         Some(vec![0x1c, 0, 0, 0])
     );
-    let (packets, _) = session.close().close();
+    let (packets, _) = session.into_inner().into_inner();
     assert!(packets.writes.is_empty());
     assert!(packets.replies.is_empty());
     Ok(())
@@ -301,7 +280,7 @@ fn object_identity_cross_checks_version_and_preserves_six_digit_serial() -> Resu
     let identity = run(session.identify(product))?;
     assert_eq!(identity.serial, "001234");
     assert_eq!(identity.product, product);
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     let mut mismatch = Session::new(Replay {
         commands: upload(0x2000, 2, &0x31u32.to_le_bytes()).into(),
     });
