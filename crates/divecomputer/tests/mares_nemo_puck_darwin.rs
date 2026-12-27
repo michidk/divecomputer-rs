@@ -130,7 +130,7 @@ fn full_ascii_download_and_fingerprint() -> Result<()> {
         Some(12.3)
     );
     assert_eq!(dive.duration, Some(Duration::from_secs(20)));
-    assert_eq!(session.close().0.next, 0x4000);
+    assert_eq!(session.into_inner().0.next, 0x4000);
     assert_eq!(
         extract(
             &memory_image(),
@@ -223,7 +223,7 @@ fn nemo_full_push_replay() -> Result<()> {
     let (context, received) = run(session.dump(|| false))?.ok_or(Error::Disconnected)?;
     assert_eq!(context.model, 0);
     assert_eq!(received, image);
-    assert!(session.close().0.0.is_empty());
+    assert!(session.into_inner().0.0.is_empty());
     assert_eq!(extract(&received, context, None)?.len(), 1);
     Ok(())
 }

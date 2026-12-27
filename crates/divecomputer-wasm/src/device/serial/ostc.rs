@@ -20,7 +20,7 @@ impl Download<'_> {
         }
         let mut session = hw_ostc_legacy::Session::open_serial(stream, WebClock).await?;
         let result = session.dump().await;
-        let _ = session.close();
+        let _ = session.into_inner();
         let image = result?;
         self.metadata.model_code = Some(u16::from(image.identity.inferred_model));
         self.metadata.serial = Some(image.identity.serial.to_string());
@@ -51,7 +51,7 @@ impl Download<'_> {
             ..hw_ostc3::DownloadOptions::default()
         };
         let result = session
-            .download(self.fingerprint, options, |raw| self.emit(&raw))
+            .download(options, self.fingerprint, || false, |raw| self.emit(&raw))
             .await;
         let closed = session.close().await;
         result?;

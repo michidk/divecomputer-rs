@@ -1,4 +1,5 @@
 //! Shared, checked serial page operations for the two legacy Pelagic cables.
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::error::invalid;
 use crate::{
@@ -31,18 +32,6 @@ pub(crate) fn distance(begin: u32, end: u32, first: u32, last: u32, full: bool) 
     } else {
         value
     })
-}
-
-/// Completion status shared by legacy Pelagic downloads.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// Download reached the oldest dive, fingerprint, or overwritten profile.
-    Complete,
-    /// Caller requested cancellation between operations.
-    Cancelled,
-    /// Consumer stopped delivery.
-    Stopped,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Cable {

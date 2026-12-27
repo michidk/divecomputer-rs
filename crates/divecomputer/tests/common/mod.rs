@@ -106,6 +106,7 @@ impl ByteStream for Scripted {
 }
 
 /// What a [`Replay`] delivers after a write.
+#[derive(Clone)]
 pub(crate) enum Reply {
     Bytes(Vec<u8>),
     /// One read times out here, delimiting a response.
@@ -113,6 +114,7 @@ pub(crate) enum Reply {
 }
 
 /// One expected host write and the device's replies to it.
+#[derive(Clone)]
 pub(crate) struct Step {
     pub(crate) write: Vec<u8>,
     pub(crate) reply: Vec<Reply>,
@@ -284,3 +286,30 @@ impl SerialControl for Replay {
 pub(crate) fn stop<T>(_: T) -> ControlFlow<()> {
     ControlFlow::Break(())
 }
+
+/// A download consumer that appends every dive to `into`.
+pub(crate) fn collect<T>(into: &mut Vec<T>) -> impl FnMut(T) -> ControlFlow<()> + '_ {
+    move |item| {
+        into.push(item);
+        ControlFlow::Continue(())
+    }
+}
+
+/// A cancellation check that never cancels.
+pub(crate) fn never() -> bool {
+    false
+}
+
+/// Evaluates a download call with a collecting consumer bound to the named sink and
+/// returns the delivered dives: `collected!(|sink| run(session.download(None, never, sink)))`.
+#[allow(unused_macros)]
+macro_rules! collected {
+    (|$sink:ident| $call:expr) => {{
+        let mut dives = Vec::new();
+        let $sink = $crate::common::collect(&mut dives);
+        let result = $call;
+        result.map(|_| dives)
+    }};
+}
+#[allow(unused_imports)]
+pub(crate) use collected;

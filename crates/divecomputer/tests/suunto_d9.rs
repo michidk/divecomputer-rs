@@ -136,10 +136,14 @@ fn classic_v2_and_is_series_fragmented_downloads_and_cancellation() {
         .unwrap();
         assert_eq!(session.identity().unwrap().serial, "01020304");
         let mut dives = Vec::new();
-        run(session.download(None, |d| {
-            dives.push(d);
-            std::ops::ControlFlow::Break(())
-        }))
+        run(session.download(
+            None,
+            || false,
+            |d| {
+                dives.push(d);
+                std::ops::ControlFlow::Break(())
+            },
+        ))
         .unwrap();
         assert_eq!(dives[0].data(), data);
         assert_eq!(dives[0].fingerprint().len(), 7);
@@ -295,10 +299,14 @@ fn linked_record_wraps_exclusive_ring_end() {
     ];
     let mut session = run(Session::open(Replay::new(steps), NoDelay, link, 9600)).unwrap();
     let mut out = Vec::new();
-    run(session.download(None, |d| {
-        out.push(d);
-        std::ops::ControlFlow::Break(())
-    }))
+    run(session.download(
+        None,
+        || false,
+        |d| {
+            out.push(d);
+            std::ops::ControlFlow::Break(())
+        },
+    ))
     .unwrap();
     assert_eq!(out[0].data(), data);
     run(session.close()).unwrap().finished();
@@ -317,6 +325,8 @@ fn incomplete_linked_record_is_skipped_and_reported() {
     let last = reply.len() - 1;
     reply[last] = Xor8::of(&reply[..last]).value();
     let mut session = run(Session::open(Replay::new(steps), NoDelay, link, 9600)).unwrap();
-    assert!(run(session.download(None, |_| panic!("incomplete record emitted"))).is_err());
+    assert!(
+        run(session.download(None, || false, |_| panic!("incomplete record emitted"))).is_err()
+    );
     run(session.close()).unwrap().finished();
 }

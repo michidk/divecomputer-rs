@@ -4,6 +4,8 @@
 //! Backends provide connected `IrDA` streams or BLE/HID packet links. Discovery,
 //! bonding and platform device setup belong to the caller.
 
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -11,6 +13,7 @@ use crate::{
     transport::{ByteStream, Clock, PacketLink},
 };
 use alloc::{format, vec::Vec};
+use core::ops::ControlFlow;
 use core::time::Duration;
 
 mod parser;
@@ -189,24 +192,36 @@ impl<L: CommandLink> Session<L> {
         self.identity = Some(identity);
         Ok(identity)
     }
-    /// Downloads dives newer than `since` half-second ticks, newest first.
+    /// Downloads dives newer than the fingerprint, a little-endian `u32` of half-second
+    /// ticks, newest first.
     /// Drops an exact boundary fingerprint if the device returns it. `max_bytes`
     /// bounds allocation before requesting bulk data. A zero size sends no `C4`.
     ///
     /// # Errors
     /// Requires identification. Rejects size limits, inconsistent length prefixes,
     /// malformed dive blobs and transport errors.
-    pub async fn download(&mut self, since: u32, max_bytes: usize) -> Result<Vec<RawDive>> {
+    pub async fn download(
+        &mut self,
+        max_bytes: usize,
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let since = crate::download::since(fingerprint)?.unwrap_or(0);
+        let delivery = Delivery::new(cancelled, on_dive);
         if self.failed || self.identity.is_none() {
             return Err(invalid(
                 "identify before downloading; reconnect after failure",
             ));
         }
         let result = self.download_inner(since, max_bytes).await;
-        if result.is_err() {
-            self.failed = true;
+        self.failed = result.is_err();
+        for dive in result? {
+            if delivery.push(dive).is_break() {
+                break;
+            }
         }
-        result
+        Ok(delivery.finish())
     }
     async fn download_inner(&mut self, since: u32, max_bytes: usize) -> Result<Vec<RawDive>> {
         let mut request = Vec::from([0xc6]);
@@ -234,7 +249,7 @@ impl<L: CommandLink> Session<L> {
     }
     /// Returns the connected route. There is no documented logout command.
     #[must_use]
-    pub fn close(self) -> L {
+    pub fn into_inner(self) -> L {
         self.link
     }
 }

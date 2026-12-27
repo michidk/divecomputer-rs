@@ -3,7 +3,9 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/sporasub-sp2.html).
 //! Header temperature semantics are unresolved; raw header values remain available.
 
+use crate::DownloadOutcome;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -172,8 +174,10 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if self.failed || self.identity.is_none() {
             return Err(invalid("identify first; reconnect after failure"));
         }
@@ -188,12 +192,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             memory.extend(self.exchange(READ, &[lo, hi, 128], PAGE_SIZE, 4).await?);
         }
         for raw in extract(&memory, fingerprint)? {
-            if callback(raw).is_break() {
+            if delivery.push(raw).is_break() {
                 break;
             }
         }
         self.failed = false;
-        Ok(())
+        Ok(delivery.finish())
     }
 
     /// Sets a validated local clock. No time zone is transmitted.
@@ -232,7 +236,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
 
     /// Returns the backend; this protocol has no logout command.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }

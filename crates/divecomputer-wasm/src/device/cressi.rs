@@ -49,15 +49,19 @@ pub(super) async fn download(
     };
     let mut session = BleSession::new(link, WebClock, identity);
     let result = session
-        .download_with_callback(fingerprint, |record| {
-            emit(
-                &contexts::goa_backup(record),
-                &metadata,
-                dives,
-                callback,
-                callback_error,
-            )
-        })
+        .download(
+            fingerprint,
+            || false,
+            |record| {
+                emit(
+                    &contexts::goa_backup(record),
+                    &metadata,
+                    dives,
+                    callback,
+                    callback_error,
+                )
+            },
+        )
         .await;
     let _ = session.into_inner();
     result?;

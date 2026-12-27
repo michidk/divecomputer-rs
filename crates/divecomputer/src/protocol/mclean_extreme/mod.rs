@@ -1,5 +1,7 @@
 //! `McLean` Extreme framed stream protocol.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mclean-extreme.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -132,8 +134,10 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         self.ready()?;
         if fingerprint.is_some_and(|v| v.len() != 4) {
             return Err(invalid("fingerprint length"));
@@ -142,12 +146,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         let identity = self.identify_inner().await?;
         for index in (0..identity.dives).rev() {
             let raw = self.record(index).await?;
-            if fingerprint == Some(raw.fingerprint()) || callback(raw).is_break() {
+            if fingerprint == Some(raw.fingerprint()) || delivery.push(raw).is_break() {
                 break;
             }
         }
         self.state = State::Ready;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Sends the documented close command even after a failed operation.
     ///

@@ -135,10 +135,14 @@ fn pro_full_replay_incremental_and_failed_reuse() -> Result<()> {
         );
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         let dive = parse(records[0].data(), &options)?;
@@ -146,7 +150,7 @@ fn pro_full_replay_incremental_and_failed_reuse() -> Result<()> {
         assert_eq!(dive.duration, Some(Duration::from_secs(10)));
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
@@ -159,7 +163,11 @@ fn pro_full_replay_incremental_and_failed_reuse() -> Result<()> {
         };
         let mut session = Session::open(link, NoDelay, Model::Pro).await?;
         session
-            .download(Some(&900u32.to_le_bytes()), |_| ControlFlow::Break(()))
+            .download(
+                Some(&900u32.to_le_bytes()),
+                || false,
+                |_| ControlFlow::Break(()),
+            )
             .await?;
         Ok(())
     })
@@ -199,10 +207,14 @@ fn ultra_prompt_crc_retry_and_record_units() -> Result<()> {
         );
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Break(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Break(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         let dive = parse(records[0].data(), &options)?;
@@ -262,10 +274,14 @@ fn ultra_stops_page_acknowledgments_on_fingerprint_and_callback_break() -> Resul
             let fingerprint = 900u32.to_le_bytes();
             let mut count = 0;
             session
-                .download(known.then_some(fingerprint.as_slice()), |_| {
-                    count += 1;
-                    ControlFlow::Break(())
-                })
+                .download(
+                    known.then_some(fingerprint.as_slice()),
+                    || false,
+                    |_| {
+                        count += 1;
+                        ControlFlow::Break(())
+                    },
+                )
                 .await?;
             assert_eq!(count, usize::from(!known));
             assert_eq!(session.close().await?.expected.len(), 0);
@@ -292,7 +308,7 @@ fn ultra_joins_cross_page_records_before_emitting_and_can_cancel() -> Result<()>
         let cancelled = core::cell::Cell::new(false);
         let mut received = Vec::new();
         session
-            .download_with_cancel(
+            .download(
                 None,
                 || cancelled.get(),
                 |record| {

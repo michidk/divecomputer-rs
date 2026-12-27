@@ -98,10 +98,14 @@ fn serial_download_fingerprint_and_cleanup() -> Result<()> {
         let mut session = Session::open(link, NoDelay, 2).await?;
         let mut dives = vec![];
         session
-            .download(None, |raw| {
-                dives.push(raw);
-                ControlFlow::Break(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    dives.push(raw);
+                    ControlFlow::Break(())
+                },
+            )
             .await?;
         assert_eq!(dives.len(), 1);
         assert_eq!(dives[0].data(), raw);
@@ -119,10 +123,14 @@ fn serial_download_fingerprint_and_cleanup() -> Result<()> {
         let mut session = Session::open(link, NoDelay, 2).await?;
         let mut calls = 0;
         session
-            .download(Some(&raw[5..13]), |_| {
-                calls += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                Some(&raw[5..13]),
+                || false,
+                |_| {
+                    calls += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(calls, 0);
         Ok(())
@@ -139,13 +147,13 @@ fn failed_transfer_disables_dtr_and_reuse() -> Result<()> {
         let mut session = Session::open(link, NoDelay, 1).await?;
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );

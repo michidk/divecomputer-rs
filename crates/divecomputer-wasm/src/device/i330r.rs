@@ -57,7 +57,7 @@ pub async fn download_i330r_device(
         on_dive.as_ref(),
     )
     .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result
 }
 async fn authorize(

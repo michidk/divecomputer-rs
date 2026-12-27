@@ -1,5 +1,7 @@
 //! Oceans S1 text commands and 512-byte XMODEM-CRC transfers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/oceans-s1.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive,
@@ -167,8 +169,10 @@ impl<P: UnacknowledgedPacketLink> Session<P> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         self.ensure_ready()?;
         let known = match fingerprint {
             Some(bytes) if bytes.len() == 8 => {
@@ -202,16 +206,16 @@ impl<P: UnacknowledgedPacketLink> Session<P> {
             if log::summary(record.data())? != (number, timestamp) {
                 return Err(invalid("dive/list identity mismatch"));
             }
-            if callback(record).is_break() {
+            if delivery.push(record).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the link. The protocol defines no logout command.
     #[must_use]
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }

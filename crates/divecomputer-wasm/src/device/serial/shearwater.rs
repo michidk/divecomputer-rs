@@ -37,7 +37,7 @@ impl Download<'_> {
             self.metadata.serial = Some(format!("{:08X}", identity.serial()));
             let firmware = identity.firmware().to_string();
             session
-                .download(&identity, self.fingerprint, |raw| self.emit(&raw))
+                .download(&identity, self.fingerprint, || false, |raw| self.emit(&raw))
                 .await?;
             Ok::<_, JsError>(firmware)
         }

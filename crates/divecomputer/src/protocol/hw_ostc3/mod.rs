@@ -2,6 +2,8 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc3.html).
 // Protocol lengths are bounded by the 2 MiB ring and fixed 256-slot tables.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -180,10 +182,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     /// mismatched logbook identity, and ambiguous old-firmware transfer correction.
     pub async fn download(
         &mut self,
-        fingerprint: Option<&[u8]>,
         options: DownloadOptions,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|fp| fp.len() != 5) {
             return Err(invalid("fingerprint must contain five bytes"));
         }
@@ -220,7 +224,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             entries.push((slot, meta));
         }
         if entries.is_empty() {
-            return Ok(());
+            return Ok(delivery.finish());
         }
         let newest = if self.generation == Generation::Ostc4Or5 {
             entries.last().map(|(slot, _)| *slot)
@@ -241,11 +245,11 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 break;
             }
             let raw = self.read_dive(slot, meta, entry, compact, options).await?;
-            if on_dive(raw).is_break() {
+            if delivery.push(raw).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     async fn read_dive(
         &mut self,

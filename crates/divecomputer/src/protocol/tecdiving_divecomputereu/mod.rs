@@ -1,6 +1,8 @@
 //! Tecdiving serial/SPP protocol and pure big-endian log parser.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/tecdiving-divecomputereu.html).
+use crate::DownloadOutcome;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -109,8 +111,10 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready {
             return Err(invalid("failed session"));
         }
@@ -128,12 +132,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
                 break;
             }
             let index = u16::try_from(i.saturating_add(1)).map_err(|_| invalid("logbook index"))?;
-            if callback(self.record(index, summary).await?).is_break() {
+            if delivery.push(self.record(index, summary).await?).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Sends exit even after failure and returns the link.
     ///

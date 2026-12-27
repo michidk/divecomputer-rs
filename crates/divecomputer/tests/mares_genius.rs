@@ -122,7 +122,7 @@ fn abort_and_fingerprint_download() -> Result<()> {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].data(), h);
     assert_eq!(records[0].fingerprint(), &h[8..12]);
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     let mut commands = upload(0x2008, 1, &1u16.to_le_bytes());
     commands.extend(upload(0x3000, 2, &h));
     let mut session = Session::new(Replay {
@@ -138,7 +138,7 @@ fn abort_and_fingerprint_download() -> Result<()> {
         },
     ))?;
     assert!(!emitted);
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     Ok(())
 }
 #[test]
@@ -149,7 +149,7 @@ fn toggles_abort_on_segment_and_cancel() -> Result<()> {
         commands: exchanges.clone().into(),
     });
     assert_eq!(run(session.object(0x3000, 3, None))?, Some(data));
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     exchanges[2].2[0] = 0;
     let mut session = Session::new(Replay {
         commands: exchanges.into(),
@@ -204,7 +204,7 @@ fn variable_ble_packet_order() -> Result<()> {
         run(session.object(0x2000, 2, Some(4)))?,
         Some(vec![0x1c, 0, 0, 0])
     );
-    let (packets, _) = session.close().close();
+    let (packets, _) = session.into_inner().into_inner();
     assert!(packets.writes.is_empty());
     assert!(packets.replies.is_empty());
     Ok(())
@@ -280,7 +280,7 @@ fn object_identity_cross_checks_version_and_preserves_six_digit_serial() -> Resu
     let identity = run(session.identify(product))?;
     assert_eq!(identity.serial, "001234");
     assert_eq!(identity.product, product);
-    assert!(session.close().commands.is_empty());
+    assert!(session.into_inner().commands.is_empty());
     let mut mismatch = Session::new(Replay {
         commands: upload(0x2000, 2, &0x31u32.to_le_bytes()).into(),
     });

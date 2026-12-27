@@ -130,14 +130,18 @@ fn serial_full_dump_and_fingerprint() -> Result<()> {
         .await?;
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Break(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Break(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].data(), record());
-        assert_eq!(session.close().reads, 512);
+        assert_eq!(session.into_inner().reads, 512);
         assert_eq!(extract(&memory(), Some(records[0].fingerprint()))?.len(), 0);
         Ok(())
     })

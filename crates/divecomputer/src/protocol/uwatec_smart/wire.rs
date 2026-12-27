@@ -80,7 +80,7 @@ impl<P> Packets<P> {
     }
     /// Returns the backend.
     #[must_use]
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }
@@ -200,7 +200,7 @@ impl<S> Serial<S> {
     }
     /// Returns the backend.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }

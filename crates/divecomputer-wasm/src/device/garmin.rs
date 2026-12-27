@@ -43,10 +43,6 @@ pub(super) async fn download(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> core::result::Result<DownloadedIdentity, JsError> {
-    let since = fingerprint
-        .map(|bytes| <[u8; 4]>::try_from(bytes).map(u32::from_le_bytes))
-        .transpose()
-        .map_err(|_| JsError::new("Garmin fingerprint must contain four bytes"))?;
     let cleanup_warning = if multiplexed {
         // Client 2 identifies this independently implemented GFDI client. The
         // browser owns the selected GATT connection exclusively until drop.
@@ -62,7 +58,7 @@ pub(super) async fn download(
         .await?;
         let result = transfer(
             &mut carriage,
-            since,
+            fingerprint,
             metadata,
             dives,
             callback,
@@ -73,7 +69,15 @@ pub(super) async fn download(
         result?;
         cleanup.err().map(|error| error.to_string())
     } else {
-        transfer(&mut link, since, metadata, dives, callback, callback_error).await?;
+        transfer(
+            &mut link,
+            fingerprint,
+            metadata,
+            dives,
+            callback,
+            callback_error,
+        )
+        .await?;
         None
     };
     Ok(DownloadedIdentity {
@@ -90,7 +94,7 @@ pub(super) async fn download(
 
 async fn transfer(
     link: &mut impl PacketLink,
-    since: Option<u32>,
+    fingerprint: Option<&[u8]>,
     metadata: &RawMetadata,
     dives: &Array,
     callback: Option<&Function>,
@@ -98,11 +102,14 @@ async fn transfer(
 ) -> core::result::Result<(), JsError> {
     let mut session = Session::connect(link, 16384, 16 * 1024 * 1024, 100).await?;
     let result = session
-        .download(since, 4096, |raw| {
-            emit(&raw, metadata, dives, callback, callback_error)
-        })
+        .download(
+            4096,
+            fingerprint,
+            || false,
+            |raw| emit(&raw, metadata, dives, callback, callback_error),
+        )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(())
 }

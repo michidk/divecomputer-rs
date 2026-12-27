@@ -12,7 +12,8 @@
 )]
 mod common;
 use common::{NoDelay, run};
-use divecomputer::protocol::pelagic_vtpro::{DownloadOutcome, Model, VtPro, parse};
+use divecomputer::DownloadOutcome;
+use divecomputer::protocol::pelagic_vtpro::{Model, VtPro, parse};
 use divecomputer::{
     Result,
     checksum::{NibbleSum, Sum8},

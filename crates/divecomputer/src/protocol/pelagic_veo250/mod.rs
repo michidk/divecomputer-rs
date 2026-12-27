@@ -5,6 +5,7 @@
 //! pulse RTS low for 100 ms, then high for 100 ms before connecting.
 pub(crate) mod common;
 mod log;
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::error::invalid;
 use crate::{
@@ -13,8 +14,8 @@ use crate::{
     transport::{ByteStream, Clock},
 };
 use alloc::vec::Vec;
+pub use common::decode_blocks;
 use common::{Cable, Serial, VEO};
-pub use common::{DownloadOutcome, decode_blocks};
 use core::{ops::ControlFlow, time::Duration};
 pub use log::parse;
 

@@ -3,7 +3,9 @@
 // All arithmetic operates on fixed memory sizes or bounded byte fields.
 #![allow(clippy::arithmetic_side_effects)]
 pub(crate) mod shared;
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::transport::read_vec;
 use crate::{Result, checksum::Sum8, dive::RawDive, transport::Clock};
@@ -108,16 +110,18 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         validate_fingerprint(self.model, fingerprint)?;
         let image = self.dump().await?;
         for dive in extract(self.model, &image, fingerprint)? {
-            if on_dive(dive).is_break() {
+            if delivery.push(dive).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Clears DTR and returns the caller-owned adapter.
     /// # Errors

@@ -5,6 +5,8 @@
 //! service; exact characteristic UUIDs vary in confidence by model generation.
 //! Raw records are header + profile.
 
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{Error, Result, dive::RawDive, transport::ByteStream};
 use alloc::vec::Vec;
@@ -136,17 +138,21 @@ impl<S: ByteStream> Session<S> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         self.ready()?;
         if fingerprint.is_some_and(|value| value.len() != FINGERPRINT_SIZE) {
             return Err(invalid("fingerprint must contain six bytes"));
         }
-        let result = self.download_inner(fingerprint, &mut on_dive).await;
+        let result = self
+            .download_inner(fingerprint, &mut |dive| delivery.push(dive))
+            .await;
         if result.is_err() {
             self.failed = true;
         }
-        result
+        result.map(|()| delivery.finish())
     }
 
     async fn download_inner(
@@ -194,7 +200,7 @@ impl<S: ByteStream> Session<S> {
 
     /// Returns the stream for caller-controlled disconnection. No logout is known.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 

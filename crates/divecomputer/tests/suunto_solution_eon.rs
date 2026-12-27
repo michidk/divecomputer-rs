@@ -57,10 +57,14 @@ fn eon_dump_fragmented_checksum_and_cleanup() {
     let state = stream.serial.clone();
     let mut session = run(Session::open(stream, NoDelay, Model::Eon)).unwrap();
     let mut count = 0;
-    run(session.download(None, |_| {
-        count += 1;
-        std::ops::ControlFlow::Break(())
-    }))
+    run(session.download(
+        None,
+        || false,
+        |_| {
+            count += 1;
+            std::ops::ControlFlow::Break(())
+        },
+    ))
     .unwrap();
     assert_eq!(count, 1);
     let stream = run(session.close()).unwrap();

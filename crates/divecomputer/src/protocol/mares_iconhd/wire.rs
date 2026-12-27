@@ -131,7 +131,7 @@ impl<S: ByteStream, C: Clock> SessionLink<S, C> {
         Ok(u8::from_le_bytes(b))
     }
     /// Returns the link for backend disconnection; Mares has no logout command.
-    pub fn close(self) -> (S, C) {
+    pub fn into_inner(self) -> (S, C) {
         (self.stream, self.clock)
     }
 }

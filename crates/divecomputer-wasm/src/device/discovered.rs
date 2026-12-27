@@ -45,7 +45,7 @@ pub(super) async fn download(
             |raw| emit(&raw, &metadata, dives, callback, callback_error),
         )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: device.name().unwrap_or_else(|| "Seac Tablet".into()),

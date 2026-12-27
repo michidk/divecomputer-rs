@@ -22,6 +22,7 @@ pub mod checksum;
 mod civil;
 pub mod cobs;
 pub mod dive;
+mod download;
 mod error;
 #[cfg(feature = "export")]
 pub mod export;
@@ -34,6 +35,7 @@ pub mod transport;
 pub mod units;
 
 pub use dive::{Dive, RawDive};
+pub use download::DownloadOutcome;
 pub use error::{Error, Result};
 pub use protocol::registry;
 

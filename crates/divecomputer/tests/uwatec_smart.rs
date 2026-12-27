@@ -385,14 +385,21 @@ fn irda_full_download_then_incremental_empty() {
     let id = run(session.identify(&Timer, Handshake::Required)).unwrap();
     assert_eq!(id.serial, 42);
     assert_eq!(id.clock_ticks, 200);
-    let dives = run(session.download(0, 1000)).unwrap();
+    let dives =
+        common::collected!(|sink| run(session.download(1000, None, || false, sink))).unwrap();
     assert_eq!(dives.len(), 2);
     assert_eq!(dives[0].fingerprint(), 200u32.to_le_bytes());
     assert_eq!(
-        run(session.download(200, 1000)).unwrap(),
+        common::collected!(|sink| run(session.download(
+            1000,
+            Some(&200u32.to_le_bytes()),
+            || false,
+            sink
+        )))
+        .unwrap(),
         Vec::<divecomputer::dive::RawDive>::new()
     );
-    assert!(session.close().0.exchanges.is_empty());
+    assert!(session.into_inner().0.exchanges.is_empty());
 }
 #[test]
 fn download_mismatch_poisons_and_allocation_limit_precedes_bulk() {
@@ -404,9 +411,13 @@ fn download_mismatch_poisons_and_allocation_limit_precedes_bulk() {
         }
         let mut session = Session::new(Irda(Stream::new(exchanges)));
         run(session.identify(&Timer, Handshake::Required)).unwrap();
-        assert!(run(session.download(0, limit)).is_err());
-        assert!(run(session.download(0, limit)).is_err());
-        assert!(session.close().0.exchanges.is_empty());
+        assert!(
+            common::collected!(|sink| run(session.download(limit, None, || false, sink))).is_err()
+        );
+        assert!(
+            common::collected!(|sink| run(session.download(limit, None, || false, sink))).is_err()
+        );
+        assert!(session.into_inner().0.exchanges.is_empty());
     }
     let mut blob = dive(84, 100, &[]);
     blob.extend(dive(84, 200, &[]));
@@ -450,7 +461,7 @@ fn ble_sequence_header_is_not_a_length_and_reads_retain_excess() {
     assert_eq!(run(link.read(2)).unwrap(), [1, 2]);
     assert_eq!(run(link.read(3)).unwrap(), [3, 4, 5]);
     assert_eq!(
-        link.close().sent[0],
+        link.into_inner().sent[0],
         [9, 0xc4, 0, 0, 0, 0, 0x10, 0x27, 0, 0]
     );
     for packet in [vec![], vec![0], vec![0; 21]] {
@@ -476,7 +487,7 @@ fn hid_lengths_and_padding() {
     run(link.command(&[0x10])).unwrap();
     assert_eq!(run(link.read(3)).unwrap(), [10, 20, 30]);
     link.finish_response().unwrap();
-    let backend = link.close();
+    let backend = link.into_inner();
     assert_eq!(backend.sent[0].len(), 32);
     assert_eq!(&backend.sent[0][..2], &[1, 0x10]);
     assert!(backend.sent[0][2..].iter().all(|b| *b == 0));
@@ -523,7 +534,7 @@ fn routes_reject_incorrect_startup_before_writing() {
     };
     let mut ble = Session::new(Packets::new(backend, PacketRoute::Ble));
     assert!(run(ble.identify(&Timer, Handshake::Required)).is_err());
-    assert_eq!(ble.close().close().sent, Vec::<Vec<u8>>::new());
+    assert_eq!(ble.into_inner().into_inner().sent, Vec::<Vec<u8>>::new());
 }
 
 #[test]
@@ -556,8 +567,12 @@ fn ble_identification_and_coalesced_bulk_replay() {
             .code(),
         0x34
     );
-    assert_eq!(run(session.download(0, 1000)).unwrap()[0].data(), bytes);
-    let backend = session.close().close();
+    assert_eq!(
+        common::collected!(|sink| run(session.download(1000, None, || false, sink))).unwrap()[0]
+            .data(),
+        bytes
+    );
+    let backend = session.into_inner().into_inner();
     assert!(backend.input.is_empty());
     assert_eq!(
         backend.sent.iter().map(|p| p[1]).collect::<Vec<_>>(),
@@ -707,10 +722,16 @@ fn packet_response_overflow_fails_current_operation_and_poisons_session() {
                 assert!(identified.is_err());
             } else {
                 identified.unwrap();
-                assert!(run(session.download(0, 1000)).is_err());
+                assert!(
+                    common::collected!(|sink| run(session.download(1000, None, || false, sink)))
+                        .is_err()
+                );
             }
-            assert!(run(session.download(0, 1000)).is_err());
-            let backend = session.close().close();
+            assert!(
+                common::collected!(|sink| run(session.download(1000, None, || false, sink)))
+                    .is_err()
+            );
+            let backend = session.into_inner().into_inner();
             assert!(backend.input.is_empty());
             assert_eq!(backend.sent.len(), 3 + stage);
         }
@@ -755,14 +776,17 @@ fn serial_bulk_completion_allows_coalescing_and_rejects_excess_payload() {
             SerialChecksum::PacketOnly,
         ));
         run(session.identify(&Timer, Handshake::Skip)).unwrap();
-        let result = run(session.download(0, 1000));
+        let result = common::collected!(|sink| run(session.download(1000, None, || false, sink)));
         if extra {
             assert!(result.is_err());
-            assert!(run(session.download(0, 1000)).is_err());
+            assert!(
+                common::collected!(|sink| run(session.download(1000, None, || false, sink)))
+                    .is_err()
+            );
         } else {
             assert_eq!(result.unwrap()[0].data(), blob);
         }
-        assert!(session.close().close().exchanges.is_empty());
+        assert!(session.into_inner().into_inner().exchanges.is_empty());
     }
 }
 

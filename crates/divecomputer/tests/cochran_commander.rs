@@ -130,7 +130,7 @@ fn paced_download_speed_switch_and_parse() -> Result<()> {
     assert_eq!(dive.samples[0].ceiling, None);
     let depth = dive.samples[0].depth.ok_or(Error::Disconnected)?.metres();
     assert!((depth - 3.3528).abs() < 1e-8);
-    let (serial, timer) = session.close();
+    let (serial, timer) = session.into_inner();
     assert!(serial.scripts.is_empty());
     assert_eq!(serial.breaks, 4);
     assert_eq!(serial.rates.last(), Some(&115_200));

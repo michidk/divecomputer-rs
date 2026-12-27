@@ -70,6 +70,8 @@ fn fragmented_dump_retains_unknown_checksums_and_upload() {
         reply.extend([i as u8, !(i as u8)]);
         steps.push(step(&[0x42], &reply));
     }
+    // The dump is replayed twice: once for the dive callback, once for the image.
+    steps.extend_from_within(1..);
     steps.push(Step {
         write: vec![0x44],
         reply: vec![],
@@ -78,11 +80,16 @@ fn fragmented_dump_retains_unknown_checksums_and_upload() {
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
     assert_eq!(s.identity().serial, 12345);
     let mut dives = Vec::new();
-    let dump = run(s.download(None, |d| {
-        dives.push(d);
-        std::ops::ControlFlow::Break(())
-    }))
+    run(s.download(
+        None,
+        || false,
+        |d| {
+            dives.push(d);
+            std::ops::ControlFlow::Break(())
+        },
+    ))
     .unwrap();
+    let dump = run(s.dump()).unwrap();
     assert_eq!(dump.memory, image);
     assert_eq!(dump.checksums.len(), 128);
     assert_eq!(dump.checksums[17], [17, !17]);

@@ -94,20 +94,34 @@ fn unordered_directory_download_and_callback_stop() -> Result<()> {
     run(async {
         let mut source = store();
         let mut records = vec![];
-        download(&mut source, None, 1024, 10, |raw| {
-            records.push(raw);
-            ControlFlow::Break(())
-        })
+        download(
+            &mut source,
+            1024,
+            10,
+            None,
+            || false,
+            |raw| {
+                records.push(raw);
+                ControlFlow::Break(())
+            },
+        )
         .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].fingerprint()?, 200u32.to_le_bytes());
         assert!(!source.reads.iter().any(|p| p == "lbdata/a/logbook.bin"));
         let mut source = store();
         let mut records = vec![];
-        download(&mut source, Some(150u32.to_le_bytes()), 1024, 10, |raw| {
-            records.push(raw);
-            ControlFlow::Continue(())
-        })
+        download(
+            &mut source,
+            1024,
+            10,
+            Some(&150u32.to_le_bytes()),
+            || false,
+            |raw| {
+                records.push(raw);
+                ControlFlow::Continue(())
+            },
+        )
         .await?;
         assert_eq!(records.len(), 1);
         Ok(())

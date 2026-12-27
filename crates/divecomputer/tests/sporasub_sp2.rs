@@ -179,14 +179,18 @@ fn full_replay_retries_and_callback_stop() {
     let mut session = Session::configured(device, Timer);
     assert_eq!(run(session.identify()).unwrap().serial, 42);
     let mut records = vec![];
-    run(session.download(None, |raw| {
-        records.push(raw);
-        ControlFlow::Break(())
-    }))
+    run(session.download(
+        None,
+        || false,
+        |raw| {
+            records.push(raw);
+            ControlFlow::Break(())
+        },
+    ))
     .unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].data(), record(29));
-    assert_eq!(session.close().reads, 513);
+    assert_eq!(session.into_inner().reads, 513);
 }
 #[test]
 fn malformed_initial_version_is_not_retried_and_poisons_session() {
@@ -195,6 +199,6 @@ fn malformed_initial_version_is_not_retried_and_poisons_session() {
     let mut session = Session::configured(device, Timer);
     assert!(run(session.identify()).is_err());
     assert!(run(session.identify()).is_err());
-    assert!(run(session.download(None, |_| ControlFlow::Continue(()))).is_err());
-    assert_eq!(session.close().reads, 0);
+    assert!(run(session.download(None, || false, |_| ControlFlow::Continue(()))).is_err());
+    assert_eq!(session.into_inner().reads, 0);
 }

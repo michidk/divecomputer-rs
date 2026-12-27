@@ -12,10 +12,8 @@
 )]
 mod common;
 use common::{NoDelay, run};
-use divecomputer::protocol::pelagic_veo250::{
-    DownloadOutcome, Model, Veo250, decode_blocks, parse,
-};
-use divecomputer::{Result, checksum::Sum8, transport::ByteStream};
+use divecomputer::protocol::pelagic_veo250::{Model, Veo250, decode_blocks, parse};
+use divecomputer::{DownloadOutcome, Result, checksum::Sum8, transport::ByteStream};
 use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 struct Device {
     memory: Vec<u8>,

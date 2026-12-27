@@ -1,7 +1,9 @@
 //! `DiveSystem` / Ratio sessions and pure parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/divesystem-idive.html).
 
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -248,15 +250,19 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         let l = self.ready()?;
         if fingerprint.is_some_and(|f| f.len() != 4) {
             return Err(invalid("fingerprint requires four bytes"));
         }
-        let result = self.download_inner(l, fingerprint, &mut on_dive).await;
+        let result = self
+            .download_inner(l, fingerprint, &mut |dive| delivery.push(dive))
+            .await;
         self.failed = result.is_err();
-        result
+        result.map(|()| delivery.finish())
     }
     async fn download_inner(
         &mut self,
@@ -330,7 +336,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         result.map(|_| ())
     }
     /// Returns transport and clock. There is no shutdown command.
-    pub fn close(self) -> (S, C) {
+    pub fn into_inner(self) -> (S, C) {
         (self.stream, self.clock)
     }
     async fn exchange(&mut self, request: &[u8], size: usize) -> Result<Vec<u8>> {

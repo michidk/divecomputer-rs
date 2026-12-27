@@ -189,11 +189,14 @@ async fn download_eon(
         parser_context: None,
     };
     let result = session
-        .download(&identity, fingerprint, |raw| {
-            emit(&raw, &metadata, dives, on_dive, callback_error)
-        })
+        .download(
+            &identity,
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, on_dive, callback_error),
+        )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: device.name().unwrap_or_else(|| "Suunto EON family".into()),
@@ -343,7 +346,7 @@ async fn download_registered(
                 |raw| emit(&raw, &metadata, dives, callback, callback_error),
             )
             .await;
-        let _ = session.close();
+        let _ = session.into_inner();
         result?;
         Ok(DownloadedIdentity {
             model: device.name().unwrap_or_else(|| "Halcyon Symbios".into()),

@@ -20,12 +20,6 @@ impl Download<'_> {
                 Error::Unsupported("Uwatec cradle requires explicit serialHandshake").into(),
             );
         };
-        let since = self
-            .fingerprint
-            .map(|bytes| <[u8; 4]>::try_from(bytes).map(u32::from_le_bytes))
-            .transpose()
-            .map_err(|_| Error::Unsupported("Uwatec fingerprint must contain four bytes"))?
-            .unwrap_or(0);
         stream.configure(SerialSettings::new(57_600)?).await?;
         let mut session = Session::new(Serial::new(stream, SerialChecksum::Either));
         let result = async {
@@ -37,15 +31,18 @@ impl Download<'_> {
                 host_unix_millis: contexts::clock_millis()?,
                 serial_handshake: Some(handshake),
             });
-            for raw in session.download(since, 16 * 1024 * 1024).await? {
-                if self.emit(&raw).is_break() {
-                    break;
-                }
-            }
+            session
+                .download(
+                    16 * 1024 * 1024,
+                    self.fingerprint,
+                    || false,
+                    |raw| self.emit(&raw),
+                )
+                .await?;
             Ok::<_, JsError>(())
         }
         .await;
-        let _ = session.close().close();
+        let _ = session.into_inner().into_inner();
         result
     }
 }

@@ -11,6 +11,7 @@ mod link;
 mod log;
 mod model;
 
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::bytes::bcd;
 use crate::error::invalid;
@@ -100,18 +101,6 @@ impl Logbook {
             )),
         }
     }
-}
-
-/// Reason the download stopped. The session remains open and can be closed explicitly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// All available new dives were delivered, or a stored fingerprint was reached.
-    Complete,
-    /// The cancellation callback requested termination between I/O operations.
-    Cancelled,
-    /// The consumer returned `ControlFlow::Break`.
-    Stopped,
 }
 
 /// Sequential Atom2 session over either [`BleLink`] or [`SerialLink`].
@@ -210,62 +199,21 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         Ok(identity)
     }
 
-    /// Downloads newest first, excluding the stored fingerprint and older dives.
-    /// Consumer `Break` stops without fetching another profile; call [`Self::close`]
-    /// afterwards, including after a download error.
-    ///
-    /// # Errors
-    /// Invalid pointers, malformed records, wrong fingerprint size, checksum or transport errors.
-    pub async fn download(
-        &mut self,
-        identity: &Identity,
-        fingerprint: Option<&[u8]>,
-        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        self.download_with_cancel(identity, fingerprint, || false, on_dive)
-            .await
-            .map(|_| ())
-    }
-
     /// Downloads with cancellation checks before each memory block and each callback.
     /// Cancellation returns [`DownloadOutcome::Cancelled`] and leaves the link usable
     /// for an explicit close. Transport reads themselves use a one-second timeout.
     ///
     /// # Errors
     /// The same errors as [`Self::download`].
-    pub async fn download_with_cancel(
+    pub async fn download(
         &mut self,
         identity: &Identity,
         fingerprint: Option<&[u8]>,
         cancelled: impl FnMut() -> bool,
         on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
     ) -> Result<DownloadOutcome> {
-        self.download_logbook_with_cancel(
-            identity,
-            Logbook::Primary,
-            fingerprint,
-            cancelled,
-            on_dive,
-        )
-        .await
-    }
-
-    /// Downloads a selected independent logbook, preserving its original entry as fingerprint.
-    /// i450T freedive records require [`parse_i450t_freedive`]. Normal [`parse`] handles
-    /// the primary format. Consumers retain the selected logbook with every backup.
-    ///
-    /// # Errors
-    /// Unsupported model/logbook combination or the errors described by [`Self::download`].
-    pub async fn download_logbook(
-        &mut self,
-        identity: &Identity,
-        logbook: Logbook,
-        fingerprint: Option<&[u8]>,
-        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        self.download_logbook_with_cancel(identity, logbook, fingerprint, || false, on_dive)
+        self.download_logbook(identity, Logbook::Primary, fingerprint, cancelled, on_dive)
             .await
-            .map(|_| ())
     }
 
     /// Downloads a selected logbook with cancellation between reads and callbacks.
@@ -273,7 +221,7 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
     ///
     /// # Errors
     /// Unsupported model/logbook combination, invalid identity/pointers or transport errors.
-    pub async fn download_logbook_with_cancel(
+    pub async fn download_logbook(
         &mut self,
         identity: &Identity,
         logbook: Logbook,

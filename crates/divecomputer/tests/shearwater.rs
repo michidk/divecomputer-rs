@@ -306,19 +306,24 @@ fn download(
             assert_eq!(identity.firmware(), "V92");
             assert_eq!(identity.model(), Model::Perdix2);
             shearwater
-                .download(&identity, fingerprint, |dive| {
-                    dives.push(dive);
-                    if dives.len() == limit {
-                        ControlFlow::Break(())
-                    } else {
-                        ControlFlow::Continue(())
-                    }
-                })
+                .download(
+                    &identity,
+                    fingerprint,
+                    || false,
+                    |dive| {
+                        dives.push(dive);
+                        if dives.len() == limit {
+                            ControlFlow::Break(())
+                        } else {
+                            ControlFlow::Continue(())
+                        }
+                    },
+                )
                 .await
         }
         .await;
         let device = shearwater.close().await.unwrap();
-        (result.map(|()| dives), device)
+        (result.map(|_| dives), device)
     })
 }
 
@@ -398,10 +403,15 @@ fn download_over_ble(variant: Variant) -> BleDevice {
         let identity = shearwater.identify().await.unwrap();
         let mut count = 0;
         shearwater
-            .download(&identity, None, |_| {
-                count += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                &identity,
+                None,
+                || false,
+                |_| {
+                    count += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(count, 2);
@@ -572,10 +582,15 @@ fn predator_download_identifies_from_one_cached_memory_upload_without_rdbi() {
         assert_eq!(session.identify().await.unwrap(), identity);
         let mut dives = Vec::new();
         session
-            .download(&identity, None, |raw| {
-                dives.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                &identity,
+                None,
+                || false,
+                |raw| {
+                    dives.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(dives.len(), 1);
@@ -614,7 +629,7 @@ fn predator_recognized_by_rdbi_uses_memory_instead_of_manifest() {
         let identity = session.identify().await.unwrap();
         assert_eq!(identity.model(), Model::Predator);
         session
-            .download(&identity, None, |_| ControlFlow::Continue(()))
+            .download(&identity, None, || false, |_| ControlFlow::Continue(()))
             .await
             .unwrap();
         let device = session.close().await.unwrap();

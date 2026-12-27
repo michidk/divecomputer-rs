@@ -68,10 +68,14 @@ fn download_summary_validation_and_incremental_stop() -> Result<()> {
         assert_eq!(session.serial(), 0x1234_5678);
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].data(), raw);
@@ -86,10 +90,14 @@ fn download_summary_validation_and_incremental_stop() -> Result<()> {
         let mut session = Session::connect(Scripted::new(input, commands, 11), NoDelay, 10).await?;
         let mut calls = 0;
         session
-            .download(Some(&raw[..7]), |_| {
-                calls += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                Some(&raw[..7]),
+                || false,
+                |_| {
+                    calls += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(calls, 0);
         assert_eq!(session.close().await?.expected.len(), 0);

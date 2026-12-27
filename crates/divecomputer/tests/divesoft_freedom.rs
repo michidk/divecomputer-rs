@@ -120,16 +120,21 @@ fn list_download_replay_and_header_mismatch() -> Result<()> {
             let mut session = Session::connect(Link { input, writes }, "dcrs", 4096).await?;
             let mut records = vec![];
             let result = session
-                .download(None, 10, |r| {
-                    records.push(r);
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    10,
+                    None,
+                    || false,
+                    |r| {
+                        records.push(r);
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await;
             if mismatch {
                 assert!(result.is_err());
                 assert!(
                     session
-                        .download(None, 10, |_| ControlFlow::Continue(()))
+                        .download(10, None, || false, |_| ControlFlow::Continue(()))
                         .await
                         .is_err()
                 );
@@ -137,7 +142,7 @@ fn list_download_replay_and_header_mismatch() -> Result<()> {
                 result?;
                 assert_eq!(records[0].data(), raw);
             }
-            assert!(session.close().writes.is_empty());
+            assert!(session.into_inner().writes.is_empty());
         }
         Ok(())
     })
@@ -207,49 +212,45 @@ fn mounted_dlf_downloads_sort_filter_cancel_and_reject_changes() -> Result<()> {
             Ok(raw)
         }
     }
+    async fn fetch(
+        files: &mut Files,
+        file_count: usize,
+        fingerprint: Option<&[u8]>,
+        on_dive: impl FnMut(divecomputer::RawDive) -> ControlFlow<()>,
+    ) -> Result<divecomputer::DownloadOutcome> {
+        download_files(
+            files,
+            1024,
+            file_count,
+            PointTail::Preserve,
+            fingerprint,
+            || false,
+            on_dive,
+        )
+        .await
+    }
     run(async {
         let mut files = Files {
             reads: 0,
             changed: false,
         };
-        let mut times = Vec::new();
-        download_files(&mut files, None, 1024, 2, PointTail::Preserve, |raw| {
-            times.push(raw.fingerprint().to_vec());
-            ControlFlow::Continue(())
-        })
-        .await?;
-        assert_eq!(times, [200u32.to_le_bytes(), 100u32.to_le_bytes()]);
+        let times = |dives: Vec<divecomputer::RawDive>| -> Vec<Vec<u8>> {
+            dives.iter().map(|raw| raw.fingerprint().to_vec()).collect()
+        };
+        let all = common::collected!(|sink| fetch(&mut files, 2, None, sink).await)?;
+        assert_eq!(times(all), [200u32.to_le_bytes(), 100u32.to_le_bytes()]);
+        let since = 100u32.to_le_bytes();
+        let newer = common::collected!(|sink| fetch(&mut files, 2, Some(&since), sink).await)?;
+        assert_eq!(times(newer), [200u32.to_le_bytes()]);
         files.reads = 0;
-        times.clear();
-        download_files(&mut files, Some(100), 1024, 2, PointTail::Preserve, |raw| {
-            times.push(raw.fingerprint().to_vec());
-            ControlFlow::Continue(())
-        })
-        .await?;
-        assert_eq!(times, [200u32.to_le_bytes()]);
-        files.reads = 0;
-        download_files(&mut files, None, 1024, 2, PointTail::Preserve, |_| {
-            ControlFlow::Break(())
-        })
-        .await?;
+        fetch(&mut files, 2, None, |_| ControlFlow::Break(())).await?;
         assert_eq!(files.reads, 3);
         files.reads = 0;
         files.changed = true;
-        assert!(
-            download_files(&mut files, None, 1024, 2, PointTail::Preserve, |_| {
-                ControlFlow::Continue(())
-            })
-            .await
-            .is_err()
-        );
+        let keep = |_| ControlFlow::Continue(());
+        assert!(fetch(&mut files, 2, None, keep).await.is_err());
         files.reads = 0;
-        assert!(
-            download_files(&mut files, None, 1024, 1, PointTail::Preserve, |_| {
-                ControlFlow::Continue(())
-            })
-            .await
-            .is_err()
-        );
+        assert!(fetch(&mut files, 1, None, keep).await.is_err());
         Ok(())
     })
 }

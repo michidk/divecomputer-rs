@@ -2,7 +2,9 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/suunto-vyper.html).
 // Bounded 8 KiB memory and byte-sized packet counts.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::protocol::suunto_solution_eon::parser::parse_legacy;
 pub use crate::protocol::suunto_solution_eon::{Parity, SerialPort};
@@ -129,8 +131,10 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 5) {
             return Err(invalid("fingerprint needs five bytes"));
         }
@@ -176,7 +180,7 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 }
                 if length == 0 {
                     self.failed = false;
-                    return Ok(());
+                    return Ok(delivery.finish());
                 }
                 if data.len() + length > remaining {
                     return Err(invalid("dive stream exceeds ring"));
@@ -187,13 +191,15 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             let at = if self.identity.spyder { 6 } else { 9 };
             let fp = Reader::new(&data).slice(at, 5)?.to_vec();
             remaining -= data.len();
-            if fingerprint == Some(fp.as_slice()) || on_dive(RawDive::new(fp, data)).is_break() {
+            if fingerprint == Some(fp.as_slice())
+                || delivery.push(RawDive::new(fp, data)).is_break()
+            {
                 break;
             }
             command = 9;
         }
         self.failed = false;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Clears interface power and returns the adapter.
     /// # Errors

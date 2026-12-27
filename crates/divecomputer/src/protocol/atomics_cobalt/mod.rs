@@ -1,5 +1,7 @@
 //! Atomic Aquatics Cobalt vendor USB sessions and pure dive parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/atomics-cobalt.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -114,7 +116,7 @@ impl<T: ControlTransfer + BulkTransfer> Session<T> {
         }
     }
     /// Returns the transport for backend interface release and disconnection.
-    pub fn close(self) -> T {
+    pub fn into_inner(self) -> T {
         self.transport
     }
     async fn command(&mut self, command: u8) -> Result<Vec<u8>> {
@@ -176,15 +178,16 @@ impl<T: ControlTransfer + BulkTransfer> Session<T> {
         &mut self,
         log: Log,
         fingerprint: Option<&[u8]>,
-        mut cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 6) {
             return Err(invalid("fingerprint requires six bytes"));
         }
         for index in 0..16384 {
-            if cancelled() {
-                return Ok(());
+            if delivery.cancelled() {
+                return Ok(delivery.finish());
             }
             let command = match (log, index == 0) {
                 (Log::Dives, true) => 9,
@@ -194,7 +197,7 @@ impl<T: ControlTransfer + BulkTransfer> Session<T> {
             };
             let response = self.command(command).await?;
             if response.as_slice() == [255, 255] {
-                return Ok(());
+                return Ok(delivery.finish());
             }
             let result = Self::record(&response, fingerprint);
             let Some(record) = (match result {
@@ -204,10 +207,10 @@ impl<T: ControlTransfer + BulkTransfer> Session<T> {
                     return Err(error);
                 }
             }) else {
-                return Ok(());
+                return Ok(delivery.finish());
             };
-            if on_dive(record).is_break() {
-                return Ok(());
+            if delivery.push(record).is_break() {
+                return Ok(delivery.finish());
             }
         }
         self.failed = true;

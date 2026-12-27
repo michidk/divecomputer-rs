@@ -235,17 +235,20 @@ fn synthetic_hid_and_ble_download_replay() -> Result<()> {
         assert_eq!(identity.serial, "12345678");
         assert_eq!(identity.firmware, 0x0102_0304);
         let mut dives = Vec::new();
-        run(
-            session.download(&identity, Some(&1u32.to_le_bytes()), |dive| {
+        run(session.download(
+            &identity,
+            Some(&1u32.to_le_bytes()),
+            || false,
+            |dive| {
                 dives.push(dive);
                 ControlFlow::Continue(())
-            }),
-        )?;
+            },
+        ))?;
         assert_eq!(dives.len(), 1);
         assert_eq!(dives[0].fingerprint(), 0x5f8a_1b2c_u32.to_le_bytes());
         assert_eq!(&dives[0].data()[4..], file);
         assert_eq!(parse(dives[0].data())?.samples.len(), 2);
-        session.close().done();
+        session.into_inner().done();
     }
     Ok(())
 }
@@ -255,8 +258,8 @@ fn callback_break_stops_before_next_open() -> Result<()> {
     let replay = Replay::new(Carriage::Hid, download_script(&file));
     let mut session = Session::new(replay, NoDelay, Carriage::Hid);
     let identity = run(session.identify())?;
-    run(session.download(&identity, None, |_| ControlFlow::Break(())))?;
-    session.close().done();
+    run(session.download(&identity, None, || false, |_| ControlFlow::Break(())))?;
+    session.into_inner().done();
     Ok(())
 }
 #[test]
@@ -265,12 +268,13 @@ fn fingerprint_stops_before_opening_known_dive() -> Result<()> {
     script.truncate(5);
     let mut session = Session::new(Replay::new(Carriage::Ble, script), NoDelay, Carriage::Ble);
     let identity = run(session.identify())?;
-    run(
-        session.download(&identity, Some(&0x5f8a_1b2c_u32.to_le_bytes()), |_| {
-            panic!("known dive delivered")
-        }),
-    )?;
-    session.close().done();
+    run(session.download(
+        &identity,
+        Some(&0x5f8a_1b2c_u32.to_le_bytes()),
+        || false,
+        |_| panic!("known dive delivered"),
+    ))?;
+    session.into_inner().done();
     Ok(())
 }
 #[test]
@@ -298,7 +302,9 @@ fn malformed_session_headers_and_crc_are_rejected() -> Result<()> {
     replay.bad_magic = true;
     let mut session = Session::new(replay, NoDelay, Carriage::Hid);
     let identity = run(session.identify())?;
-    assert!(run(session.download(&identity, None, |_| ControlFlow::Continue(()))).is_err());
+    assert!(
+        run(session.download(&identity, None, || false, |_| ControlFlow::Continue(()))).is_err()
+    );
     Ok(())
 }
 
@@ -479,7 +485,7 @@ fn bad_ble_crc_retries_same_sequence_then_recovers() -> Result<()> {
     replay.bad_crc = 1;
     let mut session = Session::new(replay, NoDelay, Carriage::Ble);
     assert_eq!(run(session.identify())?.serial, "12345678");
-    session.close().done();
+    session.into_inner().done();
     Ok(())
 }
 
@@ -504,9 +510,15 @@ fn rejects_malformed_directory_and_still_closes_it() -> Result<()> {
         let mut session = Session::new(Replay::new(Carriage::Hid, script), NoDelay, Carriage::Hid);
         let identity = run(session.identify())?;
         assert!(
-            run(session.download(&identity, None, |_| panic!("malformed dive delivered"))).is_err()
+            run(session.download(
+                &identity,
+                None,
+                || false,
+                |_| panic!("malformed dive delivered")
+            ))
+            .is_err()
         );
-        session.close().done();
+        session.into_inner().done();
     }
     Ok(())
 }
@@ -523,9 +535,15 @@ fn rejects_premature_eof_and_wrong_file_read_token() -> Result<()> {
         let mut session = Session::new(Replay::new(Carriage::Hid, script), NoDelay, Carriage::Hid);
         let identity = run(session.identify())?;
         assert!(
-            run(session.download(&identity, None, |_| panic!("truncated file delivered"))).is_err()
+            run(session.download(
+                &identity,
+                None,
+                || false,
+                |_| panic!("truncated file delivered")
+            ))
+            .is_err()
         );
-        session.close().done();
+        session.into_inner().done();
     }
     Ok(())
 }

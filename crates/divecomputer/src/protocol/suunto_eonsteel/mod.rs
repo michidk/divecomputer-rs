@@ -5,7 +5,9 @@
 //! Transport ownership stays with the caller: closing returns the link, which the caller
 //! disconnects. The protocol has no logout command.
 
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -167,8 +169,10 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
         &mut self,
         identity: &Identity,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready || identity.session_magic != self.magic {
             return Err(invalid("identify this session before download"));
         }
@@ -201,16 +205,16 @@ impl<L: PacketLink, C: Clock> Session<L, C> {
             closed?;
             let mut data = fp.to_vec();
             data.extend_from_slice(&contents);
-            if on_dive(RawDive::new(fp.to_vec(), data)).is_break() {
+            if delivery.push(RawDive::new(fp.to_vec(), data)).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
 
     /// Returns the transport for the caller to disconnect. There is no wire logout.
     #[must_use]
-    pub fn close(self) -> L {
+    pub fn into_inner(self) -> L {
         self.link
     }
 

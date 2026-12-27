@@ -1,6 +1,8 @@
 //! Mares Nemo, Puck and Darwin ASCII/push sessions and pure memory parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mares-nemo-puck-darwin.html).
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::protocol::mares_iconhd::wire::linear_ring;
 use crate::{
@@ -287,19 +289,20 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         &mut self,
         fingerprint: Option<&[u8]>,
         cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        if let Some((context, image)) = self.dump(cancelled).await? {
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        if let Some((context, image)) = self.dump(|| delivery.cancelled()).await? {
             for dive in extract(&image, context, fingerprint)? {
-                if on_dive(dive).is_break() {
+                if delivery.push(dive).is_break() {
                     break;
                 }
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns transport and clock for backend cleanup; these variants have no logout.
-    pub fn close(self) -> (S, C) {
+    pub fn into_inner(self) -> (S, C) {
         (self.stream, self.clock)
     }
 }

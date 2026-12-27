@@ -100,7 +100,7 @@ fn synthetic_serial_identify_index_dive_exit() {
         let mut s = Session::open(Replay::new(exchanges), NoDelay)
             .await
             .unwrap();
-        let records = s.download(None).await.unwrap();
+        let records = common::collected!(|sink| s.download(None, || false, sink).await).unwrap();
         assert_eq!(records.len(), 1);
         let dive = parse(&records[0]).unwrap();
         assert_eq!(dive.samples[0].depth.unwrap().metres(), 12.3);
@@ -190,7 +190,7 @@ fn ble_fragmented_notifications_and_big_endian_dive_number() {
             incoming: VecDeque::new(),
         };
         let mut s = BleSession::new(link, NoDelay, Identity::parse(&identity()).unwrap());
-        let records = s.download(None).await.unwrap();
+        let records = common::collected!(|sink| s.download(None, || false, sink).await).unwrap();
         assert_eq!(records.len(), 1);
         assert!(parse(&records[0]).is_ok());
         let link = s.into_inner();
@@ -212,7 +212,12 @@ fn ble_length_prefix_boundary_crosses_second_block() {
             incoming: VecDeque::new(),
         };
         let mut s = BleSession::new(link, NoDelay, Identity::parse(&identity()).unwrap());
-        assert_eq!(s.download(None).await.unwrap().len(), 1);
+        assert_eq!(
+            common::collected!(|sink| s.download(None, || false, sink).await)
+                .unwrap()
+                .len(),
+            1
+        );
     });
 }
 
@@ -241,10 +246,11 @@ fn serial_nak_then_retransmission_is_checked() {
             .await
             .unwrap();
         assert!(
-            s.download(Some(&[0xe8, 7, 3, 15, 10, 20]))
-                .await
-                .unwrap()
-                .is_empty()
+            common::collected!(|sink| s
+                .download(Some(&[0xe8, 7, 3, 15, 10, 20]), || false, sink)
+                .await)
+            .unwrap()
+            .is_empty()
         );
         s.close().await.unwrap().finished_8n1();
     });
@@ -358,14 +364,18 @@ fn ble_callback_delivery_survives_later_failure_and_can_stop_before_it() {
             let mut session = BleSession::new(link, NoDelay, Identity::parse(&identity()).unwrap());
             let mut delivered = Vec::new();
             let result = session
-                .download_with_callback(None, |record| {
-                    delivered.push(record);
-                    if stop {
-                        core::ops::ControlFlow::Break(())
-                    } else {
-                        core::ops::ControlFlow::Continue(())
-                    }
-                })
+                .download(
+                    None,
+                    || false,
+                    |record| {
+                        delivered.push(record);
+                        if stop {
+                            core::ops::ControlFlow::Break(())
+                        } else {
+                            core::ops::ControlFlow::Continue(())
+                        }
+                    },
+                )
                 .await;
             assert_eq!(delivered.len(), 1);
             assert_eq!(delivered[0].entry.number, 8);

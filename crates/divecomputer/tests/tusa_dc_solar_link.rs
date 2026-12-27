@@ -117,10 +117,14 @@ fn fragmented_session_and_date_mismatch_cleanup() -> Result<()> {
         .await?;
         let mut records = vec![];
         session
-            .download(None, |r| {
-                records.push(r);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |r| {
+                    records.push(r);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].data(), raw);
@@ -143,13 +147,13 @@ fn fragmented_session_and_date_mismatch_cleanup() -> Result<()> {
         .await?;
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );

@@ -5,8 +5,10 @@
 // Keep the Rust 1.85 MSRV; the suggested replacements require newer Rust.
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::protocol::cressi_goa::SerialPort;
 use crate::protocol::cressi_goa::shared;
@@ -19,6 +21,7 @@ use crate::{
     units::{Depth, Temperature},
 };
 use alloc::{string::ToString, vec::Vec};
+use core::ops::ControlFlow;
 use core::time::Duration;
 /// Full memory image size from the memory-layout specification.
 pub const MEMORY_SIZE: usize = 32000;
@@ -164,16 +167,25 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         }
         Err(invalid("dump retry exhausted"))
     }
-    /// Downloads the full memory, identifies it at address zero, then extracts dives.
+    /// Downloads the full memory and delivers its dives newest first. Use
+    /// [`Self::dump`] with [`Identity::parse`] for the identity at address zero.
     ///
     /// # Errors
     ///
     /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
-    pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Download> {
-        let memory = self.dump().await?;
-        let identity = Identity::parse(Reader::new(&memory).slice(0, 4)?)?;
-        let dives = extract(&memory, fingerprint)?;
-        Ok(Download { identity, dives })
+    pub async fn download(
+        &mut self,
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        for dive in extract(&self.dump().await?, fingerprint)? {
+            if delivery.push(dive).is_break() {
+                break;
+            }
+        }
+        Ok(delivery.finish())
     }
     /// Returns the underlying adapter. No shutdown command is documented.
     pub fn into_inner(self) -> S {
@@ -223,15 +235,6 @@ impl Identity {
                 | (u32::from(reader.u8(3)?) << 16),
         })
     }
-}
-/// Download with the identity needed to interpret stored raw logs.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub struct Download {
-    /// Identity from the full memory image.
-    pub identity: Identity,
-    /// Raw header plus samples, newest first.
-    pub dives: Vec<RawDive>,
 }
 fn pointer(p: usize) -> Result<usize> {
     if !(PROFILE_START..PROFILE_END).contains(&p) || p % 2 != 0 {

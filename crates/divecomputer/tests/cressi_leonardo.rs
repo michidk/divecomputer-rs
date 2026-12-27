@@ -53,10 +53,15 @@ fn synthetic_dump_download_and_ring_parse() {
         let mut session = Session::open(Replay::new(vec![(b"{123DBA}".to_vec(), reply)]), NoDelay)
             .await
             .unwrap();
-        let result = session.download(None).await.unwrap();
-        assert_eq!(result.identity.serial, 0x0056_3412);
-        assert_eq!(result.dives.len(), 1);
-        let dive = parse(&result.identity, result.dives[0].data()).unwrap();
+        let mut dives = Vec::new();
+        session
+            .download(None, || false, common::collect(&mut dives))
+            .await
+            .unwrap();
+        let identity = Identity::parse(&m[..4]).unwrap();
+        assert_eq!(identity.serial, 0x0056_3412);
+        assert_eq!(dives.len(), 1);
+        let dive = parse(&identity, dives[0].data()).unwrap();
         assert_eq!(dive.samples[0].depth.unwrap().metres(), 12.3);
         assert_eq!(dive.samples[0].time.as_secs(), 20);
         session.into_inner().finished_8n1();

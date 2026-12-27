@@ -55,7 +55,7 @@ pub(super) async fn download(
         mares_iconhd::wire::Mode::BleFixed,
     ));
     let version = probe.version().await?;
-    let (stream, _) = probe.close().close();
+    let (stream, _) = probe.into_inner().into_inner();
     if stream.has_pending() {
         return Err(JsError::new("Mares version reply has trailing data"));
     }
@@ -98,7 +98,7 @@ pub(super) async fn download(
             |raw| emit(&raw, &metadata, dives, callback, callback_error),
         )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: product.name().into(),
@@ -138,7 +138,7 @@ async fn download_memory(
         } else {
             // A failed exchange poisons the wire. Reconnect before using the
             // specified small-flash fallback so late response bytes cannot leak.
-            let (stream, _) = command.close();
+            let (stream, _) = command.into_inner();
             drop(stream);
             let link = WebBluetoothLink::connect(
                 device,
@@ -158,7 +158,7 @@ async fn download_memory(
         None
     };
     let model = product.model(flash)?;
-    let (stream, _) = command.close();
+    let (stream, _) = command.into_inner();
     if stream.has_pending() {
         return Err(JsError::new("Mares flash reply has trailing data"));
     }
@@ -174,11 +174,13 @@ async fn download_memory(
     let mut session =
         mares_iconhd::Session::new(stream, WebClock, model, mares_iconhd::wire::Mode::BleFixed);
     let result = session
-        .download(fingerprint, |raw| {
-            emit(&raw, &metadata, dives, callback, callback_error)
-        })
+        .download(
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, callback, callback_error),
+        )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: product.name().into(),

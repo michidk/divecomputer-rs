@@ -5,8 +5,10 @@
 // Keep the Rust 1.85 MSRV; the suggested replacements require newer Rust.
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::transport::read_vec;
 use crate::{
@@ -305,31 +307,19 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         }
         self.bulk().await
     }
-    /// Requests the version-specific index and downloads newer dives, newest first.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
-    pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Vec<Record>> {
-        let mut records = Vec::new();
-        self.download_with_callback(fingerprint, |record| {
-            records.push(record);
-            ControlFlow::Continue(())
-        })
-        .await?;
-        Ok(records)
-    }
     /// Delivers each record before requesting another, newest first.
     /// A callback break stops before any further dive request. Previously delivered
     /// records remain available to the caller if a later request fails.
     ///
     /// # Errors
     /// Invalid fingerprints, malformed responses, checksum or transport failures.
-    pub async fn download_with_callback(
+    pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(Record) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(Record) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 6) {
             return Err(invalid("Goa fingerprint length"));
         }
@@ -347,11 +337,14 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             let data = self
                 .request_bulk(CMD_DIVE, &entry.number.to_le_bytes())
                 .await?;
-            if callback(record(&self.identity, entry, data)?).is_break() {
+            if delivery
+                .push(record(&self.identity, entry, data)?)
+                .is_break()
+            {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Sets the device's local civil clock, checking the date and time first.
     ///
@@ -454,31 +447,19 @@ impl<L: PacketLink, C: Clock> BleSession<L, C> {
             }
         }
     }
-    /// Fetches the index and downloads newer dives; BLE dive numbers use big endian.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
-    pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Vec<Record>> {
-        let mut records = Vec::new();
-        self.download_with_callback(fingerprint, |record| {
-            records.push(record);
-            ControlFlow::Continue(())
-        })
-        .await?;
-        Ok(records)
-    }
     /// Delivers each record before requesting another, newest first.
     /// A callback break stops before any further dive request. Previously delivered
     /// records remain available to the caller if a later request fails.
     ///
     /// # Errors
     /// Invalid fingerprints, malformed responses, checksum or transport failures.
-    pub async fn download_with_callback(
+    pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(Record) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(Record) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 6) {
             return Err(invalid("Goa fingerprint length"));
         }
@@ -490,11 +471,14 @@ impl<L: PacketLink, C: Clock> BleSession<L, C> {
             }
             let [hi, lo] = entry.number.to_be_bytes();
             let data = self.request(&[3, hi, lo]).await?;
-            if callback(record(&self.identity, entry, data)?).is_break() {
+            if delivery
+                .push(record(&self.identity, entry, data)?)
+                .is_break()
+            {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the BLE link; no BLE shutdown command exists.
     pub fn into_inner(self) -> L {

@@ -1,5 +1,7 @@
 //! Garmin FIT dive activities and GFDI file transfer.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/garmin-descent.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{Result, bytes::Reader, dive::Dive};
 use alloc::{format, string::String, vec::Vec};
@@ -42,12 +44,15 @@ pub fn parse_dives(data: &[u8], maximum_dives: usize) -> Result<Vec<Dive>> {
 /// Rejects unsafe or ambiguous file names, invalid FIT files and limits.
 pub async fn download_files(
     store: &mut impl crate::transport::storage::FileStore,
-    since: Option<u32>,
     file_limit: usize,
     file_count: usize,
-    mut callback: impl FnMut(crate::dive::RawDive) -> core::ops::ControlFlow<()>,
-) -> Result<()> {
+    fingerprint: Option<&[u8]>,
+    cancelled: impl FnMut() -> bool,
+    on_dive: impl FnMut(crate::dive::RawDive) -> core::ops::ControlFlow<()>,
+) -> Result<DownloadOutcome> {
     use crate::transport::storage::{EntryKind, is_component};
+    let since = crate::download::since(fingerprint)?;
+    let delivery = Delivery::new(cancelled, on_dive);
     let mut directories = alloc::vec![String::new()];
     let mut records = Vec::new();
     let mut inspected = 0usize;
@@ -101,14 +106,15 @@ pub async fn download_files(
         if log::inspect(&bytes)? != Some(time) {
             return Err(invalid("FIT file changed during enumeration"));
         }
-        if callback(crate::dive::RawDive::new(
-            time.to_le_bytes().to_vec(),
-            bytes,
-        ))
-        .is_break()
+        if delivery
+            .push(crate::dive::RawDive::new(
+                time.to_le_bytes().to_vec(),
+                bytes,
+            ))
+            .is_break()
         {
             break;
         }
     }
-    Ok(())
+    Ok(delivery.finish())
 }

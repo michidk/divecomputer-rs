@@ -18,7 +18,7 @@
 //! let mut device = Shearwater::connect(BleStream::new(link, variant), clock, variant).await?;
 //! let identity = device.identify().await?;
 //! device
-//!     .download(&identity, None, |dive| {
+//!     .download(&identity, None, || false, |dive| {
 //!         println!("dive {:02X?}: {} bytes", dive.fingerprint(), dive.data().len());
 //!         ControlFlow::Continue(())
 //!     })
@@ -34,6 +34,8 @@ mod log;
 mod packet;
 mod predator;
 
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use alloc::{format, string::String, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
@@ -358,14 +360,18 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         &mut self,
         identity: &Identity,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if identity.model == Model::Predator {
             let memory = self.predator_memory().await?;
             if memory.identity()?.serial != identity.serial {
                 return Err(invalid("Predator dump serial differs from identity"));
             }
-            return memory.download(fingerprint, on_dive);
+            return memory
+                .download(fingerprint, |dive| delivery.push(dive))
+                .map(|()| delivery.finish());
         }
         for entry in self.read_manifest(fingerprint).await? {
             let address = identity
@@ -380,11 +386,14 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
             let data = self
                 .upload(address, SIZE_TO_END, Encoding::Compressed)
                 .await?;
-            if on_dive(RawDive::new(entry.fingerprint.to_vec(), data)).is_break() {
+            if delivery
+                .push(RawDive::new(entry.fingerprint.to_vec(), data))
+                .is_break()
+            {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
 
     /// Ends the session so the device leaves its communication screen, and returns the

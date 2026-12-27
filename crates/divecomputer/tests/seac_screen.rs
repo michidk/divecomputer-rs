@@ -13,8 +13,9 @@
 )]
 mod common;
 use common::{NoDelay, run};
+use divecomputer::DownloadOutcome;
 use divecomputer::protocol::seac_screen::{
-    BleStream, Carriage, DownloadOutcome, Screen, decode_response, encode_request, parse,
+    BleStream, Carriage, Screen, decode_response, encode_request, parse,
 };
 use divecomputer::{
     Error, Result,
@@ -183,7 +184,7 @@ fn all_models_read_wrapped_profiles_and_numeric_fingerprints() {
                     .unwrap(),
                 DownloadOutcome::Cancelled
             );
-            let _ = session.close();
+            let _ = session.into_inner();
         });
     }
 }

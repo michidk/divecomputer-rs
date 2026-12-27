@@ -13,9 +13,8 @@
 )]
 mod common;
 use common::{NoDelay, run};
-use divecomputer::protocol::deepsix_excursion::{
-    DownloadOutcome, Excursion, decode_frame, encode_frame, parse,
-};
+use divecomputer::DownloadOutcome;
+use divecomputer::protocol::deepsix_excursion::{Excursion, decode_frame, encode_frame, parse};
 use divecomputer::{Error, Result, transport::PacketLink};
 use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn legacy() -> Vec<u8> {
@@ -163,7 +162,7 @@ fn both_index_schemes_chunk_padding_fingerprint_and_cancel() {
                 .set_time(jiff::civil::DateTime::new(2024, 6, 12, 14, 30, 0, 0).unwrap())
                 .await
                 .unwrap();
-            let link = session.close();
+            let link = session.into_inner();
             assert_eq!(&link.numbers[..2], if modern { &[9, 3] } else { &[2, 1] });
         });
     }

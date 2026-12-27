@@ -13,9 +13,8 @@
 )]
 mod common;
 use common::{NoDelay, run};
-use divecomputer::protocol::halcyon_symbios::{
-    DownloadOutcome, Symbios, decode_response, encode_request, parse,
-};
+use divecomputer::DownloadOutcome;
+use divecomputer::protocol::halcyon_symbios::{Symbios, decode_response, encode_request, parse};
 use divecomputer::{Error, Result, checksum::CRC_8_SMBUS, transport::PacketLink};
 use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn record(kind: u8, size: usize) -> Vec<u8> {
@@ -241,7 +240,7 @@ fn both_models_stream_retry_fingerprint_cancel_and_clock() {
                 .set_time(jiff::civil::DateTime::new(2024, 3, 15, 10, 20, 30, 0).unwrap())
                 .await
                 .unwrap();
-            assert_eq!(session.close().naks, 1);
+            assert_eq!(session.into_inner().naks, 1);
         });
     }
 }

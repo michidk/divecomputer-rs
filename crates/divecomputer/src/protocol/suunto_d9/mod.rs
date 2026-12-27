@@ -2,7 +2,9 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/suunto-d9.html).
 // Ring arithmetic is bounded by validated 16-bit addresses and model ring sizes.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 pub use crate::protocol::suunto_solution_eon::{Parity, SerialPort};
 use crate::transport::read_vec;
@@ -194,8 +196,10 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 7) {
             return Err(invalid("fingerprint needs seven bytes"));
         }
@@ -226,14 +230,16 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             }
             let data = Reader::new(&record).slice(4, size - 4)?.to_vec();
             let fp = Reader::new(&data).slice(model.fingerprint(), 7)?.to_vec();
-            if fingerprint == Some(fp.as_slice()) || on_dive(RawDive::new(fp, data)).is_break() {
+            if fingerprint == Some(fp.as_slice())
+                || delivery.push(RawDive::new(fp, data)).is_break()
+            {
                 break;
             }
         }
         if incomplete {
             Err(invalid("incomplete dive skipped"))
         } else {
-            Ok(())
+            Ok(delivery.finish())
         }
     }
     /// Clears DTR even after a failed exchange and returns the serial adapter.

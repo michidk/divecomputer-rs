@@ -1,5 +1,7 @@
 //! Liquivision serial memory downloads and pure profile parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/liquivision-lynx.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -274,16 +276,17 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         &mut self,
         fingerprint: Option<&[u8]>,
         cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
-        if let Some(image) = self.dump(cancelled).await? {
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        if let Some(image) = self.dump(|| delivery.cancelled()).await? {
             for dive in extract(&image, &self.context, fingerprint)? {
-                if on_dive(dive).is_break() {
+                if delivery.push(dive).is_break() {
                     break;
                 }
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Sends FINISH without expecting a reply, even after a failed transfer.
     ///

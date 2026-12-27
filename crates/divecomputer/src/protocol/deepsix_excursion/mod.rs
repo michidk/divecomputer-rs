@@ -2,6 +2,7 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/deepsix-excursion.html>.
 //! `FrameLink` assembles complete frames from a transparent notification byte stream.
 mod log;
+use crate::DownloadOutcome;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -64,17 +65,6 @@ pub struct Identity {
     pub software: [u8; 6],
     /// Full twelve serial response bytes, including the nine decimal digits at 3..12.
     pub serial: [u8; 12],
-}
-/// Why a sequential download ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// All new dives delivered or fingerprint reached.
-    Complete,
-    /// Caller cancelled between requests.
-    Cancelled,
-    /// Consumer stopped delivery.
-    Stopped,
 }
 /// A runtime-independent connection with a caller-selected profile allocation limit.
 pub struct Excursion<P, C> {
@@ -303,7 +293,7 @@ impl<P: PacketLink, C: Clock> Excursion<P, C> {
         Ok(Some(data))
     }
     /// Returns the packet link for disconnection; no logout command is documented.
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
     /// Borrows the injected clock, e.g. to inspect a virtual clock after a replay.

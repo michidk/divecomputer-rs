@@ -101,10 +101,14 @@ fn serial_dump_replay_and_parse() -> Result<()> {
         Mode::Serial,
     );
     let mut records = Vec::new();
-    run(session.download(None, |record| {
-        records.push(record);
-        ControlFlow::Continue(())
-    }))?;
+    run(session.download(
+        None,
+        || false,
+        |record| {
+            records.push(record);
+            ControlFlow::Continue(())
+        },
+    ))?;
     assert_eq!(records.len(), 1);
     let dive = parse(records[0].data(), &Context::new(Model::Puck))?;
     assert_eq!(dive.samples.len(), 40);
@@ -114,7 +118,7 @@ fn serial_dump_replay_and_parse() -> Result<()> {
     );
     assert_eq!(dive.duration, Some(Duration::from_secs(20)));
     assert_eq!(dive.start.map(jiff::civil::DateTime::year), Some(2024));
-    assert_eq!(session.close().0.next, 0x40000);
+    assert_eq!(session.into_inner().0.next, 0x40000);
     assert_eq!(
         extract(&image(), Model::Puck, Some(records[0].fingerprint()))?,
         Vec::<divecomputer::dive::RawDive>::new()

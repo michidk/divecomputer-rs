@@ -14,8 +14,9 @@
 
 mod common;
 use common::{NoDelay, run};
+use divecomputer::DownloadOutcome;
 use divecomputer::protocol::pelagic_atom2::{
-    Atom2, Atom2Link, BleLink, DownloadOutcome, Model, SerialLink, parse, parse_with_year,
+    Atom2, Atom2Link, BleLink, Model, SerialLink, parse, parse_with_year,
 };
 use divecomputer::{
     Error, Result,
@@ -230,14 +231,19 @@ fn download(wrapped: bool, fingerprint: Option<&[u8]>, limit: usize) -> (Vec<Raw
         assert_eq!(identity.version(), b"AQUA770R 10 0000");
         let mut dives = vec![];
         session
-            .download(&identity, fingerprint, |dive| {
-                dives.push(dive);
-                if dives.len() >= limit {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            })
+            .download(
+                &identity,
+                fingerprint,
+                || false,
+                |dive| {
+                    dives.push(dive);
+                    if dives.len() >= limit {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                },
+            )
             .await
             .unwrap();
         (dives, session.close().await.unwrap().into_inner())
@@ -313,7 +319,7 @@ fn cancellation_before_io_and_during_profile_keeps_close_available() {
             let id = session.identify().await.unwrap();
             let mut calls = 0;
             let result = session
-                .download_with_cancel(
+                .download(
                     &id,
                     None,
                     || {
@@ -346,10 +352,15 @@ fn replays_ble_handshake_oversized_version_and_nak_access() {
             let id = session.identify().await.unwrap();
             let mut count = 0;
             session
-                .download(&id, None, |_| {
-                    count += 1;
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    &id,
+                    None,
+                    || false,
+                    |_| {
+                        count += 1;
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await
                 .unwrap();
             assert_eq!(count, 3);
@@ -418,13 +429,13 @@ fn rejects_malformed_pointers_and_fingerprint_lengths() {
         let id = session.identify().await.unwrap();
         assert!(
             session
-                .download(&id, Some(&[0; 8]), |_| ControlFlow::Continue(()))
+                .download(&id, Some(&[0; 8]), || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         assert!(
             session
-                .download(&id, None, |_| ControlFlow::Continue(()))
+                .download(&id, None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
@@ -523,10 +534,15 @@ fn profile_data_wraps_from_0x0064_0000_back_to_0x40000() {
         let id = session.identify().await.unwrap();
         let mut result = vec![];
         session
-            .download(&id, None, |dive| {
-                result.push(dive);
-                ControlFlow::Continue(())
-            })
+            .download(
+                &id,
+                None,
+                || false,
+                |dive| {
+                    result.push(dive);
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(result.len(), 1);
@@ -557,10 +573,15 @@ fn skips_erased_entries_and_stops_before_overwritten_profiles() {
             let id = session.identify().await.unwrap();
             let mut dives = vec![];
             session
-                .download(&id, None, |dive| {
-                    dives.push(dive);
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    &id,
+                    None,
+                    || false,
+                    |dive| {
+                        dives.push(dive);
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await
                 .unwrap();
             assert_eq!(dives.len(), usize::from(!erased));
@@ -581,7 +602,7 @@ fn rejects_out_of_ring_profile_and_impossible_high_memory_length() {
             let id = session.identify().await.unwrap();
             assert!(
                 session
-                    .download(&id, None, |_| ControlFlow::Continue(()))
+                    .download(&id, None, || false, |_| ControlFlow::Continue(()))
                     .await
                     .is_err()
             );
@@ -683,7 +704,12 @@ fn vtx_raw_ble_uses_small_reads_without_wrapper_or_handshake() {
         assert_eq!(identity.model().code(), 0x4557);
         assert_eq!(identity.serial(), "001124");
         session
-            .download(&identity, None, |_| panic!("erased logbook emitted dive"))
+            .download(
+                &identity,
+                None,
+                || false,
+                |_| panic!("erased logbook emitted dive"),
+            )
             .await
             .unwrap();
         let packets = session.close().await.unwrap().into_inner();
@@ -899,10 +925,16 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
         let identity = session.identify().await.unwrap();
         let mut records = Vec::new();
         session
-            .download_logbook(&identity, Logbook::I450tFreedive, None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download_logbook(
+                &identity,
+                Logbook::I450tFreedive,
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await
             .unwrap();
         assert_eq!(records.len(), 2);
@@ -929,6 +961,7 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
                 &identity,
                 Logbook::I450tFreedive,
                 Some(records[0].fingerprint()),
+                || false,
                 |_| {
                     count += 1;
                     ControlFlow::Continue(())
@@ -939,15 +972,19 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
         assert_eq!(count, 0);
         assert!(
             session
-                .download_logbook(&identity, Logbook::I450tFreedive, Some(&[0; 16]), |_| {
-                    ControlFlow::Continue(())
-                })
+                .download_logbook(
+                    &identity,
+                    Logbook::I450tFreedive,
+                    Some(&[0; 16]),
+                    || false,
+                    |_| { ControlFlow::Continue(()) }
+                )
                 .await
                 .is_err()
         );
         assert_eq!(
             session
-                .download_logbook_with_cancel(
+                .download_logbook(
                     &identity,
                     Logbook::I450tFreedive,
                     None,
@@ -960,7 +997,7 @@ fn i450t_alternate_logbook_replays_fingerprints_stop_and_cancellation() {
         );
         assert_eq!(
             session
-                .download_logbook_with_cancel(
+                .download_logbook(
                     &identity,
                     Logbook::I450tFreedive,
                     None,

@@ -2,7 +2,9 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/diverite-nitekq.html).
 // Memory ranges are checked before arithmetic; profile cursors remain within 32 KiB.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::DownloadOutcome;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -109,23 +111,25 @@ impl<S: SerialControl, C: Clock> Session<S, C> {
         })
     }
     /// Downloads all memory, then emits newest-first dives until a six-byte
-    /// fingerprint matches or the callback breaks. Returns the evidence image,
-    /// including all block-checksum bytes, even after callback cancellation.
+    /// fingerprint matches or the callback breaks. Use [`Self::dump`] for the
+    /// evidence image.
     /// # Errors
     /// Returns download or malformed ring/logbook errors.
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<MemoryImage> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         validate_fp(fingerprint)?;
         let image = self.dump().await?;
         for dive in extract(&image.memory, fingerprint)? {
-            if on_dive(dive).is_break() {
+            if delivery.push(dive).is_break() {
                 break;
             }
         }
-        Ok(image)
+        Ok(delivery.finish())
     }
     /// Sends D and returns the stream, including after earlier failure.
     /// # Errors

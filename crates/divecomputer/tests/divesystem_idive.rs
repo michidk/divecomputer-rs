@@ -188,12 +188,16 @@ fn legacy_idive_and_ix3m_replay_and_pure_parser() -> Result<()> {
             let id = session.identify().await?;
             let mut received = Vec::new();
             session
-                .download(None, |raw| {
-                    received.push(raw);
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    None,
+                    || false,
+                    |raw| {
+                        received.push(raw);
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await?;
-            let (stream, clock) = session.close();
+            let (stream, clock) = session.into_inner();
             stream.finished();
             assert_eq!(*clock.0.borrow(), [Duration::from_millis(300)]);
             assert_eq!(received[0].data(), [h, first, second].concat());
@@ -249,10 +253,14 @@ fn apos4_batch_padding_rebreather_pressure_and_clock_fallback() -> Result<()> {
         let id = session.identify().await?;
         let mut raw = None;
         session
-            .download(None, |d| {
-                raw = Some(d);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |d| {
+                    raw = Some(d);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         let raw = raw.unwrap();
         assert_eq!(raw.data().len(), 118);
@@ -270,7 +278,7 @@ fn apos4_batch_padding_rebreather_pressure_and_clock_fallback() -> Result<()> {
         assert_eq!(dive.utc_offset, Some(0));
         assert_eq!(dive.tanks[0].transmitter, None);
         session.set_clock(42, 15, None).await?;
-        session.close().0.finished();
+        session.into_inner().0.finished();
         Ok(())
     })
 }
@@ -297,6 +305,7 @@ fn fingerprint_and_callback_cancel_before_additional_commands() -> Result<()> {
                     } else {
                         None
                     },
+                    || false,
                     |_| {
                         calls += 1;
                         ControlFlow::Break(())
@@ -304,7 +313,7 @@ fn fingerprint_and_callback_cancel_before_additional_commands() -> Result<()> {
                 )
                 .await?;
             assert_eq!(calls, usize::from(!fingerprint));
-            session.close().0.finished();
+            session.into_inner().0.finished();
         }
         Ok(())
     })
@@ -330,7 +339,7 @@ fn retry_busy_crc_timeout_empty_and_unreadable_headers() -> Result<()> {
         );
         session.identify().await?;
         assert_eq!(session.range().await?, None);
-        let (stream, clock) = session.close();
+        let (stream, clock) = session.into_inner();
         stream.finished();
         assert_eq!(clock.0.borrow().len(), 4);
         let mut script = prefix(0x21, 30_000_001, 1, 2);
@@ -344,13 +353,17 @@ fn retry_busy_crc_timeout_empty_and_unreadable_headers() -> Result<()> {
         session.identify().await?;
         let mut count = 0;
         session
-            .download(None, |_| {
-                count += 1;
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |_| {
+                    count += 1;
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(count, 1);
-        session.close().0.finished();
+        session.into_inner().0.finished();
         Ok(())
     })
 }
@@ -364,7 +377,7 @@ fn malformed_layouts_firmware_and_samples() -> Result<()> {
             CommandSet::IX3m,
         );
         let id = session.identify().await?;
-        session.close().0.finished();
+        session.into_inner().0.finished();
         let valid = [
             header(0x90, 40_000_001, 2, 1),
             sample(64, 1, 21, 0),
@@ -403,7 +416,7 @@ fn malformed_layouts_firmware_and_samples() -> Result<()> {
             );
             assert!(session.identify().await.is_err());
             assert!(session.range().await.is_err());
-            session.close().0.finished();
+            session.into_inner().0.finished();
         }
         Ok(())
     })
@@ -449,7 +462,7 @@ fn malformed_session_responses_and_retry_exhaustion() -> Result<()> {
             );
             assert!(session.identify().await.is_err());
             assert!(session.identify().await.is_err());
-            session.close().0.finished();
+            session.into_inner().0.finished();
         }
         let script = (0..10)
             .map(|_| (frame(&[0x11, 0xed]), nak(0x11, 0x60)))
@@ -466,7 +479,7 @@ fn malformed_session_responses_and_retry_exhaustion() -> Result<()> {
                 code: 0x60
             })
         );
-        let (stream, clock) = session.close();
+        let (stream, clock) = session.into_inner();
         stream.finished();
         assert_eq!(clock.0.borrow().len(), 10);
         let mut session = Session::new(
@@ -476,7 +489,7 @@ fn malformed_session_responses_and_retry_exhaustion() -> Result<()> {
         );
         session.identify().await?;
         assert!(session.range().await.is_err());
-        session.close().0.finished();
+        session.into_inner().0.finished();
         Ok(())
     })
 }
@@ -541,7 +554,7 @@ fn apos4_next_stop_keeps_depth_when_duration_is_unavailable() -> Result<()> {
             CommandSet::IX3m,
         );
         let id = session.identify().await?;
-        session.close().0.finished();
+        session.into_inner().0.finished();
         for (depth, raw_time, time) in [
             (30u16, u16::MAX, None),
             (30, 0, Some(Duration::ZERO)),
@@ -579,7 +592,7 @@ fn legacy_next_stop_preserves_depth_without_interpreting_disputed_time() -> Resu
                 set,
             );
             let id = session.identify().await?;
-            session.close().0.finished();
+            session.into_inner().0.finished();
             for depth in [0u16, 30, 60] {
                 for raw_time in [0u16, 120, u16::MAX] {
                     let mut s = sample(size, 5, 21, 0);

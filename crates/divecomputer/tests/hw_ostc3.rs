@@ -90,10 +90,15 @@ fn compact_full_fallback_and_generation_replays() {
             .unwrap();
             assert_eq!(s.identity().serial, 12345);
             let mut dives = Vec::new();
-            run(s.download(None, DownloadOptions::default(), |d| {
-                dives.push(d);
-                std::ops::ControlFlow::Break(())
-            }))
+            run(s.download(
+                DownloadOptions::default(),
+                None,
+                || false,
+                |d| {
+                    dives.push(d);
+                    std::ops::ControlFlow::Break(())
+                },
+            ))
             .unwrap();
             assert_eq!(dives[0].data(), record);
             run(s.close()).unwrap().finished();
@@ -105,10 +110,15 @@ fn invalid_profile_retains_header_only() {
     let (stream, _) = replay(false, false, true);
     let mut s = run(Session::open(stream, NoDelay, Generation::HwOs)).unwrap();
     let mut dives = Vec::new();
-    run(s.download(None, DownloadOptions::default(), |d| {
-        dives.push(d);
-        std::ops::ControlFlow::Continue(())
-    }))
+    run(s.download(
+        DownloadOptions::default(),
+        None,
+        || false,
+        |d| {
+            dives.push(d);
+            std::ops::ControlFlow::Continue(())
+        },
+    ))
     .unwrap();
     assert_eq!(dives[0].data().len(), 256);
     assert_eq!(parse(LogFamily::HwOs, dives[0].data()).unwrap().samples, []);
@@ -123,11 +133,12 @@ fn explicit_fingerprint_stops_before_get_dive() {
     steps.push(fixed(0x6d, &table));
     steps.push(step(&[255], &[255]));
     let mut s = run(Session::open(Replay::new(steps), NoDelay, Generation::HwOs)).unwrap();
-    run(
-        s.download(Some(&record[12..17]), DownloadOptions::default(), |_| {
-            panic!("fingerprint emitted")
-        }),
-    )
+    run(s.download(
+        DownloadOptions::default(),
+        Some(&record[12..17]),
+        || false,
+        |_| panic!("fingerprint emitted"),
+    ))
     .unwrap();
     run(s.close()).unwrap().finished();
 }

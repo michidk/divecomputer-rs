@@ -1,5 +1,7 @@
 //! Zeagle `N2iTiON3` echo-framed serial protocol.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/zeagle-n2ition3.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -87,8 +89,10 @@ impl<S: SerialControl> Session<S> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.ready {
             return Err(invalid("failed session"));
         }
@@ -103,16 +107,16 @@ impl<S: SerialControl> Session<S> {
             memory.extend(Reader::new(&answer).slice(1, 64)?);
         }
         for raw in extract(&memory, fingerprint)? {
-            if callback(raw).is_break() {
+            if delivery.push(raw).is_break() {
                 break;
             }
         }
         self.ready = true;
-        Ok(())
+        Ok(delivery.finish())
     }
     /// Returns the serial link; no shutdown command is documented.
     #[must_use]
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }

@@ -13,10 +13,6 @@ pub(super) async fn download(
     callback: Option<&Function>,
     callback_error: &mut Option<JsValue>,
 ) -> Result<DownloadedIdentity, JsError> {
-    let fingerprint = fingerprint
-        .map(<[u8; 20]>::try_from)
-        .transpose()
-        .map_err(|_| JsError::new("Divesoft BLE fingerprint must contain twenty bytes"))?;
     let profile = divecomputer::protocol::registry::BLE_PROFILES
         .iter()
         .find(|profile| profile.family.id() == "divesoft-freedom")
@@ -41,11 +37,14 @@ pub(super) async fn download(
         parser_context: Some(context),
     };
     let result = session
-        .download(fingerprint, 4096, |raw| {
-            emit(&raw, &metadata, dives, callback, callback_error)
-        })
+        .download(
+            4096,
+            fingerprint,
+            || false,
+            |raw| emit(&raw, &metadata, dives, callback, callback_error),
+        )
         .await;
-    let _ = session.close();
+    let _ = session.into_inner();
     result?;
     Ok(DownloadedIdentity {
         model: device

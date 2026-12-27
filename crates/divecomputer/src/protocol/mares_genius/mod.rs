@@ -1,7 +1,9 @@
 //! Mares Genius segmented object uploads and CRC-protected profile parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mares-genius.html).
 #![allow(async_fn_in_trait)]
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::protocol::mares_iconhd::wire::{Mode, SessionLink};
 use crate::{
@@ -43,8 +45,8 @@ impl<S: ByteStream, C: Clock> FixedLink<S, C> {
         }
     }
     /// Returns the transport and clock for disconnection.
-    pub fn close(self) -> (S, C) {
-        self.link.close()
+    pub fn into_inner(self) -> (S, C) {
+        self.link.into_inner()
     }
 }
 impl<S: ByteStream, C: Clock> ObjectTransport for FixedLink<S, C> {
@@ -71,7 +73,7 @@ impl<P: PacketLink, C: Clock> VariableLink<P, C> {
         }
     }
     /// Returns the transport and clock for disconnection.
-    pub fn close(self) -> (P, C) {
+    pub fn into_inner(self) -> (P, C) {
         (self.link, self.clock)
     }
     async fn once(&mut self, command: u8, payload: &[u8]) -> Result<Vec<u8>> {
@@ -147,7 +149,7 @@ impl<L: ObjectTransport> Session<L> {
         }
     }
     /// Returns the carriage for backend cleanup; there is no logout command.
-    pub fn close(self) -> L {
+    pub fn into_inner(self) -> L {
         self.link
     }
     /// Reads and returns the undecoded 140-byte version payload.
@@ -276,9 +278,10 @@ impl<L: ObjectTransport> Session<L> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut cancelled: impl FnMut() -> bool,
-        mut on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if fingerprint.is_some_and(|f| f.len() != 4) {
             return Err(invalid("Genius fingerprint requires four bytes"));
         }
@@ -291,9 +294,9 @@ impl<L: ObjectTransport> Session<L> {
             return Err(invalid("dive count exceeds documented 1024 limit"));
         }
         for i in 0..count {
-            if cancelled() {
+            if delivery.cancelled() {
                 self.failed = true;
-                return Ok(());
+                return Ok(delivery.finish());
             }
             let index = 0x3000u16
                 .checked_add(i)
@@ -306,18 +309,18 @@ impl<L: ObjectTransport> Session<L> {
             if fingerprint == Some(fp.as_slice()) {
                 break;
             }
-            if cancelled() {
+            if delivery.cancelled() {
                 self.failed = true;
-                return Ok(());
+                return Ok(delivery.finish());
             }
             if let Some(profile) = self.object(index, 3, None).await? {
                 header.extend_from_slice(&profile);
             }
-            if on_dive(RawDive::new(fp, header)).is_break() {
+            if delivery.push(RawDive::new(fp, header)).is_break() {
                 break;
             }
         }
-        Ok(())
+        Ok(delivery.finish())
     }
 }
 fn abort(data: &[u8], sub: u8) -> Result<Option<Vec<u8>>> {

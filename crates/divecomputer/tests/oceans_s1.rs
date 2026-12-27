@@ -101,13 +101,17 @@ fn fragmented_blocks_download_and_timestamp_stop() -> Result<()> {
         assert_eq!(session.version().await?, "1.6 2a4f");
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
-        assert_eq!(session.close().writes.len(), 0);
+        assert_eq!(session.into_inner().writes.len(), 0);
         let mut input = vec![b"dllist>xmr\n".to_vec()];
         input.extend(transfer(list));
         let writes = VecDeque::from([b"dllist\n".to_vec(), vec![0x43], vec![6], vec![6]]);
@@ -121,13 +125,17 @@ fn fragmented_blocks_download_and_timestamp_stop() -> Result<()> {
         .await?;
         let mut count = 0;
         session
-            .download(Some(&1_700_000_000u64.to_be_bytes()), |_| {
-                count += 1;
-                ControlFlow::Break(())
-            })
+            .download(
+                Some(&1_700_000_000u64.to_be_bytes()),
+                || false,
+                |_| {
+                    count += 1;
+                    ControlFlow::Break(())
+                },
+            )
             .await?;
         assert_eq!(count, 0);
-        assert_eq!(session.close().writes.len(), 0);
+        assert_eq!(session.into_inner().writes.len(), 0);
         Ok(())
     })
 }
@@ -149,17 +157,17 @@ fn corrupt_crc_fails_without_ack_and_prevents_reuse() -> Result<()> {
         .await?;
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
         assert!(
             session
-                .download(None, |_| ControlFlow::Continue(()))
+                .download(None, || false, |_| ControlFlow::Continue(()))
                 .await
                 .is_err()
         );
-        assert_eq!(session.close().writes.len(), 0);
+        assert_eq!(session.into_inner().writes.len(), 0);
         Ok(())
     })
 }
@@ -205,14 +213,18 @@ fn fragmented_lines_coalesced_bulk_tail_and_chunked_commands() -> Result<()> {
         assert_eq!(session.version().await?, "1.6");
         let mut records = Vec::new();
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Break(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Break(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(parse(records[0].data(), 10)?.number, Some(4_294_967_294));
-        let link = session.close();
+        let link = session.into_inner();
         assert!(link.writes.is_empty());
         assert!(link.input.is_empty());
         Ok(())
@@ -233,7 +245,7 @@ fn oversized_and_unterminated_command_lines_poison_session() -> Result<()> {
             .await?;
             assert!(session.version().await.is_err());
             assert!(session.version().await.is_err());
-            assert!(session.close().writes.is_empty());
+            assert!(session.into_inner().writes.is_empty());
         }
         Ok(())
     })

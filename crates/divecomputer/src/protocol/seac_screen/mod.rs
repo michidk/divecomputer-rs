@@ -2,6 +2,7 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/seac-screen.html>.
 mod log;
 mod wire;
+use crate::DownloadOutcome;
 use crate::error::invalid;
 use crate::{
     Error, Result,
@@ -47,17 +48,6 @@ impl Identity {
     fn base(&self) -> u16 {
         if self.model == 16 { 0x1850 } else { 0x1840 }
     }
-}
-/// Download termination reason.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum DownloadOutcome {
-    /// All available new dives delivered.
-    Complete,
-    /// Cancellation checked between memory requests.
-    Cancelled,
-    /// Consumer stopped delivery.
-    Stopped,
 }
 /// A sequential stream session with bounded frames and explicit timeouts.
 pub struct Screen<S, C> {
@@ -318,7 +308,7 @@ impl<S: ByteStream, C: Clock> Screen<S, C> {
         Ok(Some(addresses))
     }
     /// Returns the underlying stream; there is no logout command.
-    pub fn close(self) -> S {
+    pub fn into_inner(self) -> S {
         self.stream
     }
 }

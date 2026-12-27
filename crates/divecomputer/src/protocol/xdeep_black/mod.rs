@@ -1,5 +1,7 @@
 //! XDeep/Genz Black file download and tagged-profile parser.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/xdeep-black.html).
+use crate::DownloadOutcome;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -68,11 +70,14 @@ fn child(entries: &[DirectoryEntry], name: &str, kind: EntryKind) -> Result<Opti
 /// Missing profiles or backend errors are reported rather than silently dropping dives.
 pub async fn download(
     store: &mut impl FileStore,
-    fingerprint: Option<[u8; 4]>,
     file_limit: usize,
     dive_limit: usize,
-    mut callback: impl FnMut(Record) -> ControlFlow<()>,
-) -> Result<()> {
+    fingerprint: Option<&[u8]>,
+    cancelled: impl FnMut() -> bool,
+    on_dive: impl FnMut(Record) -> ControlFlow<()>,
+) -> Result<DownloadOutcome> {
+    let fingerprint = crate::download::fingerprint::<4>(fingerprint)?;
+    let delivery = Delivery::new(cancelled, on_dive);
     let root = store.list("").await?;
     let root =
         child(&root, "LBDATA", EntryKind::Directory)?.ok_or_else(|| invalid("missing LBDATA"))?;
@@ -113,11 +118,11 @@ pub async fn download(
         if profile.len() > file_limit {
             return Err(invalid("profile exceeds host limit"));
         }
-        if callback(Record { summary, profile }).is_break() {
+        if delivery.push(Record { summary, profile }).is_break() {
             break;
         }
     }
-    Ok(())
+    Ok(delivery.finish())
 }
 /// Parses the exact summary/profile pair with explicit uncertain tick interpretation.
 /// Temperature records at a tick apply to that tick's depth even when they follow it.

@@ -112,7 +112,7 @@ fn usb_download_incremental_and_parse() -> Result<()> {
     assert_eq!(dive.samples.len(), 1);
     assert_eq!(dive.gas_mixes[0].oxygen.percent(), 32.0);
     assert_eq!(dive.samples[0].pressures.len(), 1);
-    assert!(session.close().script.is_empty());
+    assert!(session.into_inner().script.is_empty());
     let mut session = Session::new(
         Usb {
             script: vec![(2, checked(data))].into(),
@@ -131,7 +131,7 @@ fn usb_download_incremental_and_parse() -> Result<()> {
         },
     ))?;
     assert_eq!(count, 0);
-    assert!(session.close().script.is_empty());
+    assert!(session.into_inner().script.is_empty());
     Ok(())
 }
 #[test]

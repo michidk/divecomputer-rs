@@ -12,9 +12,8 @@
 )]
 mod common;
 use common::{NoDelay, run};
-use divecomputer::protocol::pelagic_i330r::{
-    DownloadOutcome, I330r, Model, decode_packet, encode_packet, parse,
-};
+use divecomputer::DownloadOutcome;
+use divecomputer::protocol::pelagic_i330r::{I330r, Model, decode_packet, encode_packet, parse};
 use divecomputer::{
     Error, Result, checksum::CRC_16_IBM_3740, dive::DiveMode, transport::PacketLink,
 };
@@ -223,7 +222,7 @@ fn pairing_authorization_identity_download_fingerprint_retry_and_cleanup() {
                     .unwrap(),
                 DownloadOutcome::Cancelled
             );
-            let link = session.close();
+            let link = session.into_inner();
             assert!(link.flash_reads >= 4);
         });
     }

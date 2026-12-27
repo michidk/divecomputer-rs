@@ -72,10 +72,14 @@ fn multi_frame_download_fingerprint_and_close() -> Result<()> {
         let mut session = Session::connect(Scripted::new(input, commands, 3), NoDelay).await?;
         let mut records = vec![];
         session
-            .download(None, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].data(), raw);

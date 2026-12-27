@@ -5,8 +5,10 @@
 // Keep the Rust 1.85 MSRV; the suggested replacements require newer Rust.
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::protocol::cressi_goa::shared;
 pub use crate::transport::SerialControl as SerialPort;
@@ -18,6 +20,7 @@ use crate::{
     units::Depth,
 };
 use alloc::{string::ToString, vec::Vec};
+use core::ops::ControlFlow;
 use core::time::Duration;
 // Command bytes and integrity marker from the specification's Commands table.
 const INIT: &[u8] = &[0x41, 0x42, 0x43];
@@ -142,8 +145,19 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
     /// # Errors
     ///
     /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
-    pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>> {
-        extract(self.model, &self.dump().await?, fingerprint)
+    pub async fn download(
+        &mut self,
+        fingerprint: Option<&[u8]>,
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
+        for dive in extract(self.model, &self.dump().await?, fingerprint)? {
+            if delivery.push(dive).is_break() {
+                break;
+            }
+        }
+        Ok(delivery.finish())
     }
     /// Sends the echoed quit command and returns the adapter.
     ///

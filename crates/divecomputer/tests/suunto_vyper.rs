@@ -76,10 +76,14 @@ fn vyper_and_spyder_replays_cancel_and_cleanup() {
         assert_eq!(s.identity().spyder, spyder);
         assert_eq!(s.identity().serial, "01020304");
         let mut dives = Vec::new();
-        run(s.download(None, |d| {
-            dives.push(d);
-            std::ops::ControlFlow::Break(())
-        }))
+        run(s.download(
+            None,
+            || false,
+            |d| {
+                dives.push(d);
+                std::ops::ControlFlow::Break(())
+            },
+        ))
         .unwrap();
         assert_eq!(dives[0].data(), d);
         run(s.close()).unwrap().finished();
@@ -96,7 +100,7 @@ fn stream_zero_discards_partial_and_stops() {
     packet.extend(xor(vec![8, 0]));
     let stream = Replay::new(vec![identity(false), step(&[8, 0xa5, 0xad], &packet)]);
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
-    run(s.download(None, |_| panic!("overwritten dive emitted"))).unwrap();
+    run(s.download(None, || false, |_| panic!("overwritten dive emitted"))).unwrap();
     run(s.close()).unwrap().finished();
 }
 #[test]
@@ -104,15 +108,20 @@ fn fingerprint_stops_without_callback() {
     let d = record(false);
     let stream = Replay::new(vec![identity(false), stream_step(8, &d)]);
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
-    run(s.download(Some(&d[9..14]), |_| panic!("matched dive emitted"))).unwrap();
+    run(s.download(
+        Some(&d[9..14]),
+        || false,
+        |_| panic!("matched dive emitted"),
+    ))
+    .unwrap();
     run(s.close()).unwrap().finished();
 }
 #[test]
 fn malformed_stream_packet_and_failed_state() {
     let stream = Replay::new(vec![identity(false), step(&[8, 0xa5, 0xad], &[8, 33])]);
     let mut s = run(Session::open(stream, NoDelay)).unwrap();
-    assert!(run(s.download(None, stop)).is_err());
-    assert!(run(s.download(None, stop)).is_err());
+    assert!(run(s.download(None, || false, stop)).is_err());
+    assert!(run(s.download(None, || false, stop)).is_err());
     run(s.close()).unwrap().finished();
 }
 #[test]

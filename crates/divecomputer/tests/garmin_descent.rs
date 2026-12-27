@@ -124,17 +124,22 @@ fn gfdi_directory_includes_last_entry_and_checks_running_crc() -> Result<()> {
             .await?;
             let mut records = vec![];
             let result = session
-                .download(None, 10, |r| {
-                    records.push(r);
-                    ControlFlow::Continue(())
-                })
+                .download(
+                    10,
+                    None,
+                    || false,
+                    |r| {
+                        records.push(r);
+                        ControlFlow::Continue(())
+                    },
+                )
                 .await;
             if bad {
                 assert!(result.is_err());
                 assert_eq!(records.len(), 0);
                 assert!(
                     session
-                        .download(None, 10, |_| ControlFlow::Continue(()))
+                        .download(10, None, || false, |_| ControlFlow::Continue(()))
                         .await
                         .is_err()
                 );
@@ -143,7 +148,7 @@ fn gfdi_directory_includes_last_entry_and_checks_running_crc() -> Result<()> {
                 assert_eq!(records.len(), 1);
                 assert_eq!(records[0].data(), bytes);
             }
-            let link = session.close();
+            let link = session.into_inner();
             assert!(link.input.is_empty());
         }
         Ok(())
@@ -682,14 +687,19 @@ fn gfdi_downloader_runs_over_registered_multilink_carriage() -> Result<()> {
         let mut session = Session::connect(link, 2048, 4096, 32).await?;
         let mut records = vec![];
         session
-            .download(None, 10, |raw| {
-                records.push(raw);
-                ControlFlow::Continue(())
-            })
+            .download(
+                10,
+                None,
+                || false,
+                |raw| {
+                    records.push(raw);
+                    ControlFlow::Continue(())
+                },
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(parse(records[0].data())?.samples.len(), 2);
-        let mut carriage = session.close();
+        let mut carriage = session.into_inner();
         carriage.close().await?;
         let transport = carriage.into_inner();
         assert!(transport.input.is_empty());
@@ -1071,9 +1081,9 @@ fn gfdi_compact_requests_preserve_reply_sequences() -> Result<()> {
         )
         .await?;
         session
-            .download(None, 10, |_| ControlFlow::Continue(()))
+            .download(10, None, || false, |_| ControlFlow::Continue(()))
             .await?;
-        let link = session.close();
+        let link = session.into_inner();
         // Identity, configuration, protobuf and file-data replies retain the
         // sequence and compact encoding, including sequence zero after wrap.
         for (index, expected, original) in [

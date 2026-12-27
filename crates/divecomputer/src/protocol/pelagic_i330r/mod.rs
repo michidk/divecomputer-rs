@@ -5,9 +5,9 @@
 //! Characteristic UUIDs follow the BLE transport table; hardware confirmation remains open.
 //! Each notification must contain exactly one complete protocol packet.
 mod log;
+use crate::DownloadOutcome;
 use crate::bytes::bcd;
 use crate::error::invalid;
-pub use crate::protocol::pelagic_veo250::common::DownloadOutcome;
 use crate::protocol::pelagic_veo250::common::distance;
 use crate::{
     Error, Result,
@@ -505,7 +505,7 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
         Ok(Some(entries))
     }
     /// Returns the link for caller-owned BLE disconnection. No quit command is defined.
-    pub fn close(self) -> P {
+    pub fn into_inner(self) -> P {
         self.link
     }
 }

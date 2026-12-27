@@ -5,9 +5,9 @@
 //! Configure 9600 baud 8N1, DTR high, RTS low 100 ms then high. Wait 100 ms
 //! before connecting, or 1000 ms for 500 AI. The caller owns serial line control.
 mod log;
+use crate::DownloadOutcome;
 use crate::bytes::Reader;
 use crate::error::invalid;
-pub use crate::protocol::pelagic_veo250::common::DownloadOutcome;
 use crate::protocol::pelagic_veo250::common::{self, AI500, Cable, Serial, VT, WISDOM};
 use crate::{
     Error, Result,

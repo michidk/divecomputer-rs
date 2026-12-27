@@ -1,7 +1,9 @@
 //! Citizen Hyper Aqualand download and packed decimal parser.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/citizen-aqualand.html).
 
+use crate::DownloadOutcome;
 use crate::civil::datetime;
+use crate::download::Delivery;
 use crate::error::invalid;
 use crate::{
     Result,
@@ -49,8 +51,10 @@ impl<S: SerialControl, C: Clock> Session<S, C> {
     pub async fn download(
         &mut self,
         fingerprint: Option<&[u8]>,
-        mut callback: impl FnMut(RawDive) -> ControlFlow<()>,
-    ) -> Result<()> {
+        cancelled: impl FnMut() -> bool,
+        on_dive: impl FnMut(RawDive) -> ControlFlow<()>,
+    ) -> Result<DownloadOutcome> {
+        let delivery = Delivery::new(cancelled, on_dive);
         if !self.available {
             return Err(invalid("session already used"));
         }
@@ -64,9 +68,9 @@ impl<S: SerialControl, C: Clock> Session<S, C> {
         cleanup?;
         let mark = Reader::new(&data).slice(5, 8)?.to_vec();
         if fingerprint != Some(mark.as_slice()) {
-            let _ = callback(RawDive::new(mark, data));
+            let _ = delivery.push(RawDive::new(mark, data));
         }
-        Ok(())
+        Ok(delivery.finish())
     }
     async fn transfer(&mut self) -> Result<Vec<u8>> {
         self.stream.write(&[0x7f]).await?;
