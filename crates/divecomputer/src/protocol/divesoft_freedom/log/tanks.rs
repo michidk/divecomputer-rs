@@ -67,7 +67,7 @@ pub(super) fn prepare(dive: &mut Dive, data: &[u8], width: usize) -> Result<Tank
     })?;
     records(data, width, |r, class, id, _| {
         if class == 6 && id == 9 {
-            for entry in r.slice(4, 12)?.chunks_exact(3) {
+            for entry in r.slice(4, 12)?.as_chunks::<3>().0 {
                 let entry = Reader::new(entry);
                 if entry.u8(2)? & 1 != 0 {
                     gas(dive, entry.u8(0)?, entry.u8(1)?, GasUsage::Diluent)?;

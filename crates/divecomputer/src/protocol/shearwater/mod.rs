@@ -424,7 +424,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
                 return Ok(entries);
             }
             let mut used: usize = 0;
-            for raw in page.chunks_exact(MANIFEST_ENTRY_SIZE) {
+            for raw in page.as_chunks::<MANIFEST_ENTRY_SIZE>().0 {
                 match raw.first_chunk::<2>() {
                     Some(&ENTRY_DELETED) => {}
                     Some(&ENTRY_VALID) => {

@@ -119,7 +119,7 @@ fn decode_date(data: &[u8], ai: bool) -> Result<jiff::civil::DateTime> {
 
 fn decode_samples(profile: &[u8], ai: bool, interval: Option<u64>, dive: &mut Dive) -> Result<u64> {
     let mut groups: Vec<(u64, Vec<&[u8]>)> = Vec::new();
-    for raw in profile.chunks_exact(8) {
+    for raw in profile.as_chunks::<8>().0 {
         if raw.iter().all(|&b| b == 0) || raw.iter().all(|&b| b == 0xff) {
             continue;
         }

@@ -646,7 +646,7 @@ impl LogDecoder<'_> {
     ) -> Result<()> {
         for field in &self.fields {
             if field.divisor == 0
-                || self.sample_number % field.divisor != 0
+                || !self.sample_number.is_multiple_of(field.divisor)
                 || (field.kind == 3 && self.disable_ppo2)
             {
                 continue;

@@ -70,7 +70,9 @@ fn string(data: &[u8], offset: &mut usize) -> Result<String> {
     let bytes = r.slice(*offset, count.checked_mul(2).ok_or_else(malformed)?)?;
     *offset = offset.checked_add(bytes.len()).ok_or_else(malformed)?;
     let mut units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| {
             let mut pair = [0; 2];
             pair.copy_from_slice(p);

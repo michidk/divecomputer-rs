@@ -69,7 +69,7 @@ pub fn parse_i450t_freedive(data: &[u8]) -> Result<Dive> {
     dive.device.brand = Some("Aqualung".into());
     let mut elapsed = Duration::ZERO;
     let mut maximum = None::<u16>;
-    for raw in profile.chunks_exact(4) {
+    for raw in profile.as_chunks::<4>().0 {
         if raw.iter().all(|byte| *byte == 0xff) {
             continue;
         }
@@ -803,14 +803,14 @@ fn date(data: &[u8], format: u8, reference_year: Option<i16>) -> Result<jiff::ci
     }
     let hour = (raw_hour % 12).saturating_add(if pm { 12 } else { 0 });
     let mut year_full = 2000i16.saturating_add(i16::from(year));
-    if year < 10 {
-        if let Some(reference) = reference_year {
-            year_full = reference
-                .saturating_sub(reference % 10)
-                .saturating_add(i16::from(year));
-            if year_full > reference {
-                year_full = year_full.saturating_sub(10);
-            }
+    if year < 10
+        && let Some(reference) = reference_year
+    {
+        year_full = reference
+            .saturating_sub(reference % 10)
+            .saturating_add(i16::from(year));
+        if year_full > reference {
+            year_full = year_full.saturating_sub(10);
         }
     }
     datetime(year_full, month, day, hour, minute, 0)

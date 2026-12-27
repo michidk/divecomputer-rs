@@ -108,7 +108,7 @@ pub fn decode(line: &[u8], maximum: usize) -> Result<Vec<u8>> {
         return Err(invalid("encoded character count"));
     }
     let mut output = Vec::with_capacity(length);
-    for chars in encoded.chunks_exact(4) {
+    for chars in encoded.as_chunks::<4>().0 {
         let mut values = [0u8; 4];
         for (output, input) in values.iter_mut().zip(chars) {
             if !(0x20..=0x7e).contains(input) {
@@ -348,7 +348,9 @@ pub fn parse(data: &[u8], model: Model, markers: Markers) -> Result<Dive> {
     for (i, bytes) in data
         .get(24..)
         .ok_or_else(|| invalid("samples"))?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
     {
         let s = Reader::new(bytes);

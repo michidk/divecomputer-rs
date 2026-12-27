@@ -788,7 +788,7 @@ fn recorded_ceiling_is_independent_of_ndl_and_never_invents_a_stop() -> Result<(
     assert_eq!(
         dive.samples[2].deco,
         Some(Deco::Ndl {
-            time: Duration::from_secs(720)
+            time: Duration::from_mins(12)
         })
     );
     assert_eq!(dive.samples[3].ceiling, None);

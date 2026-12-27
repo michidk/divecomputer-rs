@@ -319,7 +319,7 @@ impl Profile<'_> {
         );
         let mut consumed = false;
         for &(kind, period, divisor) in channels {
-            if period == 0 || self.tick % u32::from(period) != 0 {
+            if period == 0 || !self.tick.is_multiple_of(u32::from(period)) {
                 continue;
             }
             consumed = true;

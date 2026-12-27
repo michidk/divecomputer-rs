@@ -249,7 +249,7 @@ fn decode_samples(
 /// Four-byte i330R freedive records, specified in "Freedive samples".
 fn decode_freedive_samples(profile: &[u8], dive: &mut Dive) -> Result<u64> {
     let mut elapsed = 0u64;
-    for raw in profile.chunks_exact(4) {
+    for raw in profile.as_chunks::<4>().0 {
         if raw.iter().all(|&b| b == 255) {
             continue;
         }

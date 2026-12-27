@@ -299,7 +299,7 @@ impl<P: PacketLink> Session<P> {
         }
         let mut entries = Vec::new();
         let mut indices = alloc::collections::BTreeSet::new();
-        for bytes in directory.chunks_exact(16) {
+        for bytes in directory.as_chunks::<16>().0 {
             let r = Reader::new(bytes);
             let index = r.u16_le(0)?;
             if index != 0 && r.u8(2)? == 128 && r.u8(3)? == 4 {
@@ -318,14 +318,13 @@ impl<P: PacketLink> Session<P> {
         entries.sort_by_key(|entry| core::cmp::Reverse(entry.0));
         for (_, index) in entries {
             let bytes = self.file(index).await?;
-            if let Some(time) = super::log::inspect(&bytes)? {
-                if since.is_none_or(|known| time > known)
-                    && delivery
-                        .push(RawDive::new(time.to_le_bytes().to_vec(), bytes))
-                        .is_break()
-                {
-                    break;
-                }
+            if let Some(time) = super::log::inspect(&bytes)?
+                && since.is_none_or(|known| time > known)
+                && delivery
+                    .push(RawDive::new(time.to_le_bytes().to_vec(), bytes))
+                    .is_break()
+            {
+                break;
             }
         }
         self.ready = true;

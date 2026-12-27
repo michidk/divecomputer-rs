@@ -132,7 +132,9 @@ pub fn decode_response(frame: &[u8], count: usize) -> Result<Vec<u8>> {
         return Err(invalid("ASCII checksum mismatch"));
     }
     digits
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             Ok(hex(Reader::new(pair).u8(0)?)?.saturating_mul(16) | hex(Reader::new(pair).u8(1)?)?)
         })
@@ -479,9 +481,9 @@ fn extract_np(
                 .ok_or_else(|| invalid("freedive area"))?;
             let mut zeros = 0usize;
             let mut used = 0usize;
-            for chunk in profile.chunks_exact(2) {
+            for chunk in profile.as_chunks::<2>().0 {
                 used = used.saturating_add(2);
-                if chunk == [0, 0] {
+                if *chunk == [0, 0] {
                     zeros = zeros.saturating_add(1);
                 }
                 if zeros == n {

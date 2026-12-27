@@ -70,11 +70,11 @@ pub async fn download_shearwater(
                     ("parseError", error),
                 ]);
                 dives.push(&object);
-                if let Some(on_dive) = &on_dive {
-                    if let Err(error) = on_dive.call1(&JsValue::UNDEFINED, &object) {
-                        callback_error = Some(error);
-                        return ControlFlow::Break(());
-                    }
+                if let Some(on_dive) = &on_dive
+                    && let Err(error) = on_dive.call1(&JsValue::UNDEFINED, &object)
+                {
+                    callback_error = Some(error);
+                    return ControlFlow::Break(());
                 }
                 ControlFlow::Continue(())
             },

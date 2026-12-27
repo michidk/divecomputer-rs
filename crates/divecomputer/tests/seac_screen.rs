@@ -29,7 +29,12 @@ fn record_crc(record: &mut [u8]) {
 }
 fn dive() -> Vec<u8> {
     let mut data = vec![0; 192];
-    for (record, kind) in data.chunks_exact_mut(64).zip([0xcf, 0xc0, 0xaa]) {
+    for (record, kind) in data
+        .as_chunks_mut::<64>()
+        .0
+        .iter_mut()
+        .zip([0xcf, 0xc0, 0xaa])
+    {
         record[..4].copy_from_slice(&1u32.to_le_bytes());
         record[61] = kind;
     }
@@ -46,7 +51,7 @@ fn dive() -> Vec<u8> {
     data[148..150].copy_from_slice(&200u16.to_le_bytes());
     data[187] = 85;
     data[188] = 30;
-    for record in data.chunks_exact_mut(64) {
+    for record in data.as_chunks_mut::<64>().0 {
         record_crc(record);
     }
     data

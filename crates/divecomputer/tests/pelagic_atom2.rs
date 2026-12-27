@@ -446,7 +446,7 @@ fn rejects_malformed_pointers_and_fingerprint_lengths() {
 fn parses_i770r_header_samples_footer_and_units() {
     let dive = parse(&record(3), Model::I770R).unwrap();
     assert_eq!(dive.start.unwrap().to_string(), "2026-11-03T21:25:00");
-    assert_eq!(dive.duration, Some(Duration::from_secs(720)));
+    assert_eq!(dive.duration, Some(Duration::from_mins(12)));
     assert!((dive.max_depth.unwrap().metres() - 6.096).abs() < 1e-8);
     assert!((dive.min_temperature.unwrap().celsius() - 15.555_555_555_6).abs() < 1e-8);
     assert_eq!(
@@ -461,7 +461,7 @@ fn parses_i770r_header_samples_footer_and_units() {
     assert_eq!(dive.samples[0].temperature.unwrap().celsius(), 20.0);
     assert_eq!(
         dive.samples[0].gas_time_remaining,
-        Some(Duration::from_secs(2400))
+        Some(Duration::from_mins(40))
     );
 }
 #[test]

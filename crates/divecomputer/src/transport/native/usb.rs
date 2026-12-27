@@ -244,10 +244,10 @@ impl BulkTransfer for NativeUsbBulk {
                     let endpoint = state.endpoint.as_mut().ok_or(Error::Disconnected)?;
                     let bytes = endpoint.allocate(size);
                     let completion = endpoint.transfer_blocking(bytes, timeout);
-                    if let Err(error) = completion.status {
-                        if error != TransferError::Cancelled || completion.actual_len == 0 {
-                            return Err(transfer_error(error));
-                        }
+                    if let Err(error) = completion.status
+                        && (error != TransferError::Cancelled || completion.actual_len == 0)
+                    {
+                        return Err(transfer_error(error));
                     }
                     let data = completion.buffer.into_vec();
                     if data.len() != completion.actual_len || data.len() > size {

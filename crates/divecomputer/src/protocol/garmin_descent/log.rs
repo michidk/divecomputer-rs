@@ -170,16 +170,16 @@ fn metadata(
                 Some(2) => Some(Salinity::En13319),
                 _ => None,
             };
-            if number(fields, 1) == Some(0) {
-                if let (Some(low), Some(high)) = (number(fields, 2), number(fields, 3)) {
-                    if low > 100 || high > 100 {
-                        return Err(invalid("gradient factors"));
-                    }
-                    dive.deco_model = Some(DecoModel::Buhlmann {
-                        gf_low: u8::try_from(low).map_err(|_| invalid("GF low"))?,
-                        gf_high: u8::try_from(high).map_err(|_| invalid("GF high"))?,
-                    });
+            if number(fields, 1) == Some(0)
+                && let (Some(low), Some(high)) = (number(fields, 2), number(fields, 3))
+            {
+                if low > 100 || high > 100 {
+                    return Err(invalid("gradient factors"));
                 }
+                dive.deco_model = Some(DecoModel::Buhlmann {
+                    gf_low: u8::try_from(low).map_err(|_| invalid("GF low"))?,
+                    gf_high: u8::try_from(high).map_err(|_| invalid("GF high"))?,
+                });
             }
         }
         259 => {
@@ -246,12 +246,11 @@ fn device_metadata(dive: &mut Dive, kind: u16, fields: &[Field<'_>]) -> Result<(
     if let Some(product) = number(fields, if kind == 0 { 2 } else { 4 }) {
         dive.device.model = Some(format!("Product {product}"));
     }
-    if kind == 23 {
-        if let Some(version) = number(fields, 5) {
-            let version =
-                u16::try_from(version).map_err(|_| invalid("FIT software version range"))?;
-            dive.device.firmware = Some(format!("{}.{:02}", version / 100, version % 100));
-        }
+    if kind == 23
+        && let Some(version) = number(fields, 5)
+    {
+        let version = u16::try_from(version).map_err(|_| invalid("FIT software version range"))?;
+        dive.device.firmware = Some(format!("{}.{:02}", version / 100, version % 100));
     }
     Ok(())
 }

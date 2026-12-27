@@ -207,7 +207,9 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             };
         if compact
             && table
-                .chunks_exact(16)
+                .as_chunks::<16>()
+                .0
+                .iter()
                 .any(|entry| !entry.iter().all(|b| *b == 0xff) && entry.last() == Some(&0xff))
         {
             table = self.fixed(0x61, &[], 65536).await?;

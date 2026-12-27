@@ -97,7 +97,7 @@ pub fn parse_with_density(data: &[u8], density: f64) -> Result<Dive> {
         ));
     }
     let mut elapsed = 0u64;
-    for sample in profile.chunks_exact(4) {
+    for sample in profile.as_chunks::<4>().0 {
         if sample.iter().all(|byte| *byte == 0xff) {
             continue;
         }

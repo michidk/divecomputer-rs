@@ -186,7 +186,7 @@ fn synthetic_sequential_replay_and_parser() -> Result<()> {
             dive.start.map(|date| date.to_string()),
             Some("2024-02-29T12:34:00".into())
         );
-        assert_eq!(dive.duration, Some(Duration::from_secs(42 * 60)));
+        assert_eq!(dive.duration, Some(Duration::from_mins(42)));
         assert_eq!(dive.mode, Some(DiveMode::OpenCircuit));
         assert_eq!(dive.utc_offset, None);
         assert_eq!(dive.water_density, None);

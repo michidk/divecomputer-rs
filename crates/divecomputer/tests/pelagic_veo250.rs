@@ -44,7 +44,7 @@ impl Device {
     }
     fn blocks(&mut self, data: &[u8]) {
         self.pending.push_back(0x5a);
-        for page in data.chunks_exact(16) {
+        for page in data.as_chunks::<16>().0 {
             self.pending.extend(page);
             self.pending.push_back(Sum8::of(page).value());
         }

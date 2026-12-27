@@ -299,10 +299,10 @@ pub fn extract(memory: &[u8], fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>
         return Err(invalid("dive count and log end disagree"));
     }
     dives.reverse();
-    if let Some(known) = fingerprint {
-        if let Some(index) = dives.iter().position(|d| d.fingerprint() == known) {
-            dives.truncate(index);
-        }
+    if let Some(known) = fingerprint
+        && let Some(index) = dives.iter().position(|d| d.fingerprint() == known)
+    {
+        dives.truncate(index);
     }
     Ok(dives)
 }
@@ -384,7 +384,8 @@ pub fn parse(data: &[u8]) -> Result<ParsedDive> {
     let mut elapsed = 0u64;
     for bytes in reader
         .slice(HEADER_SIZE, data.len().saturating_sub(HEADER_SIZE))?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
     {
         elapsed = elapsed
             .checked_add(interval)

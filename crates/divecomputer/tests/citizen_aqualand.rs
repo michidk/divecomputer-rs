@@ -66,7 +66,7 @@ fn bcd_tables_units_and_truncation() -> Result<()> {
         dive.start,
         Some(jiff::civil::date(2024, 7, 15).at(9, 30, 0, 0))
     );
-    assert_eq!(dive.duration, Some(Duration::from_secs(720)));
+    assert_eq!(dive.duration, Some(Duration::from_mins(12)));
     assert_eq!(dive.samples.len(), 2);
     assert!((dive.samples[0].depth.ok_or(Error::Disconnected)?.metres() - 12.3).abs() < 1e-9);
     assert!(

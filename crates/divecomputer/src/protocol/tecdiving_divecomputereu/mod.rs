@@ -125,7 +125,9 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         let log = self.logbook().await?;
         for (i, summary) in Reader::new(&log)
             .slice(2, log.len().saturating_sub(2))?
-            .chunks_exact(7)
+            .as_chunks::<7>()
+            .0
+            .iter()
             .enumerate()
         {
             if fingerprint == Some(summary) {
@@ -189,7 +191,9 @@ pub fn parse(data: &[u8]) -> Result<Dive> {
     dive.max_temperature = Some(Temperature::from_celsius(signed(0x2a)?));
     for (i, bytes) in Reader::new(data)
         .slice(100, count.saturating_mul(8))?
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .enumerate()
     {
         let s = Reader::new(bytes);

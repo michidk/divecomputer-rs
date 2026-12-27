@@ -270,11 +270,11 @@ struct Channel {
 
 impl Channel {
     fn push(&mut self, time: u64, value: Option<i64>) {
-        if let Some(value) = value {
-            if self.times.last().is_none_or(|&last| time > last) {
-                self.times.push(time);
-                self.values.push(value);
-            }
+        if let Some(value) = value
+            && self.times.last().is_none_or(|&last| time > last)
+        {
+            self.times.push(time);
+            self.values.push(value);
         }
     }
 

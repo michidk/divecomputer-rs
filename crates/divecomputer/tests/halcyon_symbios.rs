@@ -139,7 +139,7 @@ impl PacketLink for Device {
                 self.offset = 0;
                 self.object = if command == 4 {
                     let mut book = vec![0; 64];
-                    for (index, entry) in book.chunks_exact_mut(32).enumerate() {
+                    for (index, entry) in book.as_chunks_mut::<32>().0.iter_mut().enumerate() {
                         entry[16..18].copy_from_slice(&((index + 1) as u16).to_le_bytes());
                         entry[20..24].fill((index + 1) as u8);
                     }
@@ -339,7 +339,7 @@ fn recorded_ceilings_remain_distinct_from_unknown_next_stops() {
             assert_eq!(
                 dive.samples[0].deco,
                 Some(Deco::Ndl {
-                    time: Duration::from_secs(1200)
+                    time: Duration::from_mins(20)
                 })
             );
         } else {

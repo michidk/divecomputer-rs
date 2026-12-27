@@ -75,7 +75,9 @@ pub fn parse(data: &[u8]) -> Result<Dive> {
     let mut previous = None;
     for (i, bytes) in r
         .slice(94, count.saturating_mul(4))?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
     {
         let s = Reader::new(bytes);

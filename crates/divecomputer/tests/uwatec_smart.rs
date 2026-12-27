@@ -620,7 +620,7 @@ fn header_units_slot_widths_and_tank_order() {
     bytes[92..96].copy_from_slice(&0x0010_0000_u32.to_le_bytes());
     let parsed = parse(&bytes, 0x15);
     assert_eq!(parsed.dive.max_depth.unwrap().metres(), 30.0);
-    assert_eq!(parsed.dive.duration, Some(Duration::from_secs(2520)));
+    assert_eq!(parsed.dive.duration, Some(Duration::from_mins(42)));
     assert_eq!(parsed.dive.min_temperature.unwrap().celsius(), -3.5);
     assert_eq!(parsed.dive.max_temperature.unwrap().celsius(), 25.0);
     assert_eq!(parsed.dive.gas_mixes[0].oxygen.percent(), 32.0);
@@ -668,7 +668,7 @@ fn smart_tec_multiple_tanks_and_remaining_bottom_time() {
     );
     assert_eq!(
         parsed.dive.samples[0].gas_time_remaining,
-        Some(Duration::from_secs(720))
+        Some(Duration::from_mins(12))
     );
 }
 

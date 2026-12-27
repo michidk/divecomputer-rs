@@ -162,7 +162,7 @@ pub fn parse(summary: &[u8], profile: &[u8], timing: Timing) -> Result<Dive> {
     let mut previous = None;
     let mut temperature = None;
     let mut elapsed = 0u64;
-    let mut chunks = profile.chunks_exact(4).peekable();
+    let mut chunks = profile.as_chunks::<4>().0.iter().peekable();
     while let Some(bytes) = chunks.next() {
         let tick = Reader::new(bytes).u16_le(0)?;
         if previous.is_some_and(|last| tick < last) {
@@ -188,7 +188,7 @@ pub fn parse(summary: &[u8], profile: &[u8], timing: Timing) -> Result<Dive> {
                 channel => unknown.push((channel, value)),
             }
             record = match chunks.peek() {
-                Some(next) if Reader::new(next).u16_le(0)? == tick => chunks.next(),
+                Some(next) if Reader::new(*next).u16_le(0)? == tick => chunks.next(),
                 _ => None,
             };
         }

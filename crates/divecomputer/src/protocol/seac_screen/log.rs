@@ -107,7 +107,8 @@ fn samples(data: &[u8], model: u32, number: u32, dive: &mut Dive) -> Result<()> 
     for record in data
         .get(128..)
         .ok_or_else(|| invalid("sample region"))?
-        .chunks_exact(64)
+        .as_chunks::<64>()
+        .0
     {
         valid(record, 0xaa, number)?;
         let r = Reader::new(record);

@@ -694,14 +694,14 @@ impl State {
             .gas_slots
             .get(slot)
             .ok_or_else(|| invalid("active gas slot out of range"))?;
-        if let Some(index) = index {
-            if self.active_gas != Some(index) {
-                dive.events.push(Event::new(
-                    Duration::from_secs(self.time),
-                    EventKind::GasSwitch { gas_mix: index },
-                ));
-                self.active_gas = Some(index);
-            }
+        if let Some(index) = index
+            && self.active_gas != Some(index)
+        {
+            dive.events.push(Event::new(
+                Duration::from_secs(self.time),
+                EventKind::GasSwitch { gas_mix: index },
+            ));
+            self.active_gas = Some(index);
         }
         Ok(())
     }
@@ -734,21 +734,19 @@ impl State {
             } else {
                 None
             };
-            if !freedive {
-                if let Some(t) = tank(u16le(payload, 5)?, u16le(payload, 7)?, index) {
-                    let target = self
-                        .tank_slots
-                        .get_mut(slot)
-                        .ok_or_else(|| invalid("MISC tank slot"))?;
-                    if let Some(index) = *target {
-                        *dive
-                            .tanks
-                            .get_mut(index)
-                            .ok_or_else(|| invalid("tank mapping"))? = t;
-                    } else {
-                        *target = Some(dive.tanks.len());
-                        dive.tanks.push(t);
-                    }
+            if !freedive && let Some(t) = tank(u16le(payload, 5)?, u16le(payload, 7)?, index) {
+                let target = self
+                    .tank_slots
+                    .get_mut(slot)
+                    .ok_or_else(|| invalid("MISC tank slot"))?;
+                if let Some(index) = *target {
+                    *dive
+                        .tanks
+                        .get_mut(index)
+                        .ok_or_else(|| invalid("tank mapping"))? = t;
+                } else {
+                    *target = Some(dive.tanks.len());
+                    dive.tanks.push(t);
                 }
             }
         }

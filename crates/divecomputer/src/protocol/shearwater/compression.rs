@@ -50,10 +50,10 @@ pub(crate) fn decode_zero_runs(block: &[u8], out: &mut Vec<u8>) -> Result<Stream
 /// (already decoded) byte 32 positions earlier.
 pub(crate) fn undo_xor_delta(data: &mut [u8]) {
     for (current, previous) in (DELTA_STRIDE..data.len()).zip(0..) {
-        if let Some(&earlier) = data.get(previous) {
-            if let Some(byte) = data.get_mut(current) {
-                *byte ^= earlier;
-            }
+        if let Some(&earlier) = data.get(previous)
+            && let Some(byte) = data.get_mut(current)
+        {
+            *byte ^= earlier;
         }
     }
 }

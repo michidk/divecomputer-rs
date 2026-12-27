@@ -213,7 +213,7 @@ fn nemo_full_push_replay() -> Result<()> {
     let mut image = memory_image();
     image[1] = 0;
     let mut wire = vec![0xee; 20];
-    for chunk in image.chunks_exact(32) {
+    for chunk in image.as_chunks::<32>().0 {
         wire.extend_from_slice(chunk);
         wire.push(Sum8::of(chunk).value());
         wire.extend_from_slice(chunk);

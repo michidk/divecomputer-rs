@@ -235,7 +235,8 @@ fn records(
     for bytes in data
         .get(width..)
         .ok_or_else(|| invalid("record offset"))?
-        .chunks_exact(16)
+        .as_chunks::<16>()
+        .0
     {
         if bytes.iter().all(|byte| *byte == 255) {
             continue;

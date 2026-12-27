@@ -179,15 +179,14 @@ impl<L: Atom2Link, C: Clock> Atom2<L, C> {
         let b = u32::from(bcd(Reader::new(&config).u8(11)?)?);
         let c = u32::from(bcd(Reader::new(&config).u8(12)?)?);
         let serial = format!("{a:02}{b:02}{c:02}");
-        if let Some(name) = &self.advertised {
-            if !name
+        if let Some(name) = &self.advertised
+            && !name
                 .serial
                 .iter()
                 .zip(serial.bytes())
                 .all(|(&digit, ascii)| digit == ascii.saturating_sub(b'0'))
-            {
-                return Err(invalid("device-info serial disagrees with BLE name"));
-            }
+        {
+            return Err(invalid("device-info serial disagrees with BLE name"));
         }
         let identity = Identity {
             model,

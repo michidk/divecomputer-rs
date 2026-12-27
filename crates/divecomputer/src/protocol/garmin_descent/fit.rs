@@ -243,7 +243,7 @@ fn definition(r: Reader<'_>, mut offset: usize, head: u8) -> Result<(Definition,
     let count = usize::from(r.u8(offset.saturating_add(4))?);
     offset = offset.saturating_add(5);
     let mut fields = Vec::new();
-    for bytes in r.slice(offset, count.saturating_mul(3))?.chunks_exact(3) {
+    for bytes in r.slice(offset, count.saturating_mul(3))?.as_chunks::<3>().0 {
         let field = Reader::new(bytes);
         let size = usize::from(field.u8(1)?);
         if size == 0 {
@@ -256,7 +256,7 @@ fn definition(r: Reader<'_>, mut offset: usize, head: u8) -> Result<(Definition,
     if head & 32 != 0 {
         let count = usize::from(r.u8(offset)?);
         offset = offset.saturating_add(1);
-        for bytes in r.slice(offset, count.saturating_mul(3))?.chunks_exact(3) {
+        for bytes in r.slice(offset, count.saturating_mul(3))?.as_chunks::<3>().0 {
             developer = developer.saturating_add(usize::from(Reader::new(bytes).u8(1)?));
         }
         offset = offset.saturating_add(count.saturating_mul(3));

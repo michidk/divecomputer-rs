@@ -84,7 +84,7 @@ fn vector_geometry_and_marker_time() -> Result<()> {
     let dive = parse(&raw, Model::Iq1204, Markers::Skip)?;
     assert_eq!(dive.samples.len(), 2);
     assert_eq!(dive.samples[1].time, Duration::from_secs(30));
-    assert_eq!(dive.duration, Some(Duration::from_secs(1800)));
+    assert_eq!(dive.duration, Some(Duration::from_mins(30)));
     assert_eq!(
         parse(&raw, Model::Iq1204, Markers::Retain)?.samples.len(),
         3

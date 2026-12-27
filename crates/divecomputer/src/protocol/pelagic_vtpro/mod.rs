@@ -138,7 +138,7 @@ impl<S: ByteStream, C: Clock> VtPro<S, C> {
         let model = if ai {
             Model::Ai500
         } else {
-            for (offset, part) in version.chunks_exact_mut(8).enumerate() {
+            for (offset, part) in version.as_chunks_mut::<8>().0.iter_mut().enumerate() {
                 let address = if offset == 0 { 0 } else { 0x10 };
                 let bytes = self
                     .inner

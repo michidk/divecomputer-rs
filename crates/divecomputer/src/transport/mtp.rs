@@ -286,7 +286,7 @@ fn identifiers(data: &[u8], limit: usize) -> Result<Vec<u32>> {
         return Err(malformed());
     }
     let mut seen = BTreeSet::new();
-    for item in data.get(4..).ok_or_else(malformed)?.chunks_exact(4) {
+    for item in data.get(4..).ok_or_else(malformed)?.as_chunks::<4>().0 {
         if !seen.insert(Reader::new(item).u32_le(0)?) {
             return Err(malformed());
         }

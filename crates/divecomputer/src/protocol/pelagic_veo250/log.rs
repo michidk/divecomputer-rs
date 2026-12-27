@@ -75,7 +75,8 @@ pub fn parse(data: &[u8], model: Model) -> Result<Dive> {
     for raw in data
         .get(40..end)
         .ok_or_else(|| invalid("Veo samples"))?
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
     {
         if raw.iter().all(|&b| b == 0) {
             continue;

@@ -437,7 +437,7 @@ fn directory_byte_entry_and_chain_limits_bound_work() -> Result<()> {
         disk.count,
     )?;
     let mut directory = vec![0; 512];
-    for entry in directory.chunks_exact_mut(32) {
+    for entry in directory.as_chunks_mut::<32>().0 {
         set(entry, 0, &[0xe5])?;
     }
     disk.sectors.insert(root(&layout), directory);
@@ -474,7 +474,7 @@ fn fat32_uses_selected_active_table_and_directory_cycles_fail() -> Result<()> {
     write_fat(&mut disk, &layout, 3, 4)?;
     write_fat(&mut disk, &layout, 2, 2)?;
     let mut directory = vec![0; 512];
-    for entry in directory.chunks_exact_mut(32) {
+    for entry in directory.as_chunks_mut::<32>().0 {
         set(entry, 0, &[0xe5])?;
     }
     disk.sectors.insert(root(&layout), directory);
@@ -499,7 +499,7 @@ fn partition_start_and_long_names_across_directory_sectors_are_preserved() -> Re
     let short = b"LONGDI~1FIT";
     let entries = long_entries("Long diving log.fit", short)?;
     let mut first = vec![0; 512];
-    for entry in first.chunks_exact_mut(32).take(15) {
+    for entry in first.as_chunks_mut::<32>().0.iter_mut().take(15) {
         set(entry, 0, &[0xe5])?;
     }
     set(

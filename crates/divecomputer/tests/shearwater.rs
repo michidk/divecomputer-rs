@@ -466,7 +466,7 @@ fn place_predator_dive(memory: &mut [u8], start: usize, number: u16) -> Vec<u8> 
     record[128..256].fill(0x24);
     record[256..258].copy_from_slice(&[0xFF, 0xFE]);
     record[258..260].copy_from_slice(&number.to_be_bytes());
-    for (index, block) in record.chunks_exact(128).enumerate() {
+    for (index, block) in record.as_chunks::<128>().0.iter().enumerate() {
         let offset = ((start + index) % 1004) * 128;
         memory[offset..offset + 128].copy_from_slice(block);
     }

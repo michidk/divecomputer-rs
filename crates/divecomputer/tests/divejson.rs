@@ -195,7 +195,7 @@ fn rebreather_dive() -> Dive {
     dive.start = Some(jiff_date_time());
     dive.utc_offset = Some(2 * 3600);
     dive.number = Some(7);
-    dive.duration = Some(Duration::from_secs(1800));
+    dive.duration = Some(Duration::from_mins(30));
     dive.max_depth = Some(Depth::from_metres(30.25));
     dive.avg_depth = Some(Depth::from_metres(18.0));
     dive.min_temperature = Some(Temperature::from_celsius(11.5));

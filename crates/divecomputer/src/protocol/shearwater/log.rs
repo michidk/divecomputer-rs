@@ -430,8 +430,8 @@ impl<'a> Log<'a> {
     }
 
     fn native(data: &'a [u8]) -> Result<Self> {
-        let records = data.chunks_exact(RECORD_SIZE);
-        if !records.remainder().is_empty() {
+        let (records, remainder) = data.as_chunks::<RECORD_SIZE>();
+        if !remainder.is_empty() {
             return Err(invalid(format!(
                 "Shearwater log: {} bytes is not a whole number of 32-byte records",
                 data.len()
@@ -442,7 +442,7 @@ impl<'a> Log<'a> {
         let mut closing_present = 0_u16;
         let mut closing = None;
         let mut final_record = None;
-        for (base, record) in (0..).step_by(RECORD_SIZE).zip(records) {
+        for (base, record) in (0..).step_by(RECORD_SIZE).zip(records.iter()) {
             let Some(&kind) = record.first() else {
                 continue;
             };
@@ -722,7 +722,7 @@ impl<'a> Log<'a> {
             Body::Native(records) => {
                 for (base, record) in (0..)
                     .step_by(RECORD_SIZE)
-                    .zip(records.chunks_exact(RECORD_SIZE))
+                    .zip(records.as_chunks::<RECORD_SIZE>().0)
                 {
                     let fields = Fields::new(record, base);
                     // Sample fields start after the type byte.
@@ -1111,7 +1111,12 @@ impl<'c> Walk<'c> {
     /// Decodes a freedive record's sub-samples (spec: "Freedive record").
     fn freedive(&mut self, record: &[u8], base: usize) -> Result<()> {
         self.freedive = true;
-        for (index, sub) in record.chunks_exact(FREEDIVE_SUBSAMPLE_SIZE).enumerate() {
+        for (index, sub) in record
+            .as_chunks::<FREEDIVE_SUBSAMPLE_SIZE>()
+            .0
+            .iter()
+            .enumerate()
+        {
             if index > 0 && sub.iter().all(|&b| b == 0) {
                 break;
             }
@@ -1415,7 +1420,7 @@ mod tests {
         );
         assert_eq!(s.time_to_surface, Some(Duration::from_secs(300)));
         assert!(close(s.temperature.unwrap().celsius(), -8.0));
-        assert_eq!(s.gas_time_remaining, Some(Duration::from_secs(42 * 60)));
+        assert_eq!(s.gas_time_remaining, Some(Duration::from_mins(42)));
         assert_eq!(s.cns, Some(50.0));
         assert_eq!(s.gradient_factor, None);
         assert_eq!(s.pressures.len(), 2);
@@ -1477,7 +1482,7 @@ mod tests {
         let dive = parse(&log).unwrap();
         assert_eq!(dive.number, Some(7));
         assert_eq!(dive.mode, Some(DiveMode::ClosedCircuit));
-        assert_eq!(dive.duration, Some(Duration::from_secs(45 * 60)));
+        assert_eq!(dive.duration, Some(Duration::from_mins(45)));
         assert_eq!(dive.max_depth, Some(Depth::from_metres(31.0)));
         assert_eq!(dive.salinity, Some(Salinity::Salt));
         assert_eq!(

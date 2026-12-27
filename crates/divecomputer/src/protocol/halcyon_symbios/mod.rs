@@ -248,7 +248,7 @@ impl<P: PacketLink, C: Clock> Symbios<P, C> {
         if logbook.len() % 32 != 0 {
             return Err(invalid("logbook entry alignment"));
         }
-        for entry in logbook.chunks_exact(32).rev() {
+        for entry in logbook.as_chunks::<32>().0.iter().rev() {
             if cancelled() {
                 return Ok(DownloadOutcome::Cancelled);
             }

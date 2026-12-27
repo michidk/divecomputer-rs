@@ -67,10 +67,8 @@ pub fn decode(line: &[u8], command: u8) -> Result<Vec<u8>> {
         .get(1..line.len().saturating_sub(1))
         .ok_or_else(|| invalid("frame body"))?;
     let mut decoded = Vec::new();
-    for pair in body.chunks_exact(2) {
-        let [high, low] = pair else {
-            return Err(invalid("incomplete hex byte"));
-        };
+    for pair in body.as_chunks::<2>().0 {
+        let [high, low] = pair;
         decoded.push((nibble(*high)? << 4) | nibble(*low)?);
     }
     let [echo, _, length, data @ ..] = decoded.as_slice() else {

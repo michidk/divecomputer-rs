@@ -195,7 +195,7 @@ impl<D: BlockDevice> Fat<D> {
                             .ok_or_else(|| invalid("directory sector"))?,
                     )
                     .await?;
-                for entry in data.chunks_exact(32) {
+                for entry in data.as_chunks::<32>().0 {
                     scanned = scanned
                         .checked_add(32)
                         .ok_or_else(|| invalid("directory bytes"))?;

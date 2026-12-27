@@ -433,7 +433,7 @@ fn primary_point_ceilings_require_explicit_interpretation() -> Result<()> {
     assert_eq!(interpreted.samples[0].deco, None);
     assert_eq!(
         interpreted.samples[0].time_to_surface,
-        Some(Duration::from_secs(720))
+        Some(Duration::from_mins(12))
     );
     assert_eq!(
         interpreted.samples[0]
