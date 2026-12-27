@@ -2,7 +2,7 @@
 //! The initial implementation offers only 115200 baud, 64-byte information fields,
 //! zero extra BOFs after connection and a 10 ms minimum turnaround. Other negotiated
 //! modes and segmented `TinyTP` are rejected explicitly.
-use super::invalid;
+use super::malformed;
 use crate::{
     Error, Result,
     transport::{ByteStream, MonotonicClock, PacketLink},
@@ -53,42 +53,42 @@ pub struct Discovered {
 /// Rejects unrelated, truncated or oversized responses and invalid addresses.
 pub fn decode_discovery(frame: &[u8], host: [u8; 4]) -> Result<Discovered> {
     if frame.len() > 256 {
-        return Err(invalid());
+        return Err(malformed());
     }
     let [address, control, 1, source @ ..] = frame else {
-        return Err(invalid());
+        return Err(malformed());
     };
     if address & 1 != 0 || control & 0xef != 0xaf {
-        return Err(invalid());
+        return Err(malformed());
     }
     let source_address: [u8; 4] = source
         .get(..4)
         .and_then(|v| v.try_into().ok())
-        .ok_or_else(invalid)?;
+        .ok_or_else(malformed)?;
     if !valid_address(source_address)
         || source_address == host
         || source.get(4..8) != Some(host.as_slice())
     {
-        return Err(invalid());
+        return Err(malformed());
     }
-    let [flags, slot, version, info @ ..] = source.get(8..).ok_or_else(invalid)? else {
-        return Err(invalid());
+    let [flags, slot, version, info @ ..] = source.get(8..).ok_or_else(malformed)? else {
+        return Err(malformed());
     };
     if flags & !7 != 0 || !matches!(*slot, 0..=15 | 255) || *version != 0 {
-        return Err(invalid());
+        return Err(malformed());
     }
     let mut info = info;
     // Each hint byte with its high bit set announces one following hint byte.
     loop {
-        let (hint, tail) = info.split_first().ok_or_else(invalid)?;
+        let (hint, tail) = info.split_first().ok_or_else(malformed)?;
         info = tail;
         if hint & 0x80 == 0 {
             break;
         }
     }
-    let (&charset, nickname) = info.split_first().ok_or_else(invalid)?;
+    let (&charset, nickname) = info.split_first().ok_or_else(malformed)?;
     if nickname.len() > 64 {
-        return Err(invalid());
+        return Err(malformed());
     }
     Ok(Discovered {
         address: source_address,
@@ -123,7 +123,7 @@ pub async fn discover(
     nickname: &[u8],
 ) -> Result<Vec<Discovered>> {
     if !valid_address(host) || nickname.len() > 64 || !nickname.is_ascii() {
-        return Err(invalid());
+        return Err(malformed());
     }
     link.configure(9600, 11).await?;
     link.purge().await?;
@@ -148,7 +148,7 @@ pub async fn discover(
                     .any(|d: &Discovered| d.address == device.address)
             {
                 if devices.len() >= 32 {
-                    return Err(invalid());
+                    return Err(malformed());
                 }
                 devices.push(device);
             }
@@ -167,24 +167,24 @@ pub async fn discover(
 /// Malformed UA, address mismatch, missing parameters or an incompatible offer.
 pub fn validate_ua(frame: &[u8], host: [u8; 4], remote: [u8; 4], connection: u8) -> Result<()> {
     if !(1..=126).contains(&connection) || frame.len() > 256 {
-        return Err(invalid());
+        return Err(malformed());
     }
     if frame.first() != Some(&(connection << 1))
         || frame.get(1).map(|v| v & 0xef) != Some(0x63)
         || frame.get(2..6) != Some(remote.as_slice())
         || frame.get(6..10) != Some(host.as_slice())
     {
-        return Err(invalid());
+        return Err(malformed());
     }
-    let mut parameters = frame.get(10..).ok_or_else(invalid)?;
+    let mut parameters = frame.get(10..).ok_or_else(malformed)?;
     let mut seen = 0u8;
     while !parameters.is_empty() {
         let [id, len, tail @ ..] = parameters else {
-            return Err(invalid());
+            return Err(malformed());
         };
         let count = usize::from(*len);
-        let value = tail.get(..count).ok_or_else(invalid)?;
-        parameters = tail.get(count..).ok_or_else(invalid)?;
+        let value = tail.get(..count).ok_or_else(malformed)?;
+        parameters = tail.get(count..).ok_or_else(malformed)?;
         let (flag, mask) = match *id {
             1 => (1, 0x20),
             0x82 => (2, 1),
@@ -206,12 +206,12 @@ pub fn validate_ua(frame: &[u8], host: [u8; 4], remote: [u8; 4], connection: u8)
         seen |= flag;
     }
     if seen != 127 {
-        return Err(invalid());
+        return Err(malformed());
     }
     Ok(())
 }
 fn deadline(clock: &impl MonotonicClock, timeout: Duration) -> Result<Duration> {
-    clock.now()?.checked_add(timeout).ok_or_else(invalid)
+    clock.now()?.checked_add(timeout).ok_or_else(malformed)
 }
 fn remaining(clock: &impl MonotonicClock, deadline: Duration) -> Result<Duration> {
     Ok(deadline.saturating_sub(clock.now()?))
@@ -284,7 +284,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
             || !(1..=126).contains(&connection)
             || !(2..=127).contains(&lsap)
         {
-            return Err(invalid());
+            return Err(malformed());
         }
         let mut stream = Self {
             link,
@@ -338,11 +338,11 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
             .receive(wait.min(Duration::from_millis(500)))
             .await?;
         if response.len() > 66 || response.first() != Some(&(self.connection << 1)) {
-            return Err(invalid());
+            return Err(malformed());
         }
-        let control = *response.get(1).ok_or_else(invalid)?;
+        let control = *response.get(1).ok_or_else(malformed)?;
         if control & 0x10 == 0 {
-            return Err(invalid());
+            return Err(malformed());
         }
         if matches!(control & 0xef, 0x43 | 0x0f) {
             return Err(Error::Disconnected);
@@ -351,21 +351,21 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
     }
     // Returns the peer acknowledgement. An unacknowledged I-frame is retransmitted.
     fn response(&mut self, frame: &[u8]) -> Result<u8> {
-        let control = *frame.get(1).ok_or_else(invalid)?;
+        let control = *frame.get(1).ok_or_else(malformed)?;
         let nr = control >> 5;
         if control & 1 == 0 {
             let ns = control >> 1 & 7;
             if ns == self.rx {
-                self.multiplex(frame.get(2..).ok_or_else(invalid)?)?;
+                self.multiplex(frame.get(2..).ok_or_else(malformed)?)?;
                 self.rx = self.rx.wrapping_add(1) & 7;
             } else if ns != self.rx.wrapping_add(7) & 7 {
-                return Err(invalid());
+                return Err(malformed());
             }
             self.remote_busy = false;
             Ok(nr)
         } else {
             if frame.len() != 2 {
-                return Err(invalid());
+                return Err(malformed());
             }
             match control & 15 {
                 1 | 9 => {
@@ -376,7 +376,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                     self.remote_busy = true;
                     Ok(nr)
                 }
-                _ => Err(invalid()),
+                _ => Err(malformed()),
             }
         }
     }
@@ -386,13 +386,13 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
             .await?;
         let nr = self.response(&response)?;
         if nr != self.tx {
-            return Err(invalid());
+            return Err(malformed());
         }
         Ok(())
     }
     async fn information(&mut self, info: &[u8], until: Duration) -> Result<()> {
         if info.len() > 64 {
-            return Err(invalid());
+            return Err(malformed());
         }
         for _ in 0..64 {
             if !self.remote_busy {
@@ -420,7 +420,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                 return Ok(());
             }
             if nr != self.tx {
-                return Err(invalid());
+                return Err(malformed());
             }
             if self.remote_busy {
                 for _ in 0..64 {
@@ -433,7 +433,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                         return Ok(());
                     }
                     if nr != self.tx {
-                        return Err(invalid());
+                        return Err(malformed());
                     }
                     if !self.remote_busy {
                         break;
@@ -448,20 +448,20 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
     }
     fn multiplex(&mut self, info: &[u8]) -> Result<()> {
         let [destination, source, body @ ..] = info else {
-            return Err(invalid());
+            return Err(malformed());
         };
         if destination & 127 != self.lsap || *source != 1 {
-            return Err(invalid());
+            return Err(malformed());
         }
         if destination & 128 != 0 {
             let [opcode, reserved, tail @ ..] = body else {
-                return Err(invalid());
+                return Err(malformed());
             };
             if *opcode == 2 {
                 return Err(Error::Disconnected);
             }
             if *opcode != 0x81 || *reserved != 0 || self.state != State::Connecting {
-                return Err(invalid());
+                return Err(malformed());
             }
             let [credits] = tail else {
                 return Err(Error::Unsupported("IrDA TinyTP connect parameters"));
@@ -474,25 +474,25 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
             return Ok(());
         }
         if self.state == State::Connecting {
-            return Err(invalid());
+            return Err(malformed());
         }
-        let (&credits, data) = body.split_first().ok_or_else(invalid)?;
+        let (&credits, data) = body.split_first().ok_or_else(malformed)?;
         if credits & 128 != 0 {
             return Err(Error::Unsupported("IrDA TinyTP segmentation"));
         }
         self.tx_credits = self
             .tx_credits
             .checked_add(u16::from(credits))
-            .ok_or_else(invalid)?;
+            .ok_or_else(malformed)?;
         if !data.is_empty() {
-            self.rx_credits = self.rx_credits.checked_sub(1).ok_or_else(invalid)?;
-            self.grant = self.grant.checked_add(1).ok_or_else(invalid)?;
+            self.rx_credits = self.rx_credits.checked_sub(1).ok_or_else(malformed)?;
+            self.grant = self.grant.checked_add(1).ok_or_else(malformed)?;
             if self.offset > 0 {
                 self.pending.drain(..self.offset);
                 self.offset = 0;
             }
             if self.pending.len().saturating_add(data.len()) > MAX_PENDING {
-                return Err(invalid());
+                return Err(malformed());
             }
             self.pending.extend(data);
         }
@@ -504,7 +504,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         }
         let grant = self.grant;
         self.grant = 0;
-        self.rx_credits = self.rx_credits.checked_add(grant).ok_or_else(invalid)?;
+        self.rx_credits = self.rx_credits.checked_add(grant).ok_or_else(malformed)?;
         self.information(&[1, self.lsap, grant], until).await
     }
     /// Sends DISC, awaits UA, then restores 9600 baud and 11 extra BOFs even if
@@ -523,7 +523,7 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
                 .send(&[(self.connection << 1) | 1, 0x53], until)
                 .await?;
             if response.as_slice() != [self.connection << 1, 0x73] {
-                return Err(invalid());
+                return Err(malformed());
             }
             Ok(())
         }
@@ -538,12 +538,12 @@ impl<P: Physical, C: MonotonicClock> Stream<P, C> {
         let until = deadline(&self.clock, timeout)?;
         for _ in 0..1024 {
             if self.offset < self.pending.len() {
-                let source = self.pending.get(self.offset..).ok_or_else(invalid)?;
+                let source = self.pending.get(self.offset..).ok_or_else(malformed)?;
                 let count = source.len().min(buffer.len());
                 buffer
                     .get_mut(..count)
-                    .ok_or_else(invalid)?
-                    .copy_from_slice(source.get(..count).ok_or_else(invalid)?);
+                    .ok_or_else(malformed)?
+                    .copy_from_slice(source.get(..count).ok_or_else(malformed)?);
                 self.offset = self.offset.saturating_add(count);
                 return Ok(count);
             }
@@ -569,7 +569,7 @@ impl<P: Physical, C: MonotonicClock> ByteStream for Stream<P, C> {
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         self.ready()?;
         if data.len() > MAX_PENDING {
-            return Err(invalid());
+            return Err(malformed());
         }
         self.state = State::InFlight;
         for chunk in data.chunks(61) {
@@ -584,7 +584,7 @@ impl<P: Physical, C: MonotonicClock> ByteStream for Stream<P, C> {
             self.tx_credits = self.tx_credits.checked_sub(1).ok_or(Error::Timeout)?;
             let grant = self.grant;
             self.grant = 0;
-            self.rx_credits = self.rx_credits.checked_add(grant).ok_or_else(invalid)?;
+            self.rx_credits = self.rx_credits.checked_add(grant).ok_or_else(malformed)?;
             let mut info = vec![1, self.lsap, grant];
             info.extend(chunk);
             self.information(&info, until).await?;
@@ -606,7 +606,7 @@ impl<P: Physical, C: MonotonicClock> ByteStream for Stream<P, C> {
                 return Ok(());
             }
         }
-        Err(invalid())
+        Err(malformed())
     }
 }
 

@@ -2,14 +2,15 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/deepsix-excursion.html>.
 //! `FrameLink` assembles complete frames from a transparent notification byte stream.
 mod log;
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     checksum::Sum8,
     dive::RawDive,
     transport::{Clock, PacketLink},
 };
-use alloc::{collections::BTreeSet, format, vec, vec::Vec};
+use alloc::{collections::BTreeSet, vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod stream;
 pub use log::parse;
@@ -20,9 +21,6 @@ pub const SERVICE_UUID: &str = "f000ffe0-ab12-45ec-84c8-46483f4626e9";
 /// Bidirectional BLE characteristic for host writes and device notifications.
 /// Captures advertise read, write, write without response and notify properties.
 pub const CHARACTERISTIC_UUID: &str = "f000ffe1-ab12-45ec-84c8-46483f4626e9";
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Deep Six: {message}"))
-}
 /// Encodes a request with complemented sum8 and a one-byte payload length.
 /// # Errors
 /// Payload exceeds 255 bytes.

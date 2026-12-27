@@ -1,7 +1,8 @@
 //! XDeep/Genz Black file download and tagged-profile parser.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/xdeep-black.html).
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     dive::{Dive, Event, EventKind, GasMix, Sample},
     transport::storage::{DirectoryEntry, EntryKind, FileStore, is_component},
@@ -9,9 +10,6 @@ use crate::{
 };
 use alloc::{format, string::String, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Black: {message}"))
-}
 /// The specification leaves tick units unresolved. Callers choose the interpretation.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]

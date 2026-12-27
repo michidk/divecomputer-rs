@@ -4,6 +4,7 @@
 //! Backends provide connected `IrDA` streams or BLE/HID packet links. Discovery,
 //! bonding and platform device setup belong to the caller.
 
+use crate::error::invalid;
 use crate::{
     Error, Result,
     dive::RawDive,
@@ -29,9 +30,6 @@ pub const NOTIFY_UUID: &str = "aa0c68f0-ea9c-493d-8112-62879e72af68";
 const TIMEOUT: Duration = Duration::from_secs(5);
 const ARGUMENT: [u8; 4] = [0x10, 0x27, 0, 0];
 const MARKER: [u8; 4] = [0xa5, 0xa5, 0x5a, 0x5a];
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Uwatec Smart: {message}"))
-}
 fn le32(bytes: &[u8], offset: usize) -> Result<u32> {
     let end = offset
         .checked_add(4)

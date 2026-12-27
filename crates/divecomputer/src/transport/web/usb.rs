@@ -1,5 +1,6 @@
 //! WebUSB vendor control writes and bulk input, preserving short transfers.
 use super::{clock::sleep, js_error};
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::{
@@ -286,7 +287,7 @@ fn copy_input(result: &UsbInTransferResult, buffer: &mut [u8]) -> Result<usize> 
     let length = value.byte_length();
     let output = buffer
         .get_mut(..length)
-        .ok_or_else(|| Error::Protocol("USB input response exceeds capacity".into()))?;
+        .ok_or_else(|| invalid("USB input response exceeds capacity"))?;
     let offset = u32::try_from(value.byte_offset())
         .map_err(|_| Error::Unsupported("USB input data offset"))?;
     let length = u32::try_from(length).map_err(|_| Error::Unsupported("USB input data length"))?;

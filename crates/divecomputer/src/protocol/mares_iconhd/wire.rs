@@ -1,11 +1,12 @@
 //! Mares command transport; caller supplies a configured serial or BLE stream.
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
     ring::Ring,
     transport::{ByteStream, Clock, Parity, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::time::Duration;
 
 /// Ordering of command payloads relative to the acknowledgement.
@@ -20,39 +21,6 @@ pub enum Mode {
     BleVariable,
 }
 
-pub(crate) fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Mares: {message}"))
-}
-pub(crate) fn field<const N: usize>(data: &[u8], offset: usize) -> Result<[u8; N]> {
-    Reader::new(data).field(offset)
-}
-pub(crate) fn word(data: &[u8], offset: usize) -> Result<u16> {
-    Ok(u16::from_le_bytes(field(data, offset)?))
-}
-pub(crate) fn dword(data: &[u8], offset: usize) -> Result<u32> {
-    Ok(u32::from_le_bytes(field(data, offset)?))
-}
-pub(crate) fn byte(data: &[u8], offset: usize) -> Result<u8> {
-    Ok(u8::from_le_bytes(field(data, offset)?))
-}
-pub(crate) fn date(
-    year: u16,
-    month: u16,
-    day: u16,
-    hour: u16,
-    minute: u16,
-) -> Result<jiff::civil::DateTime> {
-    jiff::civil::DateTime::new(
-        i16::try_from(year).map_err(|_| invalid("year"))?,
-        i8::try_from(month).map_err(|_| invalid("month"))?,
-        i8::try_from(day).map_err(|_| invalid("day"))?,
-        i8::try_from(hour).map_err(|_| invalid("hour"))?,
-        i8::try_from(minute).map_err(|_| invalid("minute"))?,
-        0,
-        0,
-    )
-    .map_err(|_| invalid("invalid local date"))
-}
 /// Bounded command framing shared by Mares memory and object sessions.
 pub struct SessionLink<S, C> {
     stream: S,

@@ -30,7 +30,7 @@ impl BulkTransfer for Link {
         let data = self.input.pop_front().ok_or(Error::Timeout)?;
         buffer
             .get_mut(..data.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&data);
         Ok(data.len())
     }
@@ -144,11 +144,11 @@ fn container_fragments_and_coalesced_response_survive_every_split() -> Result<()
         store
             .link
             .input
-            .push_back(stream.get(..split).ok_or_else(invalid)?.to_vec());
+            .push_back(stream.get(..split).ok_or_else(malformed)?.to_vec());
         store
             .link
             .input
-            .push_back(stream.get(split..).ok_or_else(invalid)?.to_vec());
+            .push_back(stream.get(split..).ok_or_else(malformed)?.to_vec());
         assert_eq!(run(store.list(""))?.len(), 0);
     }
     let mut store = opened()?;
@@ -189,7 +189,7 @@ fn metadata_checks_parent_storage_names_utf16_and_truncation() -> Result<()> {
     let data = info("dívé.fit", 10, EntryKind::File, 3);
     assert_eq!(ObjectInfo::decode(&data)?.name, "dívé.fit");
     for end in 0..data.len() {
-        assert!(ObjectInfo::decode(data.get(..end).ok_or_else(invalid)?).is_err());
+        assert!(ObjectInfo::decode(data.get(..end).ok_or_else(malformed)?).is_err());
     }
     for name in ["..", "a/b", "a\\b", "C:x", "nul\0x"] {
         assert!(ObjectInfo::decode(&info(name, 0, EntryKind::File, 0)).is_err());
@@ -197,7 +197,7 @@ fn metadata_checks_parent_storage_names_utf16_and_truncation() -> Result<()> {
     let mut invalid_utf16 = data.clone();
     invalid_utf16
         .get_mut(53..55)
-        .ok_or_else(invalid)?
+        .ok_or_else(malformed)?
         .copy_from_slice(&0xd800u16.to_le_bytes());
     assert!(ObjectInfo::decode(&invalid_utf16).is_err());
     for (offset, bytes) in [(0usize, 8u32.to_le_bytes()), (38, 1u32.to_le_bytes())] {
@@ -205,7 +205,7 @@ fn metadata_checks_parent_storage_names_utf16_and_truncation() -> Result<()> {
         let mut metadata = info("dive.fit", 0, EntryKind::File, 3);
         metadata
             .get_mut(offset..offset.saturating_add(4))
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&bytes);
         store.link.transaction(2, 0x1007, Some(ids(&[10])));
         store.link.transaction(3, 0x1008, Some(metadata));

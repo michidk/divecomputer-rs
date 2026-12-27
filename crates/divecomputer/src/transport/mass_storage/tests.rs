@@ -29,7 +29,7 @@ impl BulkTransfer for Link {
         let bytes = self.input.pop_front().ok_or(Error::Timeout)?;
         buffer
             .get_mut(..bytes.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&bytes);
         Ok(bytes.len())
     }
@@ -52,7 +52,7 @@ fn capacity_and_read_commands_follow_the_wire_layout() -> Result<()> {
     assert_eq!(disk.sector_size(), 512);
     disk.link.response(2, &[0x42; 512]);
     assert_eq!(run(disk.read_sector(0x800))?, vec![0x42; 512]);
-    let cbw = disk.link.writes.get(1).ok_or_else(invalid)?;
+    let cbw = disk.link.writes.get(1).ok_or_else(malformed)?;
     assert_eq!(cbw.len(), 31);
     assert_eq!(
         cbw.get(..15),
@@ -75,10 +75,10 @@ fn every_capacity_response_split_and_zero_length_packet_is_supported() -> Result
     for split in 1..stream.len() {
         let mut link = Link::default();
         link.input
-            .push_back(stream.get(..split).ok_or_else(invalid)?.to_vec());
+            .push_back(stream.get(..split).ok_or_else(malformed)?.to_vec());
         link.input.push_back(Vec::new());
         link.input
-            .push_back(stream.get(split..).ok_or_else(invalid)?.to_vec());
+            .push_back(stream.get(split..).ok_or_else(malformed)?.to_vec());
         let disk = run(ScsiDisk::open(link, NoDelay, 0, 64))?;
         assert_eq!(disk.sector_count(), 8);
     }
@@ -103,7 +103,7 @@ fn wrong_signature_tag_residue_status_and_surplus_bytes_poison_the_disk() -> Res
         if offset == 13 {
             csw.push(byte);
         } else {
-            *csw.get_mut(offset).ok_or_else(invalid)? = byte;
+            *csw.get_mut(offset).ok_or_else(malformed)? = byte;
         }
         disk.link.input.push_back(csw);
         assert!(run(disk.read_sector(0)).is_err());

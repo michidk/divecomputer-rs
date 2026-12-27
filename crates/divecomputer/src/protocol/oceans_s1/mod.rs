@@ -1,7 +1,8 @@
 //! Oceans S1 text commands and 512-byte XMODEM-CRC transfers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/oceans-s1.html).
+use crate::error::invalid;
 use crate::{
-    Error, Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive,
+    Result, bytes::Reader, checksum::CRC_16_XMODEM, dive::RawDive,
     transport::UnacknowledgedPacketLink,
 };
 use alloc::{
@@ -13,9 +14,6 @@ use alloc::{
 use core::{ops::ControlFlow, time::Duration};
 mod log;
 pub use log::{extract, parse};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Oceans S1: {message}"))
-}
 const TIMEOUT: Duration = Duration::from_secs(4);
 /// S1 UART service, from the vendor-app transport described in the specification.
 pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";

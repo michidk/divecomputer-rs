@@ -1,4 +1,5 @@
-use super::{Reader, Result, invalid};
+use super::{Reader, Result};
+use crate::error::invalid;
 use crate::{checksum::CRC_16_ARC, cobs, dive::RawDive, transport::PacketLink};
 use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};

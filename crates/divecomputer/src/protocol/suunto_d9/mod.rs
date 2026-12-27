@@ -2,8 +2,10 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/suunto-d9.html).
 // Ring arithmetic is bounded by validated 16-bit addresses and model ring sizes.
 #![allow(clippy::arithmetic_side_effects)]
-use crate::protocol::suunto_solution_eon::shared::{byte, bytes, invalid, read_exact, word};
+use crate::bytes::Reader;
+use crate::error::invalid;
 pub use crate::protocol::suunto_solution_eon::{Parity, SerialPort};
+use crate::transport::read_vec;
 use crate::{
     Error, Result,
     checksum::Xor8,
@@ -114,7 +116,7 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             if version.len() != 4 {
                 return Err(invalid("version payload length"));
             }
-            let model = Model::new(byte(&version, 0)?)?;
+            let model = Model::new(Reader::new(&version).u8(0)?)?;
             let v2 = matches!(model.code(), 0x10 | 0x11 | 0x13 | 0x14 | 0x15);
             if v2 != (link == Link::V2) || baud != if model.code() >= 0x19 { 115_200 } else { 9600 }
             {
@@ -124,7 +126,7 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 .read_memory(if model.code() >= 0x19 { 0x24 } else { 0x23 }, 8)
                 .await?;
             let mut serial = String::new();
-            for n in bytes(&data, 0, 4)? {
+            for n in Reader::new(&data).slice(0, 4)? {
                 if *n > 99 {
                     return Err(invalid("serial decimal group"));
                 }
@@ -134,9 +136,9 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 model,
                 firmware: u32::from_be_bytes([
                     0,
-                    byte(&version, 1)?,
-                    byte(&version, 2)?,
-                    byte(&version, 3)?,
+                    Reader::new(&version).u8(1)?,
+                    Reader::new(&version).u8(2)?,
+                    Reader::new(&version).u8(3)?,
                 ]),
                 serial,
             })
@@ -177,11 +179,11 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             let n = u8::try_from(n).map_err(|_| invalid("memory count"))?;
             let params = [hi, lo, n];
             let reply = self.exchange(5, &params).await?;
-            if reply.len() != usize::from(n) + 3 || bytes(&reply, 0, 3)? != params {
+            if reply.len() != usize::from(n) + 3 || Reader::new(&reply).slice(0, 3)? != params {
                 self.failed = true;
                 return Err(invalid("read address/count echo"));
             }
-            data.extend_from_slice(bytes(&reply, 3, usize::from(n))?);
+            data.extend_from_slice(Reader::new(&reply).slice(3, usize::from(n))?);
         }
         Ok(data)
     }
@@ -222,8 +224,8 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 incomplete = true;
                 continue;
             }
-            let data = bytes(&record, 4, size - 4)?.to_vec();
-            let fp = bytes(&data, model.fingerprint(), 7)?.to_vec();
+            let data = Reader::new(&record).slice(4, size - 4)?.to_vec();
+            let fp = Reader::new(&data).slice(model.fingerprint(), 7)?.to_vec();
             if fingerprint == Some(fp.as_slice()) || on_dive(RawDive::new(fp, data)).is_break() {
                 break;
             }
@@ -261,7 +263,9 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
         self.stream.set_rts(self.link == Link::V2).await?;
         self.stream.write(&request).await?;
         if self.link == Link::D9 {
-            if read_exact::<3000>(&mut self.stream, request.len()).await? != request {
+            if read_vec(&mut self.stream, request.len(), Duration::from_millis(3000)).await?
+                != request
+            {
                 return Err(invalid("command echo"));
             }
             self.stream.set_rts(true).await?;
@@ -274,12 +278,17 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 .await;
             self.stream.set_rts(false).await?;
         }
-        let mut reply = read_exact::<3000>(&mut self.stream, 3).await?;
-        let length = usize::from(u16::from_be_bytes([byte(&reply, 1)?, byte(&reply, 2)?]));
+        let mut reply = read_vec(&mut self.stream, 3, Duration::from_millis(3000)).await?;
+        let length = usize::from(u16::from_be_bytes([
+            Reader::new(&reply).u8(1)?,
+            Reader::new(&reply).u8(2)?,
+        ]));
         if length > 123 {
             return Err(invalid("reply payload exceeds memory packet"));
         }
-        reply.extend_from_slice(&read_exact::<3000>(&mut self.stream, length + 1).await?);
+        reply.extend_from_slice(
+            &read_vec(&mut self.stream, length + 1, Duration::from_millis(3000)).await?,
+        );
         let response = validate_reply(command, &reply)?.to_vec();
         self.failed = false;
         Ok(response)
@@ -290,11 +299,15 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
 /// Rejects malformed packets. The ambiguous copied `00 03` read-header alternative
 /// is deliberately rejected: this implementation requires payload-length framing.
 pub fn validate_reply(command: u8, reply: &[u8]) -> Result<&[u8]> {
-    let n = usize::from(u16::from_be_bytes([byte(reply, 1)?, byte(reply, 2)?]));
-    if byte(reply, 0)? != command || n + 4 != reply.len() || Xor8::of(reply).value() != 0 {
+    let reply_reader = Reader::new(reply);
+    let n = usize::from(u16::from_be_bytes([
+        reply_reader.u8(1)?,
+        reply_reader.u8(2)?,
+    ]));
+    if reply_reader.u8(0)? != command || n + 4 != reply.len() || Xor8::of(reply).value() != 0 {
         return Err(invalid("D9 response framing"));
     }
-    bytes(reply, 3, n)
+    reply_reader.slice(3, n)
 }
 struct Walk {
     model: Model,
@@ -304,10 +317,11 @@ struct Walk {
 }
 impl Walk {
     fn new(model: Model, h: &[u8]) -> Result<Self> {
-        let current = usize::from(word(h, 0)?);
-        let count = word(h, 2)?;
-        let following = usize::from(word(h, 4)?);
-        let begin = usize::from(word(h, 6)?);
+        let h_reader = Reader::new(h);
+        let current = usize::from(h_reader.u16_le(0)?);
+        let count = h_reader.u16_le(2)?;
+        let following = usize::from(h_reader.u16_le(4)?);
+        let begin = usize::from(h_reader.u16_le(6)?);
         let size = model.end() - 0x19a;
         if !(0x19a..model.end()).contains(&current) || !(0x19a..model.end()).contains(&following) {
             return Err(invalid("ring header pointer"));
@@ -336,8 +350,8 @@ impl Walk {
         Ok(n)
     }
     fn advance(&mut self, r: &[u8], n: usize) -> Result<bool> {
-        let prev = usize::from(word(r, 0)?);
-        let next = usize::from(word(r, 2)?);
+        let prev = usize::from(Reader::new(r).u16_le(0)?);
+        let next = usize::from(Reader::new(r).u16_le(2)?);
         if !(0x19a..self.model.end()).contains(&prev)
             || !(0x19a..self.model.end()).contains(&next)
             || (next != self.current && next != self.following)

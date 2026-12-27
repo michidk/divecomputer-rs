@@ -1,5 +1,9 @@
 //! Pure Atom2 parsing (spec: "Dive data format"). No transport or host clock.
-use super::{Model, bcd, byte, invalid, word, word_be};
+use super::Model;
+use crate::bytes::Reader;
+use crate::bytes::bcd;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     dive::{Deco, Dive, DiveMode, Event, EventKind, GasMix, Salinity, Sample, Tank, TankPressure},
@@ -45,20 +49,19 @@ pub fn parse_with_year(data: &[u8], model: Model, reference_year: i16) -> Result
 /// # Errors
 /// Invalid geometry, BCD/calendar values, truncated samples or more than one million samples.
 pub fn parse_i450t_freedive(data: &[u8]) -> Result<Dive> {
+    let reader = Reader::new(data);
     let profile = data
         .get(64..)
         .filter(|bytes| bytes.len() % 4 == 0)
         .ok_or_else(|| invalid("i450T freedive geometry"))?;
-    let start = jiff::civil::DateTime::new(
-        2000i16.saturating_add(i16::from(bcd(byte(data, 6)?)?)),
-        i8::try_from(byte(data, 7)? & 15).map_err(|_| invalid("i450T freedive month"))?,
-        i8::try_from(bcd(byte(data, 8)? & 0x3f)?).map_err(|_| invalid("i450T freedive day"))?,
-        i8::try_from(bcd(byte(data, 13)? & 0x1f)?).map_err(|_| invalid("i450T freedive hour"))?,
-        i8::try_from(bcd(byte(data, 12)? & 0x7f)?).map_err(|_| invalid("i450T freedive minute"))?,
+    let start = datetime(
+        2000i16.saturating_add(i16::from(bcd(reader.u8(6)?)?)),
+        reader.u8(7)? & 15,
+        bcd(reader.u8(8)? & 0x3f)?,
+        bcd(reader.u8(13)? & 0x1f)?,
+        bcd(reader.u8(12)? & 0x7f)?,
         0,
-        0,
-    )
-    .map_err(|_| invalid("i450T freedive calendar"))?;
+    )?;
     let mut dive = Dive::default();
     dive.start = Some(start);
     dive.mode = Some(DiveMode::Freedive);
@@ -70,7 +73,7 @@ pub fn parse_i450t_freedive(data: &[u8]) -> Result<Dive> {
         if raw.iter().all(|byte| *byte == 0xff) {
             continue;
         }
-        let depth = word(raw, 0)?;
+        let depth = Reader::new(raw).u16_le(0)?;
         maximum = Some(maximum.unwrap_or(0).max(depth));
         elapsed = elapsed
             .checked_add(Duration::from_secs(1))
@@ -129,7 +132,7 @@ fn decode(data: &[u8], model: Model, reference_year: Option<i16>) -> Result<Dive
     };
     let mut cursor = geometry.header;
     while cursor < end {
-        let kind = byte(data, cursor)?;
+        let kind = Reader::new(data).u8(cursor)?;
         let size = if !freedive && kind == 0xBB {
             16
         } else {
@@ -138,7 +141,7 @@ fn decode(data: &[u8], model: Model, reference_year: Option<i16>) -> Result<Dive
         let next = cursor
             .checked_add(size)
             .filter(|&next| next <= end)
-            .ok_or_else(|| invalid(&format!("truncated sample at {cursor:#x}")))?;
+            .ok_or_else(|| invalid(format!("truncated sample at {cursor:#x}")))?;
         let sample = data
             .get(cursor..next)
             .ok_or_else(|| invalid("sample bounds"))?;
@@ -150,7 +153,7 @@ fn decode(data: &[u8], model: Model, reference_year: Option<i16>) -> Result<Dive
         }
         if !freedive
             && decode_special(&mut dive, &mut state, sample, code, interval).map_err(|error| {
-                invalid(&format!(
+                invalid(format!(
                     "special sample at {:#x}: {error}",
                     cursor.saturating_sub(size)
                 ))
@@ -165,7 +168,9 @@ fn decode(data: &[u8], model: Model, reference_year: Option<i16>) -> Result<Dive
         let mut parsed = Sample::default();
         parsed.time = time;
         if freedive {
-            parsed.depth = Some(Depth::from_feet(f64::from(word(sample, 0)?) / 16.0));
+            parsed.depth = Some(Depth::from_feet(
+                f64::from(Reader::new(sample).u16_le(0)?) / 16.0,
+            ));
         } else {
             decode_sample(&mut dive, &mut parsed, &mut state, sample, code)?;
         }
@@ -184,13 +189,14 @@ fn sample_time(
     interval: Duration,
     state: &State,
 ) -> Result<Option<Duration>> {
+    let sample_reader = Reader::new(sample);
     let time = if !freedive && matches!(code, 0x4641 | 0x4743) {
-        let minutes = bcd(byte(sample, 0)?)?;
-        let seconds = bcd(byte(sample, 2)?)?;
+        let minutes = bcd(sample_reader.u8(0)?)?;
+        let seconds = bcd(sample_reader.u8(2)?)?;
         if minutes >= 60 || seconds >= 60 {
             return Err(invalid("absolute sample time"));
         }
-        let hours = bcd(byte(sample, 1)? & 0x0F)?;
+        let hours = bcd(sample_reader.u8(1)? & 0x0F)?;
         let absolute = Duration::from_secs(
             u64::from(hours)
                 .saturating_mul(3600)
@@ -225,23 +231,21 @@ fn decode_special(
     code: u16,
     interval: Duration,
 ) -> Result<bool> {
-    let kind = byte(sample, 0)?;
+    let sample_reader = Reader::new(sample);
+    let kind = sample_reader.u8(0)?;
     if kind == 0xAA {
         let (tank, pressure) = if matches!(code, 0x4347 | 0x4348) {
-            (1, word(sample, 6)? & 0x0FFF)
+            (1, sample_reader.u16_le(6)? & 0x0FFF)
         } else if matches!(code, 0x454C | 0x4557 | 0x455A | 0x4647 | 0x4742) {
-            (byte(sample, 1)? & 3, word(sample, 6)? & 0x0FFF)
+            (sample_reader.u8(1)? & 3, sample_reader.u16_le(6)? & 0x0FFF)
         } else {
             (
-                byte(sample, 1)? & 3,
-                (word_be(
-                    sample,
-                    if matches!(code, 0x4342 | 0x4257 | 0x4453) {
-                        3
-                    } else {
-                        4
-                    },
-                )? & 0x0FFF)
+                sample_reader.u8(1)? & 3,
+                (sample_reader.u16_be(if matches!(code, 0x4342 | 0x4257 | 0x4453) {
+                    3
+                } else {
+                    4
+                })? & 0x0FFF)
                     .saturating_mul(2),
             )
         };
@@ -283,7 +287,7 @@ fn decode_special(
 /// i770R captures use binary surface minutes/seconds; older formats use BCD.
 fn surface_interval(sample: &[u8], code: u16) -> Result<Duration> {
     let decode = |offset| {
-        let value = byte(sample, offset)?;
+        let value = Reader::new(sample).u8(offset)?;
         if code == 0x4651 {
             Ok(value)
         } else {
@@ -309,11 +313,12 @@ fn decode_header(
     geometry: Geometry,
     end: usize,
 ) -> Result<Dive> {
+    let reader = Reader::new(data);
     let code = model.code();
     let mut dive = Dive::default();
     dive.start = Some(
         date(data, geometry.date, reference_year)
-            .map_err(|error| invalid(&format!("header date: {error}")))?,
+            .map_err(|error| invalid(format!("header date: {error}")))?,
     );
     dive.device.model = Some(model.name().into());
     dive.device.brand = model.name().split_once(' ').map(|(brand, _)| brand.into());
@@ -321,7 +326,7 @@ fn decode_header(
     dive.mode = Some(mode);
     let freedive = mode == DiveMode::Freedive;
     if matches!(code, 0x454C | 0x4557 | 0x455A | 0x4651) {
-        dive.salinity = Some(if byte(data, 0x18)? & 0x80 != 0 {
+        dive.salinity = Some(if reader.u8(0x18)? & 0x80 != 0 {
             Salinity::Fresh
         } else {
             Salinity::Salt
@@ -329,27 +334,26 @@ fn decode_header(
     }
     if geometry.footer != 0 {
         dive.max_depth = Some(Depth::from_feet(
-            f64::from(word(data, end.saturating_add(4))? & 0x0FFF) / 16.0,
+            f64::from(reader.u16_le(end.saturating_add(4))? & 0x0FFF) / 16.0,
         ));
     } else {
-        dive.max_depth = Some(Depth::from_feet(f64::from(word(data, 4)?) / 16.0));
-        let seconds = u64::from(bcd(byte(data, 2)?)?)
-            .saturating_add(u64::from(bcd(byte(data, 3)?)?).saturating_mul(60));
+        dive.max_depth = Some(Depth::from_feet(f64::from(reader.u16_le(4)?) / 16.0));
+        let seconds = u64::from(bcd(reader.u8(2)?)?)
+            .saturating_add(u64::from(bcd(reader.u8(3)?)?).saturating_mul(60));
         dive.duration = Some(Duration::from_secs(seconds));
     }
     if code == 0x4651 {
         dive.duration = Some(Duration::from_secs(
-            u64::from(word(data, end)? & 0x7FFF).saturating_mul(60),
+            u64::from(reader.u16_le(end)? & 0x7FFF).saturating_mul(60),
         ));
-        dive.min_temperature = Some(Temperature::from_fahrenheit(f64::from(byte(
-            data,
-            end.saturating_add(6),
-        )?)));
+        dive.min_temperature = Some(Temperature::from_fahrenheit(f64::from(
+            reader.u8(end.saturating_add(6))?,
+        )));
     }
     let gas_count = if freedive {
         0
     } else if matches!(code, 0x454C | 0x4557 | 0x455A | 0x4647 | 0x4742) {
-        let flags = byte(data, 0x39)?;
+        let flags = reader.u8(0x39)?;
         if flags & 4 != 0 {
             1
         } else if flags & 8 != 0 {
@@ -363,15 +367,12 @@ fn decode_header(
         geometry.gases
     };
     for gas in 0..gas_count {
-        let oxygen = byte(
-            data,
-            geometry
-                .oxygen
-                .saturating_add(gas.saturating_mul(geometry.stride)),
-        )?;
+        let oxygen = reader.u8(geometry
+            .oxygen
+            .saturating_add(gas.saturating_mul(geometry.stride)))?;
         let oxygen = if oxygen == 0 { 21 } else { oxygen };
         let helium = if code == 0x4542 {
-            byte(data, 0x48usize.saturating_add(gas))?
+            reader.u8(0x48usize.saturating_add(gas))?
         } else {
             0
         };
@@ -403,14 +404,11 @@ impl State {
         };
         let pressure_present = !freedive && has_pressure(code);
         let initial_pressure = if pressure_present {
-            word(
-                data,
-                if matches!(code, 0x454C | 0x4557 | 0x455A) {
-                    header_sample.saturating_add(16)
-                } else {
-                    header_sample.saturating_add(2)
-                },
-            )?
+            Reader::new(data).u16_le(if matches!(code, 0x454C | 0x4557 | 0x455A) {
+                header_sample.saturating_add(16)
+            } else {
+                header_sample.saturating_add(2)
+            })?
         } else {
             10000
         };
@@ -423,7 +421,7 @@ impl State {
             },
             pressure: i32::from(initial_pressure),
             surface: Duration::ZERO,
-            temperature: i16::from(byte(data, header_sample.saturating_add(7))?),
+            temperature: i16::from(Reader::new(data).u8(header_sample.saturating_add(7))?),
         })
     }
 }
@@ -487,19 +485,20 @@ fn decode_temperature(
     sample: &[u8],
     code: u16,
 ) -> Result<()> {
+    let sample_reader = Reader::new(sample);
     let temperature = match code {
-        0x4250 | 0x4344 | 0x4345 | 0x4357 | 0x4441 => i16::from(byte(sample, 6)?),
+        0x4250 | 0x4344 | 0x4345 | 0x4357 | 0x4441 => i16::from(sample_reader.u8(6)?),
         0x434E | 0x4359 | 0x435A | 0x4446 | 0x4449 | 0x4451 | 0x445A | 0x454B | 0x4559 | 0x4641
         | 0x4646 | 0x4648 | 0x4649 | 0x464E | 0x4653 | 0x4654 | 0x4743 | 0x4745 | 0x4749
-        | 0x474B => i16::from(byte(sample, 3)?),
-        0x4450 | 0x4542 => i16::from(byte(sample, 1)?),
-        0x454E => i16::from(byte(sample, 7)?),
+        | 0x474B => i16::from(sample_reader.u8(3)?),
+        0x4450 | 0x4542 => i16::from(sample_reader.u8(1)?),
+        0x454E => i16::from(sample_reader.u8(7)?),
         0x454C | 0x4552 | 0x4557 | 0x455A | 0x4647 | 0x4651 | 0x4742 => {
-            i16::from(byte(sample, 11)?)
+            i16::from(sample_reader.u8(11)?)
         }
         0x4447 | 0x444C | 0x4452 | 0x4456 | 0x4457 | 0x4555 | 0x4556 => {
-            let s7 = byte(sample, 7)?;
-            let s5 = byte(sample, 5)?;
+            let s7 = sample_reader.u8(7)?;
+            let s5 = sample_reader.u8(5)?;
             i16::from(((s7 >> 4) & 0x0F) | ((s7 & 0x0C) << 2) | ((s5 & 0x0C) << 4))
         }
         _ => {
@@ -518,8 +517,8 @@ fn decode_temperature(
                         ),
                     )
                 };
-            let negative = (byte(sample, source)? & bit != 0) != invert;
-            let delta = i16::from((byte(sample, 7)? & 0x0C) >> 2);
+            let negative = (sample_reader.u8(source)? & bit != 0) != invert;
+            let delta = i16::from((sample_reader.u8(7)? & 0x0C) >> 2);
             let value = if negative {
                 state.temperature.checked_sub(delta)
             } else {
@@ -538,18 +537,20 @@ fn decode_temperature(
 }
 
 fn decode_deco(parsed: &mut Sample, sample: &[u8], code: u16) -> Result<()> {
+    let sample_reader = Reader::new(sample);
     let deco = match code {
-        0x454C | 0x4552 | 0x4557 | 0x455A | 0x4647 | 0x4651 | 0x4742 => {
-            Some(((byte(sample, 15)? >> 4) & 7, word(sample, 6)? & 0x03FF))
-        }
-        0x4441 | 0x444D => Some((byte(sample, 5)? >> 4, word(sample, 4)? & 0x0FFF)),
-        0x4542 => Some((byte(sample, 10)?, word(sample, 6)?)),
+        0x454C | 0x4552 | 0x4557 | 0x455A | 0x4647 | 0x4651 | 0x4742 => Some((
+            (sample_reader.u8(15)? >> 4) & 7,
+            sample_reader.u16_le(6)? & 0x03FF,
+        )),
+        0x4441 | 0x444D => Some((sample_reader.u8(5)? >> 4, sample_reader.u16_le(4)? & 0x0FFF)),
+        0x4542 => Some((sample_reader.u8(10)?, sample_reader.u16_le(6)?)),
         0x4443 | 0x4456 | 0x4555 | 0x4556 | 0x4642 | 0x4652 | 0x4655 | 0x4656 => {
-            Some((byte(sample, 5)? >> 4, word(sample, 4)? & 0x03FF))
+            Some((sample_reader.u8(5)? >> 4, sample_reader.u16_le(4)? & 0x03FF))
         }
         0x434E | 0x4449 | 0x4451 | 0x454B | 0x4559 | 0x4641 | 0x4646 | 0x4648 | 0x4649 | 0x464E
         | 0x4653 | 0x4654 | 0x4743 | 0x4745 | 0x4749 | 0x474B => {
-            Some((byte(sample, 7)? >> 4, word(sample, 6)? & 0x0FFF))
+            Some((sample_reader.u8(7)? >> 4, sample_reader.u16_le(6)? & 0x0FFF))
         }
         _ => None,
     };
@@ -569,7 +570,7 @@ fn decode_deco(parsed: &mut Sample, sample: &[u8], code: u16) -> Result<()> {
 
 fn sample_depth(sample: &[u8], code: u16) -> Result<Depth> {
     let depth = if code == 0x4250 {
-        f64::from(byte(sample, 3)?)
+        f64::from(Reader::new(sample).u8(3)?)
     } else {
         let offset = if matches!(
             code,
@@ -598,7 +599,7 @@ fn sample_depth(sample: &[u8], code: u16) -> Result<Depth> {
         } else {
             2
         };
-        f64::from(word(sample, offset)? & 0x0FFF) / 16.0
+        f64::from(Reader::new(sample).u16_le(offset)? & 0x0FFF) / 16.0
     };
     Ok(Depth::from_feet(depth))
 }
@@ -610,26 +611,27 @@ fn decode_sample(
     sample: &[u8],
     code: u16,
 ) -> Result<()> {
+    let sample_reader = Reader::new(sample);
     parsed.depth = Some(sample_depth(sample, code)?);
     decode_temperature(parsed, state, sample, code)?;
     if has_pressure(code) {
         let pressure = match code {
             0x434E | 0x4449 | 0x4451 | 0x454B | 0x4641 | 0x4743 | 0x474B => {
-                i32::from(word(sample, 10)? & 0x0FFF)
+                i32::from(sample_reader.u16_le(10)? & 0x0FFF)
             }
             0x4542 | 0x454C | 0x4552 | 0x4557 | 0x455A | 0x4647 | 0x4651 | 0x4742 => {
-                i32::from(word(sample, 4)?)
+                i32::from(sample_reader.u16_le(4)?)
             }
             0x4442 | 0x4447 | 0x444C | 0x444D | 0x4452 | 0x4456 | 0x4457 | 0x4546 | 0x4548
-            | 0x4555 | 0x4556 | 0x4642 | 0x4652 | 0x4655 | 0x4656 | 0x4658 => {
-                i32::from((u16::from(byte(sample, 0)? & 3) << 8) | u16::from(byte(sample, 1)?))
-                    .saturating_mul(5)
-            }
+            | 0x4555 | 0x4556 | 0x4642 | 0x4652 | 0x4655 | 0x4656 | 0x4658 => i32::from(
+                (u16::from(sample_reader.u8(0)? & 3) << 8) | u16::from(sample_reader.u8(1)?),
+            )
+            .saturating_mul(5),
             _ => {
                 if state.tank.is_some() {
                     state
                         .pressure
-                        .checked_sub(i32::from(byte(sample, 1)?))
+                        .checked_sub(i32::from(sample_reader.u8(1)?))
                         .filter(|&value| value >= 0)
                         .ok_or_else(|| invalid("delta pressure below zero"))?
                 } else {
@@ -650,24 +652,26 @@ fn decode_sample(
     decode_deco(parsed, sample, code)?;
     let remaining = match code {
         0x434E | 0x4449 | 0x4451 | 0x454B | 0x4552 | 0x4641 | 0x4651 | 0x4743 | 0x474B => {
-            Some(word(sample, 8)? & 0x01FF)
+            Some(sample_reader.u16_le(8)? & 0x01FF)
         }
         0x4443 | 0x4555 | 0x4556 | 0x4642 | 0x4652 | 0x4655 | 0x4656 => {
-            Some(word(sample, 6)? & 0x03FF)
+            Some(sample_reader.u16_le(6)? & 0x03FF)
         }
-        0x4456 => Some(word(sample, 6)? & 0x01FF),
+        0x4456 => Some(sample_reader.u16_le(6)? & 0x01FF),
         _ => None,
     };
     parsed.gas_time_remaining =
         remaining.map(|minutes| Duration::from_secs(u64::from(minutes).saturating_mul(60)));
-    if matches!(code, 0x434E | 0x4449 | 0x4451 | 0x454B | 0x474B) && byte(sample, 12)? & 0x80 != 0 {
+    if matches!(code, 0x434E | 0x4449 | 0x4451 | 0x454B | 0x474B)
+        && sample_reader.u8(12)? & 0x80 != 0
+    {
         dive.events.push(Event::new(
             parsed.time,
             EventKind::Bookmark { heading: None },
         ));
     }
     if code == 0x4542 {
-        let mix = byte(sample, 0)? & 7;
+        let mix = sample_reader.u8(0)? & 7;
         if mix != 0 {
             let index = usize::from(mix.saturating_sub(1));
             if index >= dive.gas_mixes.len() {
@@ -691,8 +695,8 @@ fn decode_sample(
 fn mode(data: &[u8], code: u16) -> Result<DiveMode> {
     let raw = match code {
         0x434D | 0x4543 | 0x4549 | 0x4550 | 0x4553 | 0x4554 => 2,
-        0x4258 | 0x444D | 0x4455 => (byte(data, 2)? >> 6) & 3,
-        0x4359 | 0x435A | 0x4450 => (byte(data, 1)? >> 5) & 3,
+        0x4258 | 0x444D | 0x4455 => (Reader::new(data).u8(2)? >> 6) & 3,
+        0x4359 | 0x435A | 0x4450 => (Reader::new(data).u8(1)? >> 5) & 3,
         _ => 0,
     };
     match raw {
@@ -704,12 +708,14 @@ fn mode(data: &[u8], code: u16) -> Result<DiveMode> {
 }
 fn interval(data: &[u8], code: u16, freedive: bool) -> Result<Duration> {
     if matches!(code, 0x4549 | 0x4554) {
-        return Ok(Duration::from_millis(match byte(data, 0x29)? & 3 {
-            0 => 250,
-            1 => 500,
-            2 => 1000,
-            _ => 2000,
-        }));
+        return Ok(Duration::from_millis(
+            match Reader::new(data).u8(0x29)? & 3 {
+                0 => 250,
+                1 => 500,
+                2 => 1000,
+                _ => 2000,
+            },
+        ));
     }
     if freedive {
         return Ok(Duration::from_secs(1));
@@ -722,15 +728,17 @@ fn interval(data: &[u8], code: u16, freedive: bool) -> Result<Duration> {
     } else {
         0x17
     };
-    Ok(Duration::from_secs(match byte(data, source)? & 3 {
-        0 => 2,
-        1 => 15,
-        2 => 30,
-        _ => 60,
-    }))
+    Ok(Duration::from_secs(
+        match Reader::new(data).u8(source)? & 3 {
+            0 => 2,
+            1 => 15,
+            2 => 30,
+            _ => 60,
+        },
+    ))
 }
 fn date(data: &[u8], format: u8, reference_year: Option<i16>) -> Result<jiff::civil::DateTime> {
-    let b = |offset| byte(data, offset);
+    let b = |offset| Reader::new(data).u8(offset);
     let (minute, raw_hour, day, month, year, pm) = match format {
         b'A' => (
             bcd(b(0)?)?,
@@ -805,16 +813,7 @@ fn date(data: &[u8], format: u8, reference_year: Option<i16>) -> Result<jiff::ci
             }
         }
     }
-    jiff::civil::DateTime::new(
-        year_full,
-        i8::try_from(month).map_err(|_| invalid("month range"))?,
-        i8::try_from(day).map_err(|_| invalid("day range"))?,
-        i8::try_from(hour).map_err(|_| invalid("hour range"))?,
-        i8::try_from(minute).map_err(|_| invalid("minute range"))?,
-        0,
-        0,
-    )
-    .map_err(|_| invalid("invalid calendar date"))
+    datetime(year_full, month, day, hour, minute, 0)
 }
 
 fn geometry(code: u16) -> Result<Geometry> {

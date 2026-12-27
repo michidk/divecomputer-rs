@@ -1,7 +1,9 @@
 //! Mares Genius segmented object uploads and CRC-protected profile parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mares-genius.html).
 #![allow(async_fn_in_trait)]
-use crate::protocol::mares_iconhd::wire::{Mode, SessionLink, byte, dword, field, invalid, word};
+use crate::bytes::Reader;
+use crate::error::invalid;
+use crate::protocol::mares_iconhd::wire::{Mode, SessionLink};
 use crate::{
     Error, Result,
     dive::RawDive,
@@ -195,7 +197,7 @@ impl<L: ObjectTransport> Session<L> {
             return Err(invalid("object init length"));
         }
         Self::check_echo(&init, index, sub)?;
-        let code = byte(&init, 0)?;
+        let code = Reader::new(&init).u8(0)?;
         if code == 0x80 {
             return abort(&init, sub);
         }
@@ -214,7 +216,8 @@ impl<L: ObjectTransport> Session<L> {
         if code != 0x41 {
             return Err(invalid("object init command specifier"));
         }
-        let size = usize::try_from(dword(&init, 4)?).map_err(|_| invalid("object length"))?;
+        let size =
+            usize::try_from(Reader::new(&init).u32_le(4)?).map_err(|_| invalid("object length"))?;
         if size > self.max_object || expected.is_some_and(|n| n != size) {
             return Err(invalid("object size limit/expected mismatch"));
         }
@@ -239,7 +242,7 @@ impl<L: ObjectTransport> Session<L> {
                 Self::check_echo(&reply, index, sub)?;
                 return abort(&reply, sub);
             }
-            let header = byte(&reply, 0)?;
+            let header = Reader::new(&reply).u8(0)?;
             if header >> 4 != toggle || header & 0x0e != 0 {
                 return Err(invalid("segment toggle/reserved bits"));
             }
@@ -256,7 +259,10 @@ impl<L: ObjectTransport> Session<L> {
         Ok(Some(output))
     }
     fn check_echo(data: &[u8], index: u16, sub: u8) -> Result<()> {
-        if data.len() != 16 || word(data, 1)? != index || byte(data, 3)? != sub {
+        if data.len() != 16
+            || Reader::new(data).u16_le(1)? != index
+            || Reader::new(data).u8(3)? != sub
+        {
             return Err(invalid("object echo mismatch"));
         }
         Ok(())
@@ -280,7 +286,7 @@ impl<L: ObjectTransport> Session<L> {
             .object(0x2008, 1, Some(2))
             .await?
             .ok_or_else(|| invalid("missing dive count"))?;
-        let count = word(&count, 0)?;
+        let count = Reader::new(&count).u16_le(0)?;
         if count > 1024 {
             return Err(invalid("dive count exceeds documented 1024 limit"));
         }
@@ -296,7 +302,7 @@ impl<L: ObjectTransport> Session<L> {
                 .object(index, 2, None)
                 .await?
                 .ok_or_else(|| invalid("missing dive header"))?;
-            let fp = field::<4>(&header, 8)?.to_vec();
+            let fp = Reader::new(&header).field::<4>(8)?.to_vec();
             if fingerprint == Some(fp.as_slice()) {
                 break;
             }
@@ -318,7 +324,7 @@ fn abort(data: &[u8], sub: u8) -> Result<Option<Vec<u8>>> {
     if data.len() != 16 {
         return Err(invalid("abort length"));
     }
-    if sub == 3 && dword(data, 4)? == 0x0800_0020 {
+    if sub == 3 && Reader::new(data).u32_le(4)? == 0x0800_0020 {
         Ok(None)
     } else {
         Err(invalid("object upload aborted"))

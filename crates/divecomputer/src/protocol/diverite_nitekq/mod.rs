@@ -2,23 +2,22 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/diverite-nitekq.html).
 // Memory ranges are checked before arithmetic; profile cursors remain within 32 KiB.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     dive::{Dive, DiveMode, Event, EventKind, GasMix, RawDive, Sample},
     ring::Ring,
     transport::{Clock, SerialControl, SerialSettings, read_exact},
     units::{Depth, GasFraction, Pressure},
 };
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
 const MEMORY_SIZE: usize = 32768;
 const RING_START: u32 = 0x3e8;
 const RING_END: u32 = 0x8000;
 const TIMEOUT: Duration = Duration::from_secs(1);
-fn invalid(s: &str) -> Error {
-    Error::Protocol(format!("NiTek Q: {s}"))
-}
 /// Device's complete handshake block. Bytes not understood stay available.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
@@ -204,18 +203,14 @@ pub fn parse(data: &[u8]) -> Result<Dive> {
     let mut dive = Dive::default();
     dive.device.brand = Some("Dive Rite".into());
     dive.device.model = Some("NiTek Q".into());
-    dive.start = Some(
-        jiff::civil::DateTime::new(
-            2000 + i16::from(r.u8(0)?),
-            cv(1)?,
-            cv(2)?,
-            cv(3)?,
-            cv(4)?,
-            cv(5)?,
-            0,
-        )
-        .map_err(|_| invalid("local date"))?,
-    );
+    dive.start = Some(datetime(
+        2000 + i16::from(r.u8(0)?),
+        cv(1)?,
+        cv(2)?,
+        cv(3)?,
+        cv(4)?,
+        cv(5)?,
+    )?);
     let mut p = 6;
     let mut settings = None;
     let mut cc = None;

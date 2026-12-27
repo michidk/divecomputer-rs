@@ -1,7 +1,10 @@
 use super::{
     Record,
-    shared::{self, byte, bytes, invalid, word},
+    shared::{self},
 };
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     checksum::CRC_16_IBM_3740,
@@ -113,17 +116,19 @@ pub fn parse(record: &Record) -> Result<Dive> {
     let v = identity.format;
     let l = layout(v, mode)?;
     let data = record.dive.data();
-    let header = bytes(data, 0, l.header)?;
-    if CRC_16_IBM_3740.checksum(bytes(header, 0, l.header - 2)?) != word(header, l.header - 2)? {
+    let header = Reader::new(data).slice(0, l.header)?;
+    if CRC_16_IBM_3740.checksum(Reader::new(header).slice(0, l.header - 2)?)
+        != Reader::new(header).u16_le(l.header - 2)?
+    {
         return Err(invalid("Goa log header CRC"));
     }
-    if word(data, 0)? != record.entry.number
-        || bytes(data, l.date, 6)? != record.entry.fingerprint
+    if Reader::new(data).u16_le(0)? != record.entry.number
+        || Reader::new(data).slice(l.date, 6)? != record.entry.fingerprint
         || record.dive.fingerprint() != record.entry.fingerprint
     {
         return Err(invalid("Goa record context mismatch"));
     }
-    let count = usize::from(word(data, l.count)?);
+    let count = usize::from(Reader::new(data).u16_le(l.count)?);
     let sample_bytes = count
         .checked_mul(2)
         .ok_or_else(|| invalid("sample size overflow"))?;
@@ -142,28 +147,37 @@ pub fn parse(record: &Record) -> Result<Dive> {
         3 => DiveMode::Gauge,
         _ => DiveMode::Freedive,
     });
-    dive.start = Some(shared::date(
-        word(data, l.date)?,
-        byte(data, l.date + 2)?,
-        byte(data, l.date + 3)?,
-        byte(data, l.date + 4)?,
-        byte(data, l.date + 5)?,
+    dive.start = Some(datetime(
+        Reader::new(data).u16_le(l.date)?,
+        Reader::new(data).u8(l.date + 2)?,
+        Reader::new(data).u8(l.date + 3)?,
+        Reader::new(data).u8(l.date + 4)?,
+        Reader::new(data).u8(l.date + 5)?,
+        0,
     )?);
     if !(mode == 2 && v < 4) {
-        dive.duration = Some(Duration::from_secs(u64::from(word(data, l.duration)?)));
+        dive.duration = Some(Duration::from_secs(u64::from(
+            Reader::new(data).u16_le(l.duration)?,
+        )));
     }
-    dive.max_depth = Some(Depth::from_metres(f64::from(word(data, l.max)?) / 10.0));
+    dive.max_depth = Some(Depth::from_metres(
+        f64::from(Reader::new(data).u16_le(l.max)?) / 10.0,
+    ));
     if let Some(at) = l.avg {
-        dive.avg_depth = Some(Depth::from_metres(f64::from(word(data, at)?) / 10.0));
+        dive.avg_depth = Some(Depth::from_metres(
+            f64::from(Reader::new(data).u16_le(at)?) / 10.0,
+        ));
     }
     // Header temperature is unsigned in the main table but sign is disputed.
     // Preserve it in raw bytes rather than silently selecting a sign convention.
-    let _raw_temperature = word(data, l.temp)?;
+    let _raw_temperature = Reader::new(data).u16_le(l.temp)?;
     if let Some(at) = l.pressure {
-        dive.surface_pressure = Some(Pressure::from_millibar(f64::from(word(data, at)?)));
+        dive.surface_pressure = Some(Pressure::from_millibar(f64::from(
+            Reader::new(data).u16_le(at)?,
+        )));
     }
     for at in l.gases {
-        let oxygen = byte(data, at + 1)?;
+        let oxygen = Reader::new(data).u8(at + 1)?;
         if oxygen == 0 {
             break;
         }
@@ -182,7 +196,7 @@ fn parse_samples(
     sample_bytes: usize,
 ) -> Result<()> {
     let interval = if let Some(at) = l.rate {
-        match byte(data, at)? {
+        match Reader::new(data).u8(at)? {
             1 => 500,
             2 => 1000,
             3 => 2000,
@@ -197,8 +211,11 @@ fn parse_samples(
     let mut elapsed = 0u64;
     let mut previous = None;
     let mut temperature = None;
-    for raw in bytes(data, l.header, sample_bytes)?.chunks_exact(2) {
-        let w = word(raw, 0)?;
+    for raw in Reader::new(data)
+        .slice(l.header, sample_bytes)?
+        .chunks_exact(2)
+    {
+        let w = Reader::new(raw).u16_le(0)?;
         let kind = w & 3;
         let value = w >> 2;
         if kind == 3 {

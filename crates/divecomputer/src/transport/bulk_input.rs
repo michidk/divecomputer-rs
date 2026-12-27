@@ -4,8 +4,8 @@ use crate::{
     transport::{BulkTransfer, MonotonicClock},
 };
 use core::time::Duration;
-fn invalid() -> Error {
-    Error::Protocol("USB bulk input bounds".into())
+fn malformed() -> Error {
+    crate::error::invalid("USB bulk input bounds")
 }
 pub(crate) struct BulkInput {
     packet_size: usize,
@@ -15,7 +15,7 @@ pub(crate) struct BulkInput {
 impl BulkInput {
     pub(crate) fn new(packet_size: usize) -> Result<Self> {
         if !(1..=1024).contains(&packet_size) {
-            return Err(invalid());
+            return Err(malformed());
         }
         Ok(Self {
             packet_size,
@@ -40,26 +40,26 @@ impl BulkInput {
             if wait.is_zero() {
                 return Err(Error::Timeout);
             }
-            let tail = self.pending.get(self.offset..).ok_or_else(invalid)?;
+            let tail = self.pending.get(self.offset..).ok_or_else(malformed)?;
             if tail.is_empty() {
                 self.pending = vec![0; self.packet_size];
                 let size = link.read_bulk(&mut self.pending, wait).await?;
                 if size > self.pending.len() {
-                    return Err(invalid());
+                    return Err(malformed());
                 }
                 self.pending.truncate(size);
                 self.offset = 0;
                 if size == 0 {
-                    empty = empty.checked_add(1).ok_or_else(invalid)?;
+                    empty = empty.checked_add(1).ok_or_else(malformed)?;
                     if empty > 32 {
-                        return Err(invalid());
+                        return Err(malformed());
                     }
                 }
                 continue;
             }
             let size = tail.len().min(count.saturating_sub(data.len()));
-            data.extend_from_slice(tail.get(..size).ok_or_else(invalid)?);
-            self.offset = self.offset.checked_add(size).ok_or_else(invalid)?;
+            data.extend_from_slice(tail.get(..size).ok_or_else(malformed)?);
+            self.offset = self.offset.checked_add(size).ok_or_else(malformed)?;
         }
         Ok(data)
     }

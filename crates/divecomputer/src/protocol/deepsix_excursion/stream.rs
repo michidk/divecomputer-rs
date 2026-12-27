@@ -1,5 +1,5 @@
 //! Complete Deep Six frames over transparent BLE/UART notification bytes.
-use super::invalid;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     checksum::Sum8,

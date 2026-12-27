@@ -6,11 +6,12 @@
 //! Where the two differ only in where a field lives or how it is scaled, the difference
 //! is a [`Layout`] table, not separate code.
 
+use crate::error::invalid;
 use alloc::{format, string::String, vec, vec::Vec};
 use core::time::Duration;
 
 use crate::{
-    Error, Result,
+    Result,
     dive::{
         Deco, DecoModel, Dive, DiveMode, Event, EventKind, GasMix, GasUsage, Location, Salinity,
         Sample, Tank, TankPressure,
@@ -316,7 +317,7 @@ impl<'a> Fields<'a> {
 
     fn require<const N: usize>(self, offset: usize, field: &str) -> Result<[u8; N]> {
         self.get(offset).ok_or_else(|| {
-            Error::Protocol(format!(
+            invalid(format!(
                 "Shearwater log: {field} at byte {} is past the end",
                 self.base.saturating_add(offset)
             ))
@@ -388,7 +389,7 @@ pub fn parse(data: &[u8]) -> Result<Dive> {
 impl<'a> Log<'a> {
     fn block(data: &'a [u8]) -> Result<Self> {
         let (header, rest) = data.split_at_checked(BLOCK_SIZE).ok_or_else(|| {
-            Error::Protocol(format!(
+            invalid(format!(
                 "Shearwater log: {} bytes is shorter than an opening block",
                 data.len()
             ))
@@ -400,7 +401,7 @@ impl<'a> Log<'a> {
         let (samples, closing) = rest
             .split_last_chunk::<BLOCK_SIZE>()
             .filter(|(_, closing)| closing.starts_with(&MARKER_CLOSING))
-            .ok_or_else(|| Error::Protocol("Shearwater log: no closing block (FF FE)".into()))?;
+            .ok_or_else(|| invalid("no closing block (FF FE)"))?;
         let final_record =
             final_record.map(|bytes| Fields::new(bytes, data.len().saturating_sub(BLOCK_SIZE)));
         let model = final_record
@@ -413,7 +414,7 @@ impl<'a> Log<'a> {
             PETREL_SAMPLE_SIZE
         };
         if !samples.chunks_exact(size).remainder().is_empty() {
-            return Err(Error::Protocol(format!(
+            return Err(invalid(format!(
                 "Shearwater log: {} sample bytes are not a multiple of {size}",
                 samples.len()
             )));
@@ -431,7 +432,7 @@ impl<'a> Log<'a> {
     fn native(data: &'a [u8]) -> Result<Self> {
         let records = data.chunks_exact(RECORD_SIZE);
         if !records.remainder().is_empty() {
-            return Err(Error::Protocol(format!(
+            return Err(invalid(format!(
                 "Shearwater log: {} bytes is not a whole number of 32-byte records",
                 data.len()
             )));
@@ -467,7 +468,7 @@ impl<'a> Log<'a> {
             }
         }
         let missing = |which| {
-            Error::Protocol(format!(
+            invalid(format!(
                 "Shearwater log: {which} records 0-4 are not all present"
             ))
         };
@@ -592,9 +593,7 @@ impl<'a> Log<'a> {
             return Ok(DEFAULT_INTERVAL);
         }
         match self.header().u16(SAMPLE_INTERVAL, "sample interval")? {
-            0 => Err(Error::Protocol(
-                "Shearwater log: sample interval is 0".into(),
-            )),
+            0 => Err(invalid("sample interval is 0")),
             ms => Ok(Duration::from_millis(u64::from(ms))),
         }
     }
@@ -966,11 +965,12 @@ impl<'c> Walk<'c> {
 
     /// The time of the next sample: *k* × interval for sample *k* counting from 1.
     fn next_time(&mut self, base: usize) -> Result<Duration> {
-        self.count = self.count.checked_add(1).ok_or_else(|| {
-            Error::Protocol(format!("Shearwater log: too many samples at byte {base}"))
-        })?;
+        self.count = self
+            .count
+            .checked_add(1)
+            .ok_or_else(|| invalid(format!("too many samples at byte {base}")))?;
         self.interval.checked_mul(self.count).ok_or_else(|| {
-            Error::Protocol(format!(
+            invalid(format!(
                 "Shearwater log: sample time overflows at byte {base}"
             ))
         })
@@ -1215,6 +1215,7 @@ fn name(bytes: [u8; 2]) -> Option<String> {
 )]
 mod tests {
     use super::*;
+    use crate::Error;
 
     /// A 32-byte native record of type `kind` with `fields` at their record offsets.
     fn record(kind: u8, fields: &[(usize, &[u8])]) -> Vec<u8> {

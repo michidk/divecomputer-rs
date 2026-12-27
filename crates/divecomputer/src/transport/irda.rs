@@ -3,6 +3,7 @@
 //! capacity. These adapters do not infer a USB identity.
 //! Bulk timeouts must leave the underlying input reusable, as native USB does.
 //! The current `WebUSB` backend closes on timeout and cannot perform idle discovery.
+use crate::error::invalid;
 use crate::{
     Error, Result,
     irda::link::Physical,
@@ -66,11 +67,11 @@ impl<L, C> ClassBridge<L, C> {
         if !(66..=4096).contains(&maximum) || !(1..=1024).contains(&packet_size) {
             return Err(Error::Unsupported("IrDA USB frame or packet size"));
         }
-        let size = maximum.checked_add(header.length()).ok_or_else(invalid)?;
+        let size = maximum.checked_add(header.length()).ok_or_else(malformed)?;
         let allocation = size
             .div_ceil(packet_size)
             .checked_mul(packet_size)
-            .ok_or_else(invalid)?;
+            .ok_or_else(malformed)?;
         Ok(Self {
             link,
             clock,
@@ -96,8 +97,8 @@ impl<L, C> ClassBridge<L, C> {
         }
     }
 }
-fn invalid() -> Error {
-    Error::Protocol("IrDA USB bridge header or frame length".into())
+fn malformed() -> Error {
+    invalid("IrDA USB bridge header or frame length")
 }
 fn speed(baud: u32) -> Result<u8> {
     match baud {
@@ -178,11 +179,11 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> PacketLink for ClassBridge<
     async fn send(&mut self, frame: &[u8]) -> Result<()> {
         self.ready()?;
         if !(2..=self.maximum).contains(&frame.len()) {
-            return Err(invalid());
+            return Err(malformed());
         }
         let mut data = vec![0; self.header.length()];
         if self.header == Header::Stir421xExperimental && self.baud == 115_200 {
-            *data.get_mut(2).ok_or_else(invalid)? = 4;
+            *data.get_mut(2).ok_or_else(malformed)? = 4;
         }
         data.extend(frame);
         self.state = State::Interrupted;
@@ -192,7 +193,11 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> PacketLink for ClassBridge<
     }
     async fn receive(&mut self, timeout: Duration) -> Result<Vec<u8>> {
         self.ready()?;
-        let deadline = self.clock.now()?.checked_add(timeout).ok_or_else(invalid)?;
+        let deadline = self
+            .clock
+            .now()?
+            .checked_add(timeout)
+            .ok_or_else(malformed)?;
         let mut raw = vec![0; self.allocation];
         for _ in 0..64 {
             let wait = deadline.saturating_sub(self.clock.now()?);
@@ -208,14 +213,14 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> PacketLink for ClassBridge<
                 }
                 Err(e) => return Err(e),
             };
-            let packet = raw.get(..count).ok_or_else(invalid)?;
+            let packet = raw.get(..count).ok_or_else(malformed)?;
             if packet.is_empty() {
                 self.state = State::Ready;
                 continue;
             }
-            let frame = packet.get(self.header.length()..).ok_or_else(invalid)?;
+            let frame = packet.get(self.header.length()..).ok_or_else(malformed)?;
             if frame.len() > self.maximum || frame.len() == 1 {
-                return Err(invalid());
+                return Err(malformed());
             }
             self.state = State::Ready;
             if !frame.is_empty() {
@@ -223,7 +228,7 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> PacketLink for ClassBridge<
             }
         }
         self.state = State::Interrupted;
-        Err(invalid())
+        Err(malformed())
     }
     async fn purge(&mut self) -> Result<()> {
         self.ready()?;
@@ -240,11 +245,11 @@ impl<L: BulkTransfer + BulkWrite, C: MonotonicClock> PacketLink for ClassBridge<
                     return Ok(());
                 }
                 Ok(count) if count <= raw.len() => {}
-                Ok(_) => return Err(invalid()),
+                Ok(_) => return Err(malformed()),
                 Err(e) => return Err(e),
             }
         }
-        Err(Error::Protocol("IrDA USB purge did not become idle".into()))
+        Err(invalid("IrDA USB purge did not become idle"))
     }
 }
 

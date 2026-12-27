@@ -2,9 +2,10 @@
 //! ([spec](https://michidk.github.io/divecomputer-rs/spec/families/shearwater.html#compression)):
 //! 9-bit zero-run codes per block, then a 32-byte XOR delta over the whole output.
 
+use crate::error::invalid;
 use alloc::{format, vec::Vec};
 
-use crate::{Error, Result};
+use crate::Result;
 
 /// Distance of the XOR delta: each 32-byte record is stored relative to the one before.
 const DELTA_STRIDE: usize = 32;
@@ -21,7 +22,7 @@ pub(crate) enum Stream {
 /// Decodes the 9-bit zero-run codes of one block and appends the output to `out`.
 pub(crate) fn decode_zero_runs(block: &[u8], out: &mut Vec<u8>) -> Result<Stream> {
     if block.len().checked_mul(8).is_none_or(|bits| bits % 9 != 0) {
-        return Err(Error::Protocol(format!(
+        return Err(invalid(format!(
             "compressed block of {} bytes is not a whole number of 9-bit codes",
             block.len()
         )));

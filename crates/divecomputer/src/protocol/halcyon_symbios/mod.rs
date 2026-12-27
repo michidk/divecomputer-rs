@@ -2,6 +2,7 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/halcyon-symbios.html>.
 //! The caller enables notifications and negotiates complete protocol packets.
 mod log;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -9,12 +10,9 @@ use crate::{
     dive::RawDive,
     transport::{Clock, PacketLink},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 pub use log::parse;
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Symbios: {message}"))
-}
 /// Documented GATT service.
 pub const SERVICE_UUID: &str = "00000001-8c3b-4f2c-a59e-8c08224f3253";
 /// Device-to-host notification characteristic.

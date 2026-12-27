@@ -3,11 +3,15 @@
 // All arithmetic operates on fixed memory sizes or bounded byte fields.
 #![allow(clippy::arithmetic_side_effects)]
 pub(crate) mod shared;
+use crate::bytes::Reader;
+use crate::error::invalid;
+use crate::transport::read_vec;
 use crate::{Result, checksum::Sum8, dive::RawDive, transport::Clock};
 use alloc::{vec, vec::Vec};
 use core::ops::ControlFlow;
+use core::time::Duration;
+use shared::ring;
 pub use shared::{Parity, SerialPort};
-use shared::{byte, bytes, invalid, read_exact, ring};
 pub(crate) mod parser;
 pub use parser::parse;
 /// Explicit family selection: these devices do not identify their model.
@@ -63,9 +67,9 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
         let data = match self.model {
             Model::Eon => {
                 self.stream.write(&[0x50]).await?;
-                let reply = read_exact::<1000>(&mut self.stream, 2305).await?;
-                let data = bytes(&reply, 0, 2304)?;
-                if Sum8::of(data).value() != byte(&reply, 2304)? {
+                let reply = read_vec(&mut self.stream, 2305, Duration::from_millis(1000)).await?;
+                let data = Reader::new(&reply).slice(0, 2304)?;
+                if Sum8::of(data).value() != Reader::new(&reply).u8(2304)? {
                     return Err(invalid("Eon sum8"));
                 }
                 data.to_vec()
@@ -76,11 +80,11 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 self.stream.write(&[0x4d, 1, 1]).await?;
                 let mut data = vec![0];
                 for address in 1..=255u8 {
-                    let reply = read_exact::<1000>(&mut self.stream, 3).await?;
-                    if byte(&reply, 0)? != 1 || byte(&reply, 1)? != address {
+                    let reply = read_vec(&mut self.stream, 3, Duration::from_millis(1000)).await?;
+                    if Reader::new(&reply).u8(0)? != 1 || Reader::new(&reply).u8(1)? != address {
                         return Err(invalid("Solution address announcement"));
                     }
-                    let value = byte(&reply, 2)?;
+                    let value = Reader::new(&reply).u8(2)?;
                     self.stream.write(&[address]).await?;
                     expect(&mut self.stream, &[value]).await?;
                     self.stream.write(&[0x0d]).await?;
@@ -124,7 +128,7 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
     }
 }
 async fn expect(s: &mut impl SerialPort, want: &[u8]) -> Result<()> {
-    if read_exact::<1000>(s, want.len()).await? != want {
+    if read_vec(s, want.len(), Duration::from_millis(1000)).await? != want {
         return Err(invalid("Solution dialogue mismatch"));
     }
     Ok(())
@@ -141,6 +145,7 @@ fn validate_fingerprint(model: Model, fp: Option<&[u8]>) -> Result<()> {
 /// Rejects wrong image sizes, missing/multiple markers, invalid pointers/fingerprints
 /// and truncated records. Unknown header bytes are preserved.
 pub fn extract(model: Model, image: &[u8], fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>> {
+    let image_reader = Reader::new(image);
     validate_fingerprint(model, fingerprint)?;
     let (start, end) = match model {
         Model::Solution => (0x20, 0x100),
@@ -149,7 +154,8 @@ pub fn extract(model: Model, image: &[u8], fingerprint: Option<&[u8]>) -> Result
     if image.len() != end {
         return Err(invalid("memory image size"));
     }
-    let markers: Vec<_> = bytes(image, start, end - start)?
+    let markers: Vec<_> = image_reader
+        .slice(start, end - start)?
         .iter()
         .enumerate()
         .filter_map(|(i, b)| (*b == 0x82).then_some(start + i))
@@ -158,7 +164,7 @@ pub fn extract(model: Model, image: &[u8], fingerprint: Option<&[u8]>) -> Result
         return Err(invalid("expected one ring end marker"));
     }
     let eop = *markers.first().ok_or_else(|| invalid("ring marker"))?;
-    if model == Model::Solution && usize::from(byte(image, 0x18)?) != eop {
+    if model == Model::Solution && usize::from(image_reader.u8(0x18)?) != eop {
         return Err(invalid("Solution end pointer"));
     }
     let size = end - start;
@@ -168,7 +174,7 @@ pub fn extract(model: Model, image: &[u8], fingerprint: Option<&[u8]>) -> Result
         for step in 1..size {
             let cur = start + (eop - start + size - step) % size;
             let before = start + (cur - start + size - 3) % size;
-            if byte(image, before)? == 0x80 {
+            if image_reader.u8(before)? == 0x80 {
                 let n = (previous + size - cur) % size;
                 let data = ring(image, start, end, cur, n)?;
                 // 80 can also occur in the nitrox flag or other header bytes.
@@ -177,7 +183,7 @@ pub fn extract(model: Model, image: &[u8], fingerprint: Option<&[u8]>) -> Result
                 if parse(Model::Eon, &data).is_err() {
                     continue;
                 }
-                let fp = bytes(&data, 6, 5)?;
+                let fp = Reader::new(&data).slice(6, 5)?;
                 if Some(fp) == fingerprint {
                     break;
                 }
@@ -189,11 +195,11 @@ pub fn extract(model: Model, image: &[u8], fingerprint: Option<&[u8]>) -> Result
         let mut accumulated = Vec::new();
         for step in 1..size {
             let cur = start + (eop - start + step) % size;
-            accumulated.push(byte(image, cur)?);
+            accumulated.push(image_reader.u8(cur)?);
             let ahead = start + (cur - start + 2) % size;
-            if byte(image, ahead)? == 0x80 {
+            if image_reader.u8(ahead)? == 0x80 {
                 accumulated.reverse();
-                bytes(&accumulated, 0, 5)?;
+                Reader::new(&accumulated).slice(0, 5)?;
                 out.push(RawDive::new(Vec::new(), core::mem::take(&mut accumulated)));
             }
         }

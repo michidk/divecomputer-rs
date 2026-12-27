@@ -1,6 +1,7 @@
 //! `ReefNet` Sensus serial sessions and pure record parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/reefnet-sensus.html).
 
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -8,7 +9,7 @@ use crate::{
     dive::RawDive,
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 
 mod log;
@@ -73,9 +74,6 @@ pub struct Session<S, C> {
     state: State,
 }
 
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Sensus: {message}"))
-}
 const TIMEOUT: Duration = Duration::from_secs(3);
 
 fn check_crc(data: &[u8]) -> Result<()> {

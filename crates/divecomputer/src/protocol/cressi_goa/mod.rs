@@ -5,6 +5,10 @@
 // Keep the Rust 1.85 MSRV; the suggested replacements require newer Rust.
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
+use crate::transport::read_vec;
 use crate::{
     Error, Result,
     checksum::CRC_16_XMODEM,
@@ -17,7 +21,6 @@ mod parser;
 pub(crate) mod shared;
 pub use crate::transport::SerialControl as SerialPort;
 pub use parser::parse;
-use shared::{byte, bytes, invalid, word};
 // Serial command bytes from Commands / Serial frame.
 const CMD_IDENTITY: u8 = 0x00;
 const CMD_SET_CLOCK: u8 = 0x13;
@@ -53,16 +56,17 @@ impl Identity {
     ///
     /// Returns unsupported for unknown models or versions, or a protocol error for malformed identity bytes.
     pub fn parse(raw: &[u8]) -> Result<Self> {
+        let raw_reader = Reader::new(raw);
         if !matches!(raw.len(), 9 | 11) {
             return Err(invalid("Goa identity length"));
         }
-        let model = byte(raw, 4)?;
+        let model = raw_reader.u8(4)?;
         if !matches!(model, 1..=6 | 9 | 10) {
             return Err(Error::Unsupported("Cressi Goa model"));
         }
-        let firmware = word(raw, 5)?;
+        let firmware = raw_reader.u16_le(5)?;
         let format = if raw.len() == 11 {
-            word(raw, 9)?
+            raw_reader.u16_le(9)?
         } else {
             match firmware {
                 100..=110 => 3,
@@ -80,10 +84,10 @@ impl Identity {
         Ok(Self {
             raw: raw.to_vec(),
             serial: u32::from_le_bytes([
-                byte(raw, 0)?,
-                byte(raw, 1)?,
-                byte(raw, 2)?,
-                byte(raw, 3)?,
+                raw_reader.u8(0)?,
+                raw_reader.u8(1)?,
+                raw_reader.u8(2)?,
+                raw_reader.u8(3)?,
             ]),
             model,
             firmware,
@@ -126,7 +130,7 @@ pub fn encode(command: u8, args: &[u8]) -> Result<Vec<u8>> {
         command
     ];
     frame.extend_from_slice(args);
-    let crc = CRC_16_XMODEM.checksum(bytes(&frame, 3, args.len() + 2)?);
+    let crc = CRC_16_XMODEM.checksum(Reader::new(&frame).slice(3, args.len() + 2)?);
     frame.extend_from_slice(&crc.to_le_bytes());
     frame.push(0x55);
     Ok(frame)
@@ -138,17 +142,18 @@ pub fn encode(command: u8, args: &[u8]) -> Result<Vec<u8>> {
 ///
 /// Returns a protocol error for malformed lengths, integrity fields, pointers or record context.
 pub fn decode(frame: &[u8]) -> Result<(u8, Vec<u8>)> {
-    if bytes(frame, 0, 3)? != [0xaa; 3] {
+    let frame_reader = Reader::new(frame);
+    if frame_reader.slice(0, 3)? != [0xaa; 3] {
         return Err(invalid("Goa frame prefix"));
     }
-    let len = usize::from(byte(frame, 3)?);
+    let len = usize::from(frame_reader.u8(3)?);
     if len > 12 || frame.len() != len + 8 || frame.last() != Some(&0x55) {
         return Err(invalid("Goa frame length/trailer"));
     }
-    if CRC_16_XMODEM.checksum(bytes(frame, 3, len + 2)?) != word(frame, len + 5)? {
+    if CRC_16_XMODEM.checksum(frame_reader.slice(3, len + 2)?) != frame_reader.u16_le(len + 5)? {
         return Err(invalid("Goa frame CRC"));
     }
-    Ok((byte(frame, 4)?, bytes(frame, 5, len)?.to_vec()))
+    Ok((frame_reader.u8(4)?, frame_reader.slice(5, len)?.to_vec()))
 }
 /// Raw index entry retained with its dive number, mode and fingerprint.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,9 +189,9 @@ pub fn index(identity: &Identity, data: &[u8]) -> Result<Vec<Entry>> {
         .map(|raw| {
             Ok(Entry {
                 raw: raw.to_vec(),
-                number: word(raw, 0)?,
-                mode: byte(raw, 2)?,
-                fingerprint: bytes(raw, fp, 6)?.to_vec(),
+                number: Reader::new(raw).u16_le(0)?,
+                mode: Reader::new(raw).u8(2)?,
+                fingerprint: Reader::new(raw).slice(fp, 6)?.to_vec(),
             })
         })
         .collect()
@@ -215,7 +220,9 @@ impl Record {
 }
 fn record(identity: &Identity, entry: Entry, data: Vec<u8>) -> Result<Record> {
     let fp = if identity.format < 4 { 12 } else { 4 };
-    if word(&data, 0)? != entry.number || bytes(&data, fp, 6)? != entry.fingerprint {
+    if Reader::new(&data).u16_le(0)? != entry.number
+        || Reader::new(&data).slice(fp, 6)? != entry.fingerprint
+    {
         return Err(invalid("Goa record/index identity mismatch"));
     }
     let dive = RawDive::new(entry.fingerprint.clone(), data);
@@ -226,12 +233,12 @@ fn record(identity: &Identity, entry: Entry, data: Vec<u8>) -> Result<Record> {
     })
 }
 fn trim_bulk(blocks: &[u8]) -> Result<Vec<u8>> {
-    let len = usize::from(word(blocks, 0)?);
+    let len = usize::from(Reader::new(blocks).u16_le(0)?);
     let expected = (len + 2).div_ceil(512) * 512;
     if blocks.len() != expected {
         return Err(invalid("Goa bulk padded length"));
     }
-    Ok(bytes(blocks, 2, len)?.to_vec())
+    Ok(Reader::new(blocks).slice(2, len)?.to_vec())
 }
 /// Serial session on a configured host adapter.
 pub struct Session<S, C> {
@@ -265,19 +272,18 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         let mut blocks = Vec::new();
         let mut failures = 0;
         loop {
-            let first = shared::read_exact(&mut self.stream, 1, Duration::from_secs(3)).await?;
+            let first = read_vec(&mut self.stream, 1, Duration::from_secs(3)).await?;
             if first == [EOT] {
                 self.clock.sleep(Duration::from_millis(50)).await;
                 self.stream.write(&[ACK]).await?;
                 return trim_bulk(&blocks);
             }
             let mut packet = first;
-            packet.extend_from_slice(
-                &shared::read_exact(&mut self.stream, 516, Duration::from_secs(3)).await?,
-            );
-            let payload = bytes(&packet, 3, 512)?;
+            packet
+                .extend_from_slice(&read_vec(&mut self.stream, 516, Duration::from_secs(3)).await?);
+            let payload = Reader::new(&packet).slice(3, 512)?;
             self.clock.sleep(Duration::from_millis(50)).await;
-            if CRC_16_XMODEM.checksum(payload) != word(&packet, 515)? {
+            if CRC_16_XMODEM.checksum(payload) != Reader::new(&packet).u16_le(515)? {
                 failures += 1;
                 self.stream.write(&[NAK]).await?;
                 if failures >= 5 {
@@ -361,7 +367,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         minute: u8,
         second: u8,
     ) -> Result<()> {
-        shared::date(year, month, day, hour, minute)?;
+        datetime(year, month, day, hour, minute, 0)?;
         if second > 59 {
             return Err(invalid("clock second"));
         }
@@ -436,10 +442,11 @@ impl<L: PacketLink, C: Clock> BleSession<L, C> {
             }
             blocks.extend_from_slice(&packet);
             if required.is_none() && blocks.len() >= 2 {
-                required = Some((usize::from(word(&blocks, 0)?) + 2).div_ceil(512) * 512);
+                required =
+                    Some((usize::from(Reader::new(&blocks).u16_le(0)?) + 2).div_ceil(512) * 512);
             }
             if let Some(n) = required.filter(|n| blocks.len() >= n + 16) {
-                if blocks.len() != n + 16 || bytes(&blocks, n, 16)? != BLE_END {
+                if blocks.len() != n + 16 || Reader::new(&blocks).slice(n, 16)? != BLE_END {
                     return Err(invalid("BLE bulk trailer"));
                 }
                 blocks.truncate(n);
@@ -503,11 +510,11 @@ async fn serial_exchange(
 ) -> Result<Vec<u8>> {
     clock.sleep(Duration::from_millis(100)).await;
     stream.write(&encode(cmd, args)?).await?;
-    let mut frame = shared::read_exact(stream, 4, Duration::from_secs(3)).await?;
-    let len = usize::from(byte(&frame, 3)?);
+    let mut frame = read_vec(stream, 4, Duration::from_secs(3)).await?;
+    let len = usize::from(Reader::new(&frame).u8(3)?);
     if len > 12 {
         return Err(invalid("Goa reply argument limit"));
     }
-    frame.extend_from_slice(&shared::read_exact(stream, len + 4, Duration::from_secs(3)).await?);
+    frame.extend_from_slice(&read_vec(stream, len + 4, Duration::from_secs(3)).await?);
     Ok(decode(&frame)?.1)
 }

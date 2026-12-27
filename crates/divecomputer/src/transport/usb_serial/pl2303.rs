@@ -1,6 +1,7 @@
 //! PL2303 generation-specific initialization from serial transport specification section 2.3.
 //! Common line coding and byte-stream behavior remain in the shared USB UART adapter.
 use super::{Bridge, CONTROL_TIMEOUT, UsbSerial, line_format};
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::{
@@ -187,13 +188,11 @@ async fn register(link: &mut impl ControlRead, request: u8, value: u16) -> Resul
         )
         .await?;
     if count != 1 {
-        return Err(Error::Protocol(
-            "PL2303 vendor register reply length".into(),
-        ));
+        return Err(invalid("PL2303 vendor register reply length"));
     }
     byte.first()
         .copied()
-        .ok_or_else(|| Error::Protocol("PL2303 register buffer".into()))
+        .ok_or_else(|| invalid("PL2303 register buffer"))
 }
 fn validate(settings: SerialSettings) -> Result<()> {
     let _ = line_format(settings)?;

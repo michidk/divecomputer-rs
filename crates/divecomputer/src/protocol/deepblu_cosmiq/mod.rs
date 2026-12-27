@@ -5,8 +5,9 @@
 //! service; exact characteristic UUIDs vary in confidence by model generation.
 //! Raw records are header + profile.
 
+use crate::error::invalid;
 use crate::{Error, Result, dive::RawDive, transport::ByteStream};
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
 
 pub mod packet;
@@ -30,10 +31,6 @@ const HEADER: u8 = 0x41;
 const HEADER_DATA: u8 = 0x42;
 const PROFILE: u8 = 0x43;
 const PROFILE_DATA: u8 = 0x44;
-
-pub(super) fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("COSMIQ: {message}"))
-}
 
 /// Device identity from firmware and MAC commands; model has no numeric code.
 #[derive(Clone, Debug, PartialEq, Eq)]

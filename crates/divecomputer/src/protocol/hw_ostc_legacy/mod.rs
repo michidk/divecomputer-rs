@@ -2,6 +2,7 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc-legacy.html).
 // Fixed dump lengths bound cursor arithmetic.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::error::invalid;
 pub use crate::protocol::hw_ostc3::{DatePolicy, ParseOptions, PressureUnit};
 use crate::{
     Error, Result,
@@ -9,15 +10,12 @@ use crate::{
     dive::{Dive, RawDive},
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 /// Frog uses the `hwOS` engine with explicit [`crate::protocol::hw_ostc3::Generation::Frog`].
 pub type FrogSession<S, C> = crate::protocol::hw_ostc3::Session<S, C>;
 const PREFIX: usize = 266;
 const TIMEOUT: Duration = Duration::from_secs(4);
-fn invalid(s: &str) -> Error {
-    Error::Protocol(format!("OSTC legacy: {s}"))
-}
 /// Identity from a validated dump. Model numbers are a serial-threshold convention.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {

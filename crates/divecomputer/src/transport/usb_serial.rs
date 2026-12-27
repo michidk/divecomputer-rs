@@ -1,5 +1,6 @@
 //! Direct USB UART bridges from the [serial transport specification](https://michidk.github.io/divecomputer-rs/spec/transports/serial.html).
 //! The host selects exact interfaces and endpoints. This module never guesses chip identity.
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::{
@@ -245,7 +246,7 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: MonotonicClock> ByteStrea
             };
             let raw = raw
                 .get(..count)
-                .ok_or_else(|| Error::Protocol("USB UART bulk read exceeds capacity".into()))?;
+                .ok_or_else(|| invalid("USB UART bulk read exceeds capacity"))?;
             self.pending = decode_input(self.bridge, raw, self.packet_size)?;
             self.offset = 0;
             self.poisoned = false;
@@ -253,7 +254,7 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: MonotonicClock> ByteStrea
         let pending = self
             .pending
             .get(self.offset..)
-            .ok_or_else(|| Error::Protocol("USB UART pending offset".into()))?;
+            .ok_or_else(|| invalid("USB UART pending offset"))?;
         let count = buffer.len().min(pending.len());
         if let (Some(out), Some(input)) = (buffer.get_mut(..count), pending.get(..count)) {
             out.copy_from_slice(input);
@@ -305,13 +306,13 @@ impl<L: BulkTransfer + BulkWrite + ControlTransfer, C: MonotonicClock> ByteStrea
                         }
                         Ok(count) if count <= buffer.len() => {}
                         Ok(_) => {
-                            return Err(Error::Protocol("USB UART purge exceeds capacity".into()));
+                            return Err(invalid("USB UART purge exceeds capacity"));
                         }
                         Err(error) => return Err(error),
                     }
                 }
                 if !drained {
-                    return Err(Error::Protocol("USB UART purge did not become idle".into()));
+                    return Err(invalid("USB UART purge did not become idle"));
                 }
             }
         }
@@ -432,7 +433,7 @@ fn decode_input(bridge: Bridge, data: &[u8], packet_size: usize) -> Result<Vec<u
     let mut output = Vec::new();
     for packet in data.chunks(packet_size) {
         let [_, status, payload @ ..] = packet else {
-            return Err(Error::Protocol("FTDI truncated status header".into()));
+            return Err(invalid("FTDI truncated status header"));
         };
         if status & 0x1e != 0 {
             return Err(Error::Transport(

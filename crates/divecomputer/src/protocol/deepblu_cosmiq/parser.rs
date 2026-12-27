@@ -1,6 +1,9 @@
 //! Pure decoder for the COSMIQ header and pressure/temperature samples.
 
-use super::{HEADER_SIZE, invalid};
+use super::HEADER_SIZE;
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{DeviceInfo, Dive, DiveMode, GasMix, GasUsage, Sample},
@@ -40,29 +43,27 @@ pub fn parse_with_density(data: &[u8], density: f64) -> Result<Dive> {
     if profile.len() % 4 != 0 {
         return Err(invalid("profile has incomplete four-byte sample"));
     }
-    let mode = match byte(header, 2)? {
+    let mode = match Reader::new(header).u8(2)? {
         2 => DiveMode::OpenCircuit,
         3 => DiveMode::Gauge,
         4 => DiveMode::Freedive,
         _ => return Err(invalid("unknown dive mode at offset 2")),
     };
-    let surface = word(header, 4)? & 0x1fff;
+    let surface = Reader::new(header).u16_le(4)? & 0x1fff;
     if surface == 0 {
         return Err(invalid("zero surface pressure at offset 4"));
     }
-    let year = i16::try_from(word(header, 6)?)
+    let year = i16::try_from(Reader::new(header).u16_le(6)?)
         .map_err(|_| invalid("year outside civil range at offset 6"))?;
-    let start = jiff::civil::DateTime::new(
+    let start = datetime(
         year,
         signed_byte(header, 9)?,
         signed_byte(header, 8)?,
         signed_byte(header, 11)?,
         signed_byte(header, 10)?,
         0,
-        0,
-    )
-    .map_err(|_| invalid("invalid local date/time at offsets 6..12"))?;
-    let seconds = u64::from(word(header, 12)?);
+    )?;
+    let seconds = u64::from(Reader::new(header).u16_le(12)?);
     let seconds = if mode == DiveMode::Freedive {
         seconds
     } else {
@@ -70,7 +71,7 @@ pub fn parse_with_density(data: &[u8], density: f64) -> Result<Dive> {
             .checked_mul(60)
             .ok_or_else(|| invalid("dive duration overflow"))?
     };
-    let interval = u64::from(byte(header, 26)?);
+    let interval = u64::from(Reader::new(header).u8(26)?);
     if interval == 0 {
         return Err(invalid("zero sample interval at offset 26"));
     }
@@ -82,10 +83,10 @@ pub fn parse_with_density(data: &[u8], density: f64) -> Result<Dive> {
     dive.duration = Some(Duration::from_secs(seconds));
     dive.mode = Some(mode);
     dive.surface_pressure = Some(Pressure::from_millibar(f64::from(surface)));
-    dive.max_depth = Some(depth(word(header, 22)?, surface, density)?);
+    dive.max_depth = Some(depth(Reader::new(header).u16_le(22)?, surface, density)?);
     dive.device = device;
     if mode == DiveMode::OpenCircuit {
-        let oxygen = byte(header, 3)?;
+        let oxygen = Reader::new(header).u8(3)?;
         if !(1..=100).contains(&oxygen) {
             return Err(invalid("oxygen percentage outside 1..100 at offset 3"));
         }
@@ -106,30 +107,17 @@ pub fn parse_with_density(data: &[u8], density: f64) -> Result<Dive> {
         let mut decoded = Sample::default();
         decoded.time = Duration::from_secs(elapsed);
         decoded.temperature = Some(Temperature::from_celsius(
-            f64::from(word(sample, 0)?) / 10.0,
+            f64::from(Reader::new(sample).u16_le(0)?) / 10.0,
         ));
-        decoded.depth = Some(depth(word(sample, 2)?, surface, density)?);
+        decoded.depth = Some(depth(Reader::new(sample).u16_le(2)?, surface, density)?);
         dive.samples.push(decoded);
     }
     Ok(dive)
 }
 
-fn byte(data: &[u8], offset: usize) -> Result<u8> {
-    data.get(offset)
-        .copied()
-        .ok_or_else(|| invalid("truncated byte field"))
-}
-
 fn signed_byte(data: &[u8], offset: usize) -> Result<i8> {
-    i8::try_from(byte(data, offset)?).map_err(|_| invalid("date/time field outside civil range"))
-}
-
-fn word(data: &[u8], offset: usize) -> Result<u16> {
-    let bytes = data
-        .get(offset..)
-        .and_then(<[u8]>::first_chunk::<2>)
-        .ok_or_else(|| invalid("truncated u16 field"))?;
-    Ok(u16::from_le_bytes(*bytes))
+    i8::try_from(Reader::new(data).u8(offset)?)
+        .map_err(|_| invalid("date/time field outside civil range"))
 }
 
 fn depth(absolute: u16, surface: u16, density: f64) -> Result<Depth> {

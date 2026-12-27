@@ -1,5 +1,6 @@
 //! Sparse synthetic FAT volumes, not hardware images.
 use super::*;
+use crate::error::invalid;
 use crate::test_support::run;
 use alloc::{collections::BTreeMap, vec};
 use core::future::Future;

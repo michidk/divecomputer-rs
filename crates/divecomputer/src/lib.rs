@@ -19,6 +19,7 @@ extern crate self as divecomputer;
 
 pub mod bytes;
 pub mod checksum;
+mod civil;
 pub mod cobs;
 pub mod dive;
 mod error;

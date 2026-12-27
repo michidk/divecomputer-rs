@@ -50,7 +50,7 @@ impl ControlRead for Link {
             .unwrap_or_else(|| vec![0; buffer.len()]);
         buffer
             .get_mut(..bytes.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&bytes);
         Ok(bytes.len())
     }
@@ -63,7 +63,7 @@ impl BulkTransfer for Link {
         let data = self.input.pop_front().unwrap_or(Err(Error::Timeout))?;
         buffer
             .get_mut(..data.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&data);
         Ok(data.len())
     }
@@ -126,10 +126,10 @@ fn partial_frame_survives_timeout_and_coalesced_frames_keep_tails() -> Result<()
     let mut link = adapter(Stir4200::Standard)?;
     run(link.configure(9600, 11))?;
     let frame = encode(&[0x54, 0x11], 0)?;
-    let mut tail = frame.get(3..).ok_or_else(invalid)?.to_vec();
+    let mut tail = frame.get(3..).ok_or_else(malformed)?.to_vec();
     tail.extend(encode(&[0x54, 0x31], 0)?);
     link.link.input.extend([
-        Ok(frame.get(..3).ok_or_else(invalid)?.to_vec()),
+        Ok(frame.get(..3).ok_or_else(malformed)?.to_vec()),
         Err(Error::Timeout),
         Ok(tail),
     ]);
@@ -217,7 +217,7 @@ fn mcs_registers_transmit_length_and_transfer_receive_are_explicit() -> Result<(
     let wire = encode(&[0x54, 0xc1, 0x7d], 0)?;
     link.link.input.push_back(Ok(wire
         .get(1..wire.len().saturating_sub(1))
-        .ok_or_else(invalid)?
+        .ok_or_else(malformed)?
         .to_vec()));
     assert_eq!(
         run(link.receive(Duration::from_secs(1)))?,

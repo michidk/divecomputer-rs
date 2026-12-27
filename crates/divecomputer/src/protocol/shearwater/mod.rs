@@ -34,6 +34,7 @@ mod log;
 mod packet;
 mod predator;
 
+use crate::error::invalid;
 use alloc::{format, string::String, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 
@@ -301,7 +302,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         }
         match &self.source {
             LogSource::Predator(Some(memory)) => Ok(memory),
-            _ => Err(Error::Protocol("Predator memory unavailable".into())),
+            _ => Err(invalid("Predator memory unavailable")),
         }
     }
 
@@ -319,9 +320,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         let serial = core::str::from_utf8(&serial)
             .ok()
             .and_then(|text| u32::from_str_radix(text, 16).ok())
-            .ok_or_else(|| {
-                Error::Protocol(format!("serial number {serial:02X?} is not 8 hex digits"))
-            })?;
+            .ok_or_else(|| invalid(format!("serial number {serial:02X?} is not 8 hex digits")))?;
         let firmware = self.read_item(ITEM_FIRMWARE).await?;
         let firmware = String::from_utf8_lossy(&firmware)
             .trim_end_matches('\0')
@@ -329,9 +328,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         let model = match self.read_item(ITEM_MODEL).await?.as_slice() {
             &[code] => Model::from_code(code),
             other => {
-                return Err(Error::Protocol(format!(
-                    "model code {other:02X?} is not one byte"
-                )));
+                return Err(invalid(format!("model code {other:02X?} is not one byte")));
             }
         };
         let dive_base = if model == Model::Predator {
@@ -366,9 +363,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         if identity.model == Model::Predator {
             let memory = self.predator_memory().await?;
             if memory.identity()?.serial != identity.serial {
-                return Err(Error::Protocol(
-                    "Predator dump serial differs from identity".into(),
-                ));
+                return Err(invalid("Predator dump serial differs from identity"));
             }
             return memory.download(fingerprint, on_dive);
         }
@@ -377,7 +372,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
                 .dive_base
                 .checked_add(entry.offset)
                 .ok_or_else(|| {
-                    Error::Protocol(format!(
+                    invalid(format!(
                         "dive offset {:#010x} overflows the base",
                         entry.offset
                     ))
@@ -447,7 +442,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         let response = self.transact(&[CMD_READ_ITEM, hi, lo]).await?;
         match response.split_first_chunk::<2>() {
             Some((&echo, value)) if echo == [hi, lo] => Ok(value.to_vec()),
-            _ => Err(Error::Protocol(format!(
+            _ => Err(invalid(format!(
                 "read of data item {id:#06x} answered with {response:02X?}"
             ))),
         }
@@ -467,7 +462,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
         let response = self.transact(&request).await?;
         let max_block = max_block_len(&response)?;
         if max_block > self.variant.max_block() {
-            return Err(Error::Protocol(format!(
+            return Err(invalid(format!(
                 "upload block size {max_block} exceeds {}",
                 self.variant.max_block()
             )));
@@ -482,7 +477,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
             let block = match response.split_first() {
                 Some((&echo, block)) if echo == seq && block.len() <= max_block => block,
                 _ => {
-                    return Err(Error::Protocol(format!(
+                    return Err(invalid(format!(
                         "upload block {seq} answered with {} bytes",
                         response.len()
                     )));
@@ -493,7 +488,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
                     compression::decode_zero_runs(block, &mut data)? == Stream::Ended
                 }
                 Encoding::Raw if block.is_empty() => {
-                    return Err(Error::Protocol(format!("upload block {seq} is empty")));
+                    return Err(invalid(format!("upload block {seq} is empty")));
                 }
                 Encoding::Raw => {
                     data.extend_from_slice(block);
@@ -506,7 +501,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
             seq = seq.wrapping_add(1);
         }
         if self.transact(&[CMD_UPLOAD_FINISH]).await? != [0x00] {
-            return Err(Error::Protocol("upload finish not acknowledged".into()));
+            return Err(invalid("upload finish not acknowledged"));
         }
         match encoding {
             Encoding::Raw => data.truncate(size),
@@ -532,7 +527,7 @@ impl<S: ByteStream, C: Clock> Shearwater<S, C> {
             [code, rest @ ..] if *code == command.wrapping_add(RESPONSE_OFFSET) => {
                 Ok(rest.to_vec())
             }
-            _ => Err(Error::Protocol(format!(
+            _ => Err(invalid(format!(
                 "command {command:#04x} answered with {payload:02X?}"
             ))),
         }
@@ -577,9 +572,7 @@ impl ManifestEntry {
             raw.get(offset..)
                 .and_then(<[u8]>::first_chunk::<4>)
                 .copied()
-                .ok_or_else(|| {
-                    Error::Protocol(format!("manifest entry too short for offset {offset:#x}"))
-                })
+                .ok_or_else(|| invalid(format!("manifest entry too short for offset {offset:#x}")))
         };
         Ok(Self {
             fingerprint: field(0x04)?,
@@ -594,9 +587,7 @@ fn dive_base(descriptor: &[u8]) -> Result<u32> {
         .get(1..)
         .and_then(<[u8]>::first_chunk::<4>)
         .map(|bytes| u32::from_be_bytes(*bytes))
-        .ok_or_else(|| {
-            Error::Protocol(format!("log-upload descriptor {descriptor:02X?} too short"))
-        })?;
+        .ok_or_else(|| invalid(format!("log-upload descriptor {descriptor:02X?} too short")))?;
     match base {
         0x8000_0000 => Ok(base),
         0x9000_0000 | 0xC000_0000 | 0xDD00_0000 => Ok(0xC000_0000),
@@ -606,7 +597,7 @@ fn dive_base(descriptor: &[u8]) -> Result<u32> {
 
 /// Parses the start-upload response `<n << 4> <max block: n bytes, big-endian>`.
 fn max_block_len(response: &[u8]) -> Result<usize> {
-    let invalid = || Error::Protocol(format!("start-upload response {response:02X?}"));
+    let invalid = || invalid(format!("start-upload response {response:02X?}"));
     let (&format, rest) = response.split_first().ok_or_else(invalid)?;
     let field = rest
         .get(..usize::from(format >> 4))

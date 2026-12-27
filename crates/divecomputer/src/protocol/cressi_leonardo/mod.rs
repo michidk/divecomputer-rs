@@ -5,8 +5,12 @@
 // Keep the Rust 1.85 MSRV; the suggested replacements require newer Rust.
 #![allow(clippy::manual_is_multiple_of, clippy::chunks_exact_to_as_chunks)]
 
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::protocol::cressi_goa::SerialPort;
-use crate::protocol::cressi_goa::shared::{self, byte, bytes, invalid, word};
+use crate::protocol::cressi_goa::shared;
+use crate::transport::read_vec;
 use crate::{
     Error, Result,
     checksum::CRC_16_IBM_3740,
@@ -57,7 +61,7 @@ pub fn read_command(address: u16, length: u16) -> Result<Vec<u8>> {
     let mut frame = alloc::vec![b'{'];
     append_hex(&mut frame, address, 4);
     append_hex(&mut frame, length, 4);
-    let crc = CRC_16_IBM_3740.checksum(bytes(&frame, 1, 8)?);
+    let crc = CRC_16_IBM_3740.checksum(Reader::new(&frame).slice(1, 8)?);
     append_hex(&mut frame, crc, 4);
     frame.push(b'}');
     Ok(frame)
@@ -76,8 +80,8 @@ pub fn decode_read(frame: &[u8], length: usize) -> Result<Vec<u8>> {
     {
         return Err(invalid("read frame length or braces"));
     }
-    let body = bytes(frame, 1, length * 2)?;
-    if CRC_16_IBM_3740.checksum(body) != hex(bytes(frame, 1 + length * 2, 4)?)? {
+    let body = Reader::new(frame).slice(1, length * 2)?;
+    if CRC_16_IBM_3740.checksum(body) != hex(Reader::new(frame).slice(1 + length * 2, 4)?)? {
         return Err(invalid("read response CRC"));
     }
     body.chunks_exact(2)
@@ -105,7 +109,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
             let result = async {
                 self.stream.write(&cmd).await?;
                 decode_read(
-                    &shared::read_exact(
+                    &read_vec(
                         &mut self.stream,
                         usize::from(length) * 2 + 6,
                         Duration::from_secs(1),
@@ -136,16 +140,12 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
         for attempt in 0..3 {
             let result = async {
                 self.stream.write(DUMP_COMMAND).await?;
-                if shared::read_exact(&mut self.stream, 7, Duration::from_secs(15)).await?
-                    != DUMP_HEADER
-                {
+                if read_vec(&mut self.stream, 7, Duration::from_secs(15)).await? != DUMP_HEADER {
                     return Err(invalid("dump header"));
                 }
-                let data =
-                    shared::read_exact(&mut self.stream, MEMORY_SIZE, Duration::from_secs(15))
-                        .await?;
+                let data = read_vec(&mut self.stream, MEMORY_SIZE, Duration::from_secs(15)).await?;
                 if CRC_16_IBM_3740.checksum(&data)
-                    != hex(&shared::read_exact(&mut self.stream, 4, Duration::from_secs(1)).await?)?
+                    != hex(&read_vec(&mut self.stream, 4, Duration::from_secs(1)).await?)?
                 {
                     return Err(invalid("dump CRC"));
                 }
@@ -171,7 +171,7 @@ impl<S: ByteStream, C: Clock> Session<S, C> {
     /// Returns transport errors, timeouts, or a protocol error when a reply fails validation.
     pub async fn download(&mut self, fingerprint: Option<&[u8]>) -> Result<Download> {
         let memory = self.dump().await?;
-        let identity = Identity::parse(bytes(&memory, 0, 4)?)?;
+        let identity = Identity::parse(Reader::new(&memory).slice(0, 4)?)?;
         let dives = extract(&memory, fingerprint)?;
         Ok(Download { identity, dives })
     }
@@ -211,15 +211,16 @@ impl Identity {
     ///
     /// Returns unsupported for unknown layouts, or a protocol error for invalid lengths, checksums, dates or sample fields.
     pub fn parse(data: &[u8]) -> Result<Self> {
-        let model = byte(data, 0)?;
+        let reader = Reader::new(data);
+        let model = reader.u8(0)?;
         if !matches!(model, 1 | 4 | 5 | 6) {
             return Err(Error::Unsupported("Cressi Leonardo model"));
         }
         Ok(Self {
             model,
-            serial: u32::from(byte(data, 1)?)
-                | (u32::from(byte(data, 2)?) << 8)
-                | (u32::from(byte(data, 3)?) << 16),
+            serial: u32::from(reader.u8(1)?)
+                | (u32::from(reader.u8(2)?) << 8)
+                | (u32::from(reader.u8(3)?) << 16),
         })
     }
 }
@@ -246,29 +247,30 @@ fn pointer(p: usize) -> Result<usize> {
 ///
 /// Returns a protocol error for malformed lengths, integrity fields, pointers or record context.
 pub fn extract(memory: &[u8], fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>> {
+    let memory_reader = Reader::new(memory);
     if memory.len() != MEMORY_SIZE || fingerprint.is_some_and(|f| f.len() != 5) {
         return Err(invalid("memory/fingerprint size"));
     }
-    let ptr = usize::from(word(memory, 0x64)?);
+    let ptr = usize::from(memory_reader.u16_le(0x64)?);
     if !(0x100..PROFILE_START).contains(&ptr) || (ptr - 0x100) % 82 != 0 {
         return Err(invalid("latest logbook pointer"));
     }
     let latest = (ptr - 0x100) / 82;
-    let mut previous = pointer(usize::from(word(memory, 0x66)?))?;
+    let mut previous = pointer(usize::from(memory_reader.u16_le(0x66)?))?;
     let mut used = 0;
     let mut out = Vec::new();
     for i in 0..60 {
         let index = (latest + 60 - i) % 60;
-        let entry = bytes(memory, 0x100 + index * 82, 82)?;
+        let entry = memory_reader.slice(0x100 + index * 82, 82)?;
         if entry.iter().all(|b| *b == 255) {
             break;
         }
-        let fp = bytes(entry, 8, 5)?;
+        let fp = Reader::new(entry).slice(8, 5)?;
         if Some(fp) == fingerprint {
             break;
         }
-        let start = pointer(usize::from(word(entry, 2)?))?;
-        let end = pointer(usize::from(word(entry, 4)?))?;
+        let start = pointer(usize::from(Reader::new(entry).u16_le(2)?))?;
+        let end = pointer(usize::from(Reader::new(entry).u16_le(4)?))?;
         let after = PROFILE_START + (end - PROFILE_START + 2) % PROFILE_SIZE;
         if previous != after {
             return Err(invalid("profile continuity"));
@@ -282,7 +284,8 @@ pub fn extract(memory: &[u8], fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>
         used += len + 4;
         let mut raw = entry.to_vec();
         if used <= PROFILE_SIZE {
-            if usize::from(word(memory, start)?) != end || usize::from(word(memory, end)?) != start
+            if usize::from(memory_reader.u16_le(start)?) != end
+                || usize::from(memory_reader.u16_le(end)?) != start
             {
                 return Err(invalid("profile cross-check words"));
             }
@@ -300,7 +303,8 @@ pub fn extract(memory: &[u8], fingerprint: Option<&[u8]>) -> Result<Vec<RawDive>
 ///
 /// Returns unsupported for unknown layouts, or a protocol error for invalid lengths, checksums, dates or sample fields.
 pub fn parse(identity: &Identity, data: &[u8]) -> Result<Dive> {
-    bytes(data, 0, 82)?;
+    let reader = Reader::new(data);
+    reader.slice(0, 82)?;
     if data.len() > 82 + PROFILE_SIZE {
         return Err(invalid("dive exceeds profile ring"));
     }
@@ -320,16 +324,17 @@ pub fn parse(identity: &Identity, data: &[u8]) -> Result<Dive> {
         .to_string(),
     );
     dive.device.serial = Some(identity.serial.to_string());
-    dive.start = Some(shared::date(
-        2000 + u16::from(byte(data, 8)?),
-        byte(data, 9)?,
-        byte(data, 10)?,
-        byte(data, 11)?,
-        byte(data, 12)?,
+    dive.start = Some(datetime(
+        2000 + u16::from(reader.u8(8)?),
+        reader.u8(9)?,
+        reader.u8(10)?,
+        reader.u8(11)?,
+        reader.u8(12)?,
+        0,
     )?);
     let drake = identity.model == 6;
     let interval = if drake {
-        u64::from(byte(data, 0x17)?)
+        u64::from(reader.u8(0x17)?)
     } else {
         20
     };
@@ -341,20 +346,20 @@ pub fn parse(identity: &Identity, data: &[u8]) -> Result<Dive> {
     } else {
         DiveMode::OpenCircuit
     });
-    dive.duration = Some(Duration::from_secs(u64::from(word(data, 6)?) * interval));
-    dive.max_depth = Some(Depth::from_metres(f64::from(word(data, 0x20)?) / 10.0));
-    dive.min_temperature = Some(Temperature::from_celsius(f64::from(byte(data, 0x22)?)));
+    dive.duration = Some(Duration::from_secs(u64::from(reader.u16_le(6)?) * interval));
+    dive.max_depth = Some(Depth::from_metres(f64::from(reader.u16_le(0x20)?) / 10.0));
+    dive.min_temperature = Some(Temperature::from_celsius(f64::from(reader.u8(0x22)?)));
     if !drake {
-        let o = byte(data, 0x19)?;
+        let o = reader.u8(0x19)?;
         dive.gas_mixes
             .push(shared::gas(if o == 255 { 21 } else { o })?);
     }
     let mut at = 82;
     let mut time = 0u64;
     while at < data.len() {
-        let value = word(data, at)?;
-        if at + 4 <= data.len() && word(data, at + 2)? == 0xff00 {
-            time += u64::from(byte(data, at)?) + u64::from(byte(data, at + 1)? & 7) * 60;
+        let value = reader.u16_le(at)?;
+        if at + 4 <= data.len() && reader.u16_le(at + 2)? == 0xff00 {
+            time += u64::from(reader.u8(at)?) + u64::from(reader.u8(at + 1)? & 7) * 60;
             shared::sample(&mut dive, Duration::from_secs(time), 0);
             at += 4;
         } else {

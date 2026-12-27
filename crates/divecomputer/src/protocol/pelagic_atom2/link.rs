@@ -1,8 +1,9 @@
 //! Atom2 command/reply links (spec: "Framing and integrity").
 
 use super::Model;
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     transport::{ByteStream, Clock, PacketLink, PacketStream, SerialControl, SerialSettings},
 };
 use alloc::{format, vec, vec::Vec};
@@ -107,7 +108,7 @@ impl<S: SerialControl> SerialLink<S> {
 impl<S: ByteStream> Atom2Link for SerialLink<S> {
     async fn exchange(&mut self, command: &[u8], expected_len: usize) -> Result<Vec<u8>> {
         if !(1..=MAX_REPLY).contains(&expected_len) {
-            return Err(Error::Protocol("Atom2 reply length out of range".into()));
+            return Err(invalid("Atom2 reply length out of range"));
         }
         self.stream.write(command).await?;
         let mut reply = vec![0; expected_len];
@@ -116,12 +117,12 @@ impl<S: ByteStream> Atom2Link for SerialLink<S> {
             .read(
                 reply
                     .get_mut(..1)
-                    .ok_or_else(|| Error::Protocol("Atom2 status buffer".into()))?,
+                    .ok_or_else(|| invalid("Atom2 status buffer"))?,
                 TIMEOUT,
             )
             .await?;
         if count != 1 {
-            return Err(Error::Protocol("Atom2 missing status byte".into()));
+            return Err(invalid("Atom2 missing status byte"));
         }
         if reply.first() != Some(&0x5A) {
             reply.truncate(1);
@@ -131,15 +132,15 @@ impl<S: ByteStream> Atom2Link for SerialLink<S> {
         while position < expected_len {
             let remaining = reply
                 .get_mut(position..)
-                .ok_or_else(|| Error::Protocol("Atom2 response cursor".into()))?;
+                .ok_or_else(|| invalid("Atom2 response cursor"))?;
             let capacity = remaining.len();
             let count = self.stream.read(remaining, TIMEOUT).await?;
             if count == 0 || count > capacity {
-                return Err(Error::Protocol("Atom2 invalid stream read count".into()));
+                return Err(invalid("Atom2 invalid stream read count"));
             }
             position = position
                 .checked_add(count)
-                .ok_or_else(|| Error::Protocol("Atom2 response cursor overflow".into()))?;
+                .ok_or_else(|| invalid("Atom2 response cursor overflow"))?;
         }
         Ok(reply)
     }
@@ -174,17 +175,14 @@ impl<P: PacketLink> Atom2Link for BleLink<P> {
 
     async fn exchange(&mut self, command: &[u8], _expected_len: usize) -> Result<Vec<u8>> {
         if command.is_empty() || command.len() > 512 || self.link.max_packet_len() < 20 {
-            return Err(Error::Protocol(
-                "Atom2 BLE command length or packet capacity".into(),
-            ));
+            return Err(invalid("Atom2 BLE command length or packet capacity"));
         }
         let chunks = command.len().div_ceil(16);
         for (index, payload) in command.chunks(16).enumerate() {
-            let index = u8::try_from(index)
-                .map_err(|_| Error::Protocol("Atom2 BLE transmit index".into()))?;
+            let index = u8::try_from(index).map_err(|_| invalid("Atom2 BLE transmit index"))?;
             let more = usize::from(index).saturating_add(1) < chunks;
-            let length = u8::try_from(payload.len())
-                .map_err(|_| Error::Protocol("Atom2 BLE transmit length".into()))?;
+            let length =
+                u8::try_from(payload.len()).map_err(|_| invalid("Atom2 BLE transmit length"))?;
             let mut packet = vec![
                 0xCD,
                 0x40 | index | if more { 0x20 } else { 0 },
@@ -199,7 +197,7 @@ impl<P: PacketLink> Atom2Link for BleLink<P> {
             let packet = self.link.receive(TIMEOUT).await?;
             let (&[magic, status, sequence, length], payload) = packet
                 .split_first_chunk::<4>()
-                .ok_or_else(|| Error::Protocol("Atom2 BLE truncated header".into()))?;
+                .ok_or_else(|| invalid("Atom2 BLE truncated header"))?;
             let more = status & 0x20 != 0;
             let expected_status = 0xC0 | index | if more { 0x20 } else { 0 };
             if packet.len() > 20
@@ -208,15 +206,13 @@ impl<P: PacketLink> Atom2Link for BleLink<P> {
                 || sequence != self.sequence
                 || !(1..=16).contains(&length)
             {
-                return Err(Error::Protocol(format!(
-                    "Atom2 BLE header at packet {index}"
-                )));
+                return Err(invalid(format!("Atom2 BLE header at packet {index}")));
             }
             let payload = payload
                 .get(..usize::from(length))
-                .ok_or_else(|| Error::Protocol("Atom2 BLE payload length exceeds packet".into()))?;
+                .ok_or_else(|| invalid("Atom2 BLE payload length exceeds packet"))?;
             if reply.len().saturating_add(payload.len()) > MAX_REPLY {
-                return Err(Error::Protocol("Atom2 BLE reply exceeds 259 bytes".into()));
+                return Err(invalid("Atom2 BLE reply exceeds 259 bytes"));
             }
             reply.extend_from_slice(payload);
             if !more {
@@ -224,9 +220,7 @@ impl<P: PacketLink> Atom2Link for BleLink<P> {
                 return Ok(reply);
             }
         }
-        Err(Error::Protocol(
-            "Atom2 BLE unterminated packet chain".into(),
-        ))
+        Err(invalid("Atom2 BLE unterminated packet chain"))
     }
     async fn purge(&mut self) -> Result<()> {
         self.link.purge().await

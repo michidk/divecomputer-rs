@@ -2,6 +2,7 @@
 //! Source: <https://michidk.github.io/divecomputer-rs/spec/families/seac-screen.html>.
 mod log;
 mod wire;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -9,13 +10,10 @@ use crate::{
     ring::Ring,
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 pub use log::parse;
 pub use wire::{BleStream, decode_response, encode_request};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Seac: {message}"))
-}
 /// Tablet's documented service. Characteristic IDs are unknown.
 pub const SERVICE_UUID: &str = "84968ffe-d26d-478a-b953-5010bcf58bca";
 /// Selects response timeout; BLE streams use six seconds.

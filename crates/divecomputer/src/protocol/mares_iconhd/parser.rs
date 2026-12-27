@@ -1,7 +1,7 @@
-use super::{
-    Context, Model, record_length, tail_info,
-    wire::{byte, date, dword, invalid, word},
-};
+use super::{Context, Model, record_length, tail_info};
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     dive::{Dive, DiveMode, Event, EventKind, GasMix, Salinity, Sample, Tank, TankPressure},
@@ -17,7 +17,7 @@ use core::time::Duration;
 pub fn parse(data: &[u8], context: &Context) -> Result<Dive> {
     let model = context.model;
     let (total, h, _, t) = record_length(data, model)?;
-    if total != data.len() || usize::try_from(dword(data, 0)?).ok() != Some(total) {
+    if total != data.len() || usize::try_from(Reader::new(data).u32_le(0)?).ok() != Some(total) {
         return Err(invalid("record size/count mismatch"));
     }
     let header = data
@@ -34,18 +34,23 @@ pub fn parse(data: &[u8], context: &Context) -> Result<Dive> {
         3 => DiveMode::Freedive,
         _ => DiveMode::OpenCircuit,
     });
-    dive.start = Some(date(
-        word(header, fp.saturating_add(8))?.saturating_add(1900),
-        word(header, fp.saturating_add(6))?.saturating_add(1),
-        word(header, fp.saturating_add(4))?,
-        word(header, fp)?,
-        word(header, fp.saturating_add(2))?,
+    dive.start = Some(datetime(
+        Reader::new(header)
+            .u16_le(fp.saturating_add(8))?
+            .saturating_add(1900),
+        Reader::new(header)
+            .u16_le(fp.saturating_add(6))?
+            .saturating_add(1),
+        Reader::new(header).u16_le(fp.saturating_add(4))?,
+        Reader::new(header).u16_le(fp)?,
+        Reader::new(header).u16_le(fp.saturating_add(2))?,
+        0,
     )?);
     if mode == 3 && model.smart() || model == Model::SmartApnea {
         return freedive(data, header, model, count, sample_size, dive);
     }
     let shift = if model.smart() { 0 } else { 4 };
-    let settings = word(header, 12usize.saturating_add(shift))?;
+    let settings = Reader::new(header).u16_le(12usize.saturating_add(shift))?;
     let interval = match (settings >> 10) & 3 {
         0 => 1,
         1 => 5,
@@ -57,24 +62,24 @@ pub fn parse(data: &[u8], context: &Context) -> Result<Dive> {
     } else {
         Salinity::Salt
     });
-    dive.max_depth = Some(Depth::from_metres(f64::from(word(header, shift)?) / 10.0));
+    dive.max_depth = Some(Depth::from_metres(
+        f64::from(Reader::new(header).u16_le(shift)?) / 10.0,
+    ));
     dive.avg_depth = Some(Depth::from_metres(
-        f64::from(word(header, 38usize.saturating_add(shift))?) / 10.0,
+        f64::from(Reader::new(header).u16_le(38usize.saturating_add(shift))?) / 10.0,
     ));
     dive.min_temperature = Some(Temperature::from_celsius(
-        f64::from(i16::from_le_bytes(super::field(
-            header,
-            66usize.saturating_add(shift),
-        )?)) / 10.0,
+        f64::from(i16::from_le_bytes(
+            Reader::new(header).field(66usize.saturating_add(shift))?,
+        )) / 10.0,
     ));
     dive.max_temperature = Some(Temperature::from_celsius(
-        f64::from(i16::from_le_bytes(super::field(
-            header,
-            68usize.saturating_add(shift),
-        )?)) / 10.0,
+        f64::from(i16::from_le_bytes(
+            Reader::new(header).field(68usize.saturating_add(shift))?,
+        )) / 10.0,
     ));
     dive.surface_pressure = Some(Pressure::from_bar(
-        f64::from(word(header, 34usize.saturating_add(shift))?) / 8000.0,
+        f64::from(Reader::new(header).u16_le(34usize.saturating_add(shift))?) / 8000.0,
     ));
     let seconds = u64::try_from(count)
         .map_err(|_| invalid("count"))?
@@ -96,6 +101,8 @@ fn freedive(
     size: usize,
     mut dive: Dive,
 ) -> Result<Dive> {
+    let reader = Reader::new(data);
+    let header_reader = Reader::new(header);
     dive.mode = Some(DiveMode::Freedive);
     let apnea = model == Model::SmartApnea;
     let max_offset = if apnea {
@@ -106,19 +113,16 @@ fn freedive(
         26
     };
     dive.max_depth = Some(Depth::from_metres(
-        f64::from(word(header, max_offset)?) / 10.0,
+        f64::from(header_reader.u16_le(max_offset)?) / 10.0,
     ));
     let total_seconds = if apnea {
-        dword(header, 36)?
+        header_reader.u32_le(36)?
     } else {
-        u32::from(word(
-            header,
-            if model == Model::SmartAir { 14 } else { 12 },
-        )?)
+        u32::from(header_reader.u16_le(if model == Model::SmartAir { 14 } else { 12 })?)
     };
     dive.duration = Some(Duration::from_secs(u64::from(total_seconds)));
     let rate = if apnea {
-        1u64.checked_shl(u32::from((word(header, 28)? >> 9) & 3))
+        1u64.checked_shl(u32::from((header_reader.u16_le(28)? >> 9) & 3))
             .ok_or_else(|| invalid("apnea rate"))?
     } else {
         1
@@ -127,9 +131,9 @@ fn freedive(
     let mut milliseconds = 0u64;
     let mut duration_sum = 0u32;
     for _ in 0..count {
-        let depth = word(data, cursor)?;
-        let seconds = word(data, cursor.saturating_add(2))?;
-        let surface = word(data, cursor.saturating_add(4))?;
+        let depth = reader.u16_le(cursor)?;
+        let seconds = reader.u16_le(cursor.saturating_add(2))?;
+        let surface = reader.u16_le(cursor.saturating_add(4))?;
         duration_sum = duration_sum.saturating_add(u32::from(seconds));
         milliseconds = milliseconds.saturating_add(u64::from(surface).saturating_mul(1000));
         cursor = cursor.saturating_add(size);
@@ -142,7 +146,7 @@ fn freedive(
                         .ok_or_else(|| invalid("zero apnea rate"))?,
                 );
                 sample.time = Duration::from_millis(milliseconds);
-                sample.depth = Some(Depth::from_metres(f64::from(word(data, cursor)?) / 10.0));
+                sample.depth = Some(Depth::from_metres(f64::from(reader.u16_le(cursor)?) / 10.0));
                 cursor = cursor.saturating_add(2);
                 dive.samples.push(sample);
             }
@@ -170,6 +174,7 @@ fn parse_gases_tanks(
     shift: usize,
     dive: &mut Dive,
 ) -> Result<()> {
+    let header_reader = Reader::new(header);
     if mode == 0 {
         dive.gas_mixes.push(GasMix::new(
             GasFraction::from_percent(21.0),
@@ -182,10 +187,10 @@ fn parse_gases_tanks(
             let offset = 16usize
                 .saturating_add(shift)
                 .saturating_add(i.saturating_mul(4));
-            if byte(header, offset.saturating_add(1))? & 128 != 0 {
+            if header_reader.u8(offset.saturating_add(1))? & 128 != 0 {
                 break;
             }
-            let oxygen = byte(header, offset)?;
+            let oxygen = header_reader.u8(offset)?;
             if oxygen > 100 {
                 return Err(invalid("oxygen percentage"));
             }
@@ -199,9 +204,8 @@ fn parse_gases_tanks(
     if model.integrated() {
         let tank_offset: usize = if model == Model::QuadAir { 96 } else { 92 };
         for i in 0usize..3 {
-            let start = word(header, tank_offset.saturating_add(i.saturating_mul(4)))?;
-            let end = word(
-                header,
+            let start = header_reader.u16_le(tank_offset.saturating_add(i.saturating_mul(4)))?;
+            let end = header_reader.u16_le(
                 tank_offset
                     .saturating_add(i.saturating_mul(4))
                     .saturating_add(2),
@@ -229,11 +233,12 @@ fn parse_samples(
     interval: u64,
     dive: &mut Dive,
 ) -> Result<()> {
+    let reader = Reader::new(data);
     let mut cursor = 4usize;
     let mut previous_gas = None;
     for i in 0..count {
-        let depth = word(data, cursor)?;
-        let combined = word(data, cursor.saturating_add(2))?;
+        let depth = reader.u16_le(cursor)?;
+        let combined = reader.u16_le(cursor.saturating_add(2))?;
         let gas = usize::from(combined >> 12);
         if !dive.gas_mixes.is_empty() && gas >= dive.gas_mixes.len() {
             return Err(invalid("sample gas outside enabled list"));
@@ -257,7 +262,7 @@ fn parse_samples(
         }
         cursor = cursor.saturating_add(sample_size);
         if model.integrated() && i.saturating_add(1) % 4 == 0 {
-            let pressure = word(data, cursor)?;
+            let pressure = reader.u16_le(cursor)?;
             if gas >= dive.tanks.len() {
                 return Err(invalid("pressure tank outside list"));
             }

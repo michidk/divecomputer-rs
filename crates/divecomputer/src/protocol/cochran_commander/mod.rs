@@ -1,5 +1,6 @@
 //! Cochran Commander/EMC paced serial sessions and delta-profile parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/cochran-commander.html).
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -7,13 +8,10 @@ use crate::{
     ring::Ring,
     transport::{Clock, SerialControl, SerialSettings, StopBits, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod parser;
 pub use parser::parse;
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Cochran: {message}"))
-}
 /// Documented model variants and their memory geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

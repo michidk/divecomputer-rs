@@ -1,15 +1,13 @@
 //! Divesoft Freedom/Liberty BLE fragments and DLF logs.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/divesoft-freedom.html).
+use crate::error::invalid;
 use crate::{
-    Error, Result, bytes::Reader, checksum::CRC_16_IBM_SDLC, dive::RawDive, transport::PacketLink,
+    Result, bytes::Reader, checksum::CRC_16_IBM_SDLC, dive::RawDive, transport::PacketLink,
 };
 use alloc::{format, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod log;
 pub use log::{PointTail, parse};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Divesoft: {message}"))
-}
 /// Encodes one host fragment, including byte stuffing and delimiters.
 ///
 /// # Errors

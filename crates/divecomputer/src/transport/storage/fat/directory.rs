@@ -1,5 +1,6 @@
 //! FAT short-name and validated UTF-16 long-name directory entries.
-use super::{Kind, Record, invalid};
+use super::{Kind, Record};
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,

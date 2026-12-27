@@ -1,36 +1,16 @@
 //! Internal Cressi byte access and serial capability helpers.
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     dive::{Dive, GasMix, Sample},
     ring::Ring,
-    transport::{ByteStream, SerialControl, SerialSettings},
+    transport::{SerialControl, SerialSettings},
     units::{Depth, GasFraction},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::vec::Vec;
 use core::time::Duration;
 
-pub(crate) fn invalid(field: &str) -> Error {
-    Error::Protocol(format!("Cressi: {field}"))
-}
-pub(crate) fn bytes(data: &[u8], offset: usize, count: usize) -> Result<&[u8]> {
-    Reader::new(data).slice(offset, count)
-}
-pub(crate) fn byte(data: &[u8], offset: usize) -> Result<u8> {
-    Reader::new(data).u8(offset)
-}
-pub(crate) fn word(data: &[u8], offset: usize) -> Result<u16> {
-    Reader::new(data).u16_le(offset)
-}
-pub(crate) async fn read_exact(
-    stream: &mut impl ByteStream,
-    count: usize,
-    timeout: Duration,
-) -> Result<Vec<u8>> {
-    let mut data = vec![0; count];
-    crate::transport::read_exact(stream, &mut data, timeout).await?;
-    Ok(data)
-}
 pub(crate) async fn configure_port(
     stream: &mut impl SerialControl,
     baud: u32,
@@ -40,24 +20,6 @@ pub(crate) async fn configure_port(
     stream.configure(SerialSettings::new(baud)?).await?;
     stream.set_dtr(dtr).await?;
     stream.set_rts(rts).await
-}
-pub(crate) fn date(
-    year: u16,
-    month: u8,
-    day: u8,
-    hour: u8,
-    minute: u8,
-) -> Result<jiff::civil::DateTime> {
-    jiff::civil::DateTime::new(
-        i16::try_from(year).map_err(|_| invalid("year"))?,
-        i8::try_from(month).map_err(|_| invalid("month"))?,
-        i8::try_from(day).map_err(|_| invalid("day"))?,
-        i8::try_from(hour).map_err(|_| invalid("hour"))?,
-        i8::try_from(minute).map_err(|_| invalid("minute"))?,
-        0,
-        0,
-    )
-    .map_err(|_| invalid("invalid local date/time"))
 }
 pub(crate) fn gas(oxygen: u8) -> Result<GasMix> {
     if oxygen > 100 {
@@ -90,7 +52,7 @@ pub(crate) fn ring(
         let start = usize::try_from(segment.start).map_err(|_| invalid("ring start"))?;
         let length = usize::try_from(segment.end.saturating_sub(segment.start))
             .map_err(|_| invalid("ring length"))?;
-        result.extend_from_slice(bytes(data, start, length)?);
+        result.extend_from_slice(Reader::new(data).slice(start, length)?);
     }
     Ok(result)
 }

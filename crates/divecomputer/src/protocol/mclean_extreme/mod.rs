@@ -1,18 +1,16 @@
 //! `McLean` Extreme framed stream protocol.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/mclean-extreme.html).
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     dive::RawDive,
     transport::{ByteStream, Clock},
 };
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
 mod log;
 pub use log::parse;
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("McLean: {message}"))
-}
 /// Encodes a command with an XMODEM CRC and two zero trailer bytes.
 ///
 /// # Errors

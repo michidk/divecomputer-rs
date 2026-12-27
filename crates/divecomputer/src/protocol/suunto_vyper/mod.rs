@@ -2,11 +2,11 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/suunto-vyper.html).
 // Bounded 8 KiB memory and byte-sized packet counts.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::bytes::Reader;
+use crate::error::invalid;
+use crate::protocol::suunto_solution_eon::parser::parse_legacy;
 pub use crate::protocol::suunto_solution_eon::{Parity, SerialPort};
-use crate::protocol::suunto_solution_eon::{
-    parser::parse_legacy,
-    shared::{byte, bytes, invalid, read_exact},
-};
+use crate::transport::read_vec;
 use crate::{
     Error, Result,
     checksum::Xor8,
@@ -47,17 +47,17 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             clock.sleep(Duration::from_millis(500)).await;
             stream.purge().await?;
             send(&mut stream, &clock, &request(0x16, 20)).await?;
-            let reply = read_exact::<1000>(&mut stream, 25).await?;
+            let reply = read_vec(&mut stream, 25, Duration::from_millis(1000)).await?;
             validate_read(&reply, 0x16, 20)?;
-            let data = bytes(&reply, 4, 20)?;
-            let spyder = matches!(byte(data, 14)?, 20 | 30 | 60);
+            let data = Reader::new(&reply).slice(4, 20)?;
+            let spyder = matches!(Reader::new(data).u8(14)?, 20 | 30 | 60);
             let at = if spyder { 0 } else { 14 };
-            let model = byte(data, at)?;
+            let model = Reader::new(data).u8(at)?;
             if !matches!(model, 1 | 3 | 4 | 5 | 10 | 11 | 12 | 13 | 22) || spyder != (model == 1) {
                 return Err(Error::Unsupported("Suunto Vyper model"));
             }
             let mut serial = String::new();
-            for b in bytes(data, at + 2, 4)? {
+            for b in Reader::new(data).slice(at + 2, 4)? {
                 if *b > 99 {
                     return Err(invalid("serial decimal group"));
                 }
@@ -65,7 +65,7 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             }
             Ok(Identity {
                 model,
-                firmware: byte(data, at + 1)?,
+                firmware: Reader::new(data).u8(at + 1)?,
                 serial,
                 spyder,
             })
@@ -110,9 +110,14 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 .ok_or_else(|| invalid("address overflow"))?;
             let n = u8::try_from(n).map_err(|_| invalid("count"))?;
             send(&mut self.stream, &self.clock, &request(at, n)).await?;
-            let reply = read_exact::<1000>(&mut self.stream, usize::from(n) + 5).await?;
+            let reply = read_vec(
+                &mut self.stream,
+                usize::from(n) + 5,
+                Duration::from_millis(1000),
+            )
+            .await?;
             validate_read(&reply, at, n)?;
-            data.extend_from_slice(bytes(&reply, 4, usize::from(n))?);
+            data.extend_from_slice(Reader::new(&reply).slice(4, usize::from(n))?);
         }
         self.failed = false;
         Ok(data)
@@ -144,19 +149,23 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
             .await?;
             let mut data = Vec::new();
             loop {
-                let first = match read_exact::<1000>(&mut self.stream, 1).await {
+                let first = match read_vec(&mut self.stream, 1, Duration::from_millis(1000)).await {
                     Ok(d) => d,
                     Err(Error::Timeout) if !data.is_empty() => break,
                     Err(e) => return Err(e),
                 };
-                if byte(&first, 0)? != command {
+                if Reader::new(&first).u8(0)? != command {
                     return Err(invalid("dive stream command"));
                 }
-                let length = usize::from(byte(&read_exact::<1000>(&mut self.stream, 1).await?, 0)?);
+                let length = usize::from(
+                    Reader::new(&read_vec(&mut self.stream, 1, Duration::from_millis(1000)).await?)
+                        .u8(0)?,
+                );
                 if length > 32 {
                     return Err(invalid("dive stream packet length"));
                 }
-                let tail = read_exact::<1000>(&mut self.stream, length + 1).await?;
+                let tail =
+                    read_vec(&mut self.stream, length + 1, Duration::from_millis(1000)).await?;
                 let mut packet = alloc::vec![
                     command,
                     u8::try_from(length).map_err(|_| invalid("packet length"))?
@@ -172,11 +181,11 @@ impl<S: SerialPort, C: Clock> Session<S, C> {
                 if data.len() + length > remaining {
                     return Err(invalid("dive stream exceeds ring"));
                 }
-                data.extend_from_slice(bytes(&tail, 0, length)?);
+                data.extend_from_slice(Reader::new(&tail).slice(0, length)?);
             }
             data.reverse();
             let at = if self.identity.spyder { 6 } else { 9 };
-            let fp = bytes(&data, at, 5)?.to_vec();
+            let fp = Reader::new(&data).slice(at, 5)?.to_vec();
             remaining -= data.len();
             if fingerprint == Some(fp.as_slice()) || on_dive(RawDive::new(fp, data)).is_break() {
                 break;
@@ -215,7 +224,7 @@ pub fn validate_read(reply: &[u8], address: u16, count: u8) -> Result<()> {
     if !(1..=32).contains(&count)
         || reply.len() != usize::from(count) + 5
         || Xor8::of(reply).value() != 0
-        || bytes(reply, 0, 4)? != bytes(&request(address, count), 0, 4)?
+        || Reader::new(reply).slice(0, 4)? != Reader::new(&request(address, count)).slice(0, 4)?
     {
         return Err(invalid("Vyper read reply"));
     }

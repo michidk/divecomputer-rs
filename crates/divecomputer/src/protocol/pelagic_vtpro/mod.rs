@@ -5,8 +5,10 @@
 //! Configure 9600 baud 8N1, DTR high, RTS low 100 ms then high. Wait 100 ms
 //! before connecting, or 1000 ms for 500 AI. The caller owns serial line control.
 mod log;
+use crate::bytes::Reader;
+use crate::error::invalid;
 pub use crate::protocol::pelagic_veo250::common::DownloadOutcome;
-use crate::protocol::pelagic_veo250::common::{self, AI500, Cable, Serial, VT, WISDOM, invalid};
+use crate::protocol::pelagic_veo250::common::{self, AI500, Cable, Serial, VT, WISDOM};
 use crate::{
     Error, Result,
     dive::RawDive,
@@ -176,7 +178,7 @@ impl<S: ByteStream, C: Clock> VtPro<S, C> {
             }
         }
         let info = self.inner.range(0, 16).await?;
-        let code = u16::from_be_bytes([common::byte(&info, 8)?, common::byte(&info, 9)?]);
+        let code = u16::from_be_bytes([Reader::new(&info).u8(8)?, Reader::new(&info).u8(9)?]);
         if code != model.code() {
             return Err(invalid("VT model disagrees with device info"));
         }
@@ -188,7 +190,7 @@ impl<S: ByteStream, C: Clock> VtPro<S, C> {
             let digit = if ai { digit.rotate_left(4) } else { digit };
             serial = serial
                 .saturating_mul(100)
-                .saturating_add(u32::from(common::bcd(digit)?));
+                .saturating_add(u32::from(crate::bytes::bcd(digit)?));
         }
         let identity = Identity {
             model,

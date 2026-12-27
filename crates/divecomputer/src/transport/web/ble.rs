@@ -1,3 +1,4 @@
+use crate::error::invalid;
 use std::{cell::RefCell, collections::VecDeque, rc::Rc, time::Duration};
 
 use crate::{Error, Result, transport::PacketLink};
@@ -217,7 +218,7 @@ impl WebBluetoothLink {
             .map_err(js_error)?;
         let value = characteristic.read_value().await.map_err(js_error)?;
         if value.byte_length() > max_len {
-            return Err(Error::Protocol("GATT read exceeds value limit".into()));
+            return Err(invalid("GATT read exceeds value limit"));
         }
         let offset = u32::try_from(value.byte_offset())
             .map_err(|_| Error::Unsupported("GATT value offset"))?;
@@ -345,9 +346,7 @@ impl PacketLink for WebBluetoothLink {
 
     async fn send(&mut self, packet: &[u8]) -> Result<()> {
         if packet.len() > self.max_write_len {
-            return Err(Error::Protocol(
-                "GATT write exceeds host packet limit".into(),
-            ));
+            return Err(invalid("GATT write exceeds host packet limit"));
         }
         let operation = if self.with_response {
             self.write.write_value_with_response_with_u8_slice(packet)
@@ -399,9 +398,7 @@ impl Drop for WebBluetoothLink {
 impl crate::transport::UnacknowledgedPacketLink for WebBluetoothLink {
     async fn send_without_response(&mut self, packet: &[u8]) -> Result<()> {
         if packet.len() > self.max_write_len {
-            return Err(Error::Protocol(
-                "GATT write exceeds host packet limit".into(),
-            ));
+            return Err(invalid("GATT write exceeds host packet limit"));
         }
         if !self.write.properties().write_without_response() {
             return Err(Error::Unsupported(

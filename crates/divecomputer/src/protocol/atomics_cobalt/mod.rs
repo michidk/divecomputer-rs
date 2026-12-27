@@ -1,5 +1,6 @@
 //! Atomic Aquatics Cobalt vendor USB sessions and pure dive parsers.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/atomics-cobalt.html).
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -7,13 +8,10 @@ use crate::{
     dive::RawDive,
     transport::{BulkTransfer, ControlRequest, ControlTransfer},
 };
-use alloc::{format, string::String, vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 mod parser;
 pub use parser::{Context, parse};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Cobalt: {message}"))
-}
 /// Model reported by the version request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

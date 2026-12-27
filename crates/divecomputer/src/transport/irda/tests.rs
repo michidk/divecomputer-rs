@@ -1,5 +1,5 @@
 //! Synthetic USB request replays, not captures or hardware validation.
-use super::{ClassBridge, Header, bofs, invalid, speed};
+use super::{ClassBridge, Header, bofs, malformed, speed};
 use crate::test_support::{VirtualClock, run};
 use crate::{
     Error, Result,
@@ -34,7 +34,7 @@ impl BulkTransfer for Link {
         let data = self.input.pop_front().unwrap_or(Err(Error::Timeout))?;
         buffer
             .get_mut(..data.len())
-            .ok_or_else(invalid)?
+            .ok_or_else(malformed)?
             .copy_from_slice(&data);
         Ok(data.len())
     }

@@ -2,6 +2,8 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/tusa-dc-solar-link.html).
 //! Index offsets and marker interpretation require explicit caller choices because
 //! the available source does not establish them for every device.
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -11,9 +13,6 @@ use crate::{
 };
 use alloc::{format, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Solar Link: {message}"))
-}
 /// Writes to the distinct session-control characteristic, without response.
 #[allow(async_fn_in_trait)]
 pub trait ControlLink: PacketLink {
@@ -274,16 +273,14 @@ fn date(data: &[u8], masked: bool) -> Result<jiff::civil::DateTime> {
             i8::try_from(r.u8(i.saturating_add(1))? & mask).map_err(|_| invalid("date field"))?;
     }
     let [month, day, hour, minute] = fields;
-    jiff::civil::DateTime::new(
+    datetime(
         2000i16.saturating_add(i16::from(r.u8(0)?)),
         month,
         day,
         hour,
         minute,
         0,
-        0,
     )
-    .map_err(|_| invalid("calendar date"))
 }
 /// Parses the provisional documented header/sample interpretation with explicit marker policy.
 /// Uncertain temperature/depth offsets follow the specification and require real captures

@@ -1,6 +1,5 @@
 //! COSMIQ ASCII framing from the family's Framing and integrity section.
-
-use super::invalid;
+use crate::error::invalid;
 use crate::{Result, checksum::Sum8};
 use alloc::vec::Vec;
 

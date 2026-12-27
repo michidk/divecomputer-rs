@@ -1,5 +1,6 @@
-use super::{Reader, Result, invalid};
+use super::{Reader, Result};
 use crate::checksum::CRC_16_ARC;
+use crate::error::invalid;
 use alloc::vec::Vec;
 #[derive(Clone)]
 struct Definition {

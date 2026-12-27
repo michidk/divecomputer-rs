@@ -3,8 +3,8 @@
 use super::{EntryKind, is_component};
 use crate::{Error, Result, bytes::Reader};
 use alloc::{string::String, vec::Vec};
-fn invalid() -> Error {
-    Error::Protocol("MTP object metadata".into())
+fn malformed() -> Error {
+    crate::error::invalid("MTP object metadata")
 }
 
 /// Standard `ObjectInfo` metadata, excluding image fields and dates.
@@ -37,7 +37,7 @@ impl ObjectInfo {
             string(data, &mut offset)?;
         }
         if offset != data.len() || !is_component(&name) {
-            return Err(invalid());
+            return Err(malformed());
         }
         let size = r.u32_le(8)?;
         if size == u32::MAX {
@@ -63,12 +63,12 @@ impl ObjectInfo {
 fn string(data: &[u8], offset: &mut usize) -> Result<String> {
     let r = Reader::new(data);
     let count = usize::from(r.u8(*offset)?);
-    *offset = offset.checked_add(1).ok_or_else(invalid)?;
+    *offset = offset.checked_add(1).ok_or_else(malformed)?;
     if count == 0 {
         return Ok(String::new());
     }
-    let bytes = r.slice(*offset, count.checked_mul(2).ok_or_else(invalid)?)?;
-    *offset = offset.checked_add(bytes.len()).ok_or_else(invalid)?;
+    let bytes = r.slice(*offset, count.checked_mul(2).ok_or_else(malformed)?)?;
+    *offset = offset.checked_add(bytes.len()).ok_or_else(malformed)?;
     let mut units: Vec<u16> = bytes
         .chunks_exact(2)
         .map(|p| {
@@ -78,7 +78,7 @@ fn string(data: &[u8], offset: &mut usize) -> Result<String> {
         })
         .collect();
     if units.pop() != Some(0) || units.contains(&0) {
-        return Err(invalid());
+        return Err(malformed());
     }
-    String::from_utf16(&units).map_err(|_| invalid())
+    String::from_utf16(&units).map_err(|_| malformed())
 }

@@ -1,6 +1,7 @@
 //! Synthetic byte-stream fragmentation and failure cases, not captured traffic.
 #![allow(clippy::panic)]
 use super::*;
+use crate::error::invalid;
 use crate::protocol::deepsix_excursion::encode_frame;
 use crate::test_support::{NoDelay, run};
 use crate::transport::Clock;

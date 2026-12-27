@@ -1,5 +1,6 @@
 //! DLF gas configuration and transmitter-slot mapping from the family specification.
-use super::{gas, invalid, records};
+use super::{gas, records};
+use crate::error::invalid;
 use crate::{
     Result,
     bytes::Reader,

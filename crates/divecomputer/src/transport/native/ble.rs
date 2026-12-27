@@ -3,6 +3,7 @@ use super::ble_shared::{
     BleChannelConfig, BleUartCharacteristics, BleWriteMode, Characteristic, NotificationInbox,
     Roles, receive_packet, select_explicit_roles, select_roles,
 };
+use crate::error::invalid;
 use crate::{
     Error, Result,
     transport::{PacketLink, UnacknowledgedPacketLink},
@@ -763,9 +764,7 @@ fn discover(
                 .get("Flags")
                 .and_then(|value| value.try_clone().ok())
                 .and_then(|value| Vec::<String>::try_from(value).ok())
-                .ok_or_else(|| {
-                    Error::Protocol("BLE characteristic flags missing or invalid".into())
-                })?;
+                .ok_or_else(|| invalid("BLE characteristic flags missing or invalid"))?;
             characteristics.push(Characteristic {
                 uuid: properties
                     .get("UUID")

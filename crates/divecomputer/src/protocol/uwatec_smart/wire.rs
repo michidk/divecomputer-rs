@@ -1,7 +1,8 @@
 use super::{
     ByteStream, Clock, CommandLink, Duration, Error, Handshake, PacketLink, Result, TIMEOUT, Vec,
-    invalid, le32,
+    le32,
 };
+use crate::error::invalid;
 
 async fn exact(stream: &mut impl ByteStream, length: usize) -> Result<Vec<u8>> {
     let mut data = alloc::vec![0; length];

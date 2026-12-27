@@ -1,4 +1,5 @@
-use super::invalid;
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     bytes::Reader,
@@ -189,16 +190,14 @@ fn decode_descriptors(
 }
 
 fn calendar(r: Reader<'_>) -> Result<jiff::civil::DateTime> {
-    let start = jiff::civil::DateTime::new(
+    let start = datetime(
         2000i16.saturating_add(i16::from(r.u8(12)?)),
-        i8::try_from(r.u8(13)?).map_err(|_| invalid("month"))?,
-        i8::try_from(r.u8(14)?).map_err(|_| invalid("day"))?,
-        i8::try_from(r.u8(15)?).map_err(|_| invalid("hour"))?,
-        i8::try_from(r.u8(16)?).map_err(|_| invalid("minute"))?,
-        i8::try_from(r.u8(17)?).map_err(|_| invalid("second"))?,
-        0,
-    )
-    .map_err(|_| invalid("calendar"))?;
+        r.u8(13)?,
+        r.u8(14)?,
+        r.u8(15)?,
+        r.u8(16)?,
+        r.u8(17)?,
+    )?;
     Ok(start)
 }
 

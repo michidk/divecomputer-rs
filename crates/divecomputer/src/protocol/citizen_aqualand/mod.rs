@@ -1,18 +1,17 @@
 //! Citizen Hyper Aqualand download and packed decimal parser.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/citizen-aqualand.html).
 
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     dive::{Dive, DiveMode, RawDive, Sample},
     transport::{Clock, SerialControl, SerialSettings, read_exact},
     units::{Depth, Temperature},
 };
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use core::{ops::ControlFlow, time::Duration};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Aqualand: {message}"))
-}
 /// One-shot transfer with DTR enabled. Close the session even after errors.
 pub struct Session<S, C> {
     stream: S,
@@ -154,16 +153,7 @@ pub fn parse(data: &[u8]) -> Result<Dive> {
         .checked_mul(100)
         .and_then(|v| v.checked_add(decimal(data, 12, 2).ok()?))
         .ok_or_else(|| invalid("calendar year"))?;
-    let start = jiff::civil::DateTime::new(
-        i16::try_from(year).map_err(|_| invalid("year range"))?,
-        cv(7)?,
-        cv(8)?,
-        cv(10)?,
-        cv(11)?,
-        cv(12)?,
-        0,
-    )
-    .map_err(|_| invalid("calendar"))?;
+    let start = datetime(year, cv(7)?, cv(8)?, cv(10)?, cv(11)?, cv(12)?)?;
     let mut dive = Dive::default();
     dive.start = Some(start);
     dive.mode = Some(DiveMode::Gauge);

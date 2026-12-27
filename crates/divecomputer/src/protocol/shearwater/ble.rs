@@ -1,5 +1,6 @@
 //! Bluetooth Low Energy link ([spec](https://michidk.github.io/divecomputer-rs/spec/families/shearwater.html#bluetooth-low-energy)).
 
+use crate::error::invalid;
 use alloc::{collections::VecDeque, format, vec::Vec};
 use core::time::Duration;
 
@@ -57,7 +58,7 @@ impl<P: PacketLink> ByteStream for BleStream<P> {
             let packet = self.link.receive(timeout).await?;
             let data = match self.variant {
                 Variant::V1 => packet.get(PREFIX_LEN..).ok_or_else(|| {
-                    Error::Protocol(format!(
+                    invalid(format!(
                         "notification of {} bytes has no prefix",
                         packet.len()
                     ))
@@ -83,9 +84,8 @@ impl<P: PacketLink> ByteStream for BleStream<P> {
                     .ok_or(Error::Unsupported("BLE packets too small for the prefix"))?;
                 // shortcut: the count byte for multi-packet frames is an open question in
                 // the spec; every command a downloader sends fits in one packet.
-                let count = u8::try_from(data.len().div_ceil(chunk_len)).map_err(|_| {
-                    Error::Protocol(format!("{} bytes need too many packets", data.len()))
-                })?;
+                let count = u8::try_from(data.len().div_ceil(chunk_len))
+                    .map_err(|_| invalid(format!("{} bytes need too many packets", data.len())))?;
                 for (index, chunk) in (0..=u8::MAX).zip(data.chunks(chunk_len)) {
                     let mut packet = Vec::with_capacity(chunk.len().saturating_add(PREFIX_LEN));
                     packet.extend_from_slice(&[count, index]);

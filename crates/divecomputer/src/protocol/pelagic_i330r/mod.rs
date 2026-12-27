@@ -5,8 +5,10 @@
 //! Characteristic UUIDs follow the BLE transport table; hardware confirmation remains open.
 //! Each notification must contain exactly one complete protocol packet.
 mod log;
+use crate::bytes::bcd;
+use crate::error::invalid;
 pub use crate::protocol::pelagic_veo250::common::DownloadOutcome;
-use crate::protocol::pelagic_veo250::common::{bcd, byte, distance, dword, invalid};
+use crate::protocol::pelagic_veo250::common::distance;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -316,17 +318,17 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
             .exchange(0x40, 0x27, &[0, 0, 0, 0, 0, 1, 0, 0, 0], 256, 2)
             .await?;
         check_record(&calibration)?;
-        let serial = u32::from(bcd(byte(&calibration, 14)?)?)
+        let serial = u32::from(bcd(Reader::new(&calibration).u8(14)?)?)
             .saturating_mul(10000)
-            .saturating_add(u32::from(bcd(byte(&calibration, 13)?)?).saturating_mul(100))
-            .saturating_add(u32::from(bcd(byte(&calibration, 12)?)?));
+            .saturating_add(u32::from(bcd(Reader::new(&calibration).u8(13)?)?).saturating_mul(100))
+            .saturating_add(u32::from(bcd(Reader::new(&calibration).u8(12)?)?));
         let map = self.exchange(0x40, 0x2f, &[0; 9], 256, 2).await?;
         check_record(&map)?;
         let layout = model.layout();
-        if dword(&map, 0x50)? != layout.log_begin
-            || dword(&map, 0x54)?.checked_add(1) != Some(layout.log_end)
-            || dword(&map, 0x70)? != layout.profile_begin
-            || dword(&map, 0x74)?.checked_add(1) != Some(layout.end)
+        if Reader::new(&map).u32_le(0x50)? != layout.log_begin
+            || Reader::new(&map).u32_le(0x54)?.checked_add(1) != Some(layout.log_end)
+            || Reader::new(&map).u32_le(0x70)? != layout.profile_begin
+            || Reader::new(&map).u32_le(0x74)?.checked_add(1) != Some(layout.end)
         {
             return Err(Error::Unsupported("i330R flash-map layout bounds"));
         }
@@ -401,8 +403,8 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
         let mut previous = None;
         let profile = crate::ring::Ring::new(layout.profile_begin, layout.end)?;
         for entry in entries {
-            let first = dword(&entry, 8)?;
-            let last = dword(&entry, 12)?;
+            let first = Reader::new(&entry).u32_le(8)?;
+            let last = Reader::new(&entry).u32_le(12)?;
             let size = distance(layout.profile_begin, layout.end, first, last, true)?;
             let last = if last == layout.end {
                 layout.profile_begin
@@ -454,14 +456,15 @@ impl<P: PacketLink, C: Clock> I330r<P, C> {
         cancelled: &mut impl FnMut() -> bool,
     ) -> Result<Option<Vec<Vec<u8>>>> {
         let first = if model == Model::Dsx {
-            dword(map, 0x58)?
+            Reader::new(map).u32_le(0x58)?
         } else {
             layout.log_begin
         };
         let last = if model == Model::Dsx {
-            dword(map, 0x5c)?
+            Reader::new(map).u32_le(0x5c)?
         } else {
-            dword(map, 0x5c)?
+            Reader::new(map)
+                .u32_le(0x5c)?
                 .checked_add(1)
                 .ok_or_else(|| invalid("i330R logbook end overflow"))?
         };

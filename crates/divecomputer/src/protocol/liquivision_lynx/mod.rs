@@ -1,5 +1,6 @@
 //! Liquivision serial memory downloads and pure profile parsing.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/liquivision-lynx.html).
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -14,9 +15,6 @@ mod parser;
 mod probe;
 pub use parser::parse;
 pub use probe::{ExtendedSamples, Identity, Probe};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("Liquivision: {message}"))
-}
 const MEMORY_SIZE: usize = 0x0020_0000;
 const PROFILE_BEGIN: u32 = 0x0001_9000;
 const PROFILE_END: u32 = 0x001f_4000;

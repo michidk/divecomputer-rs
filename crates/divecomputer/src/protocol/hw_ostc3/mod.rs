@@ -2,6 +2,7 @@
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/hw-ostc3.html).
 // Protocol lengths are bounded by the 2 MiB ring and fixed 256-slot tables.
 #![allow(clippy::arithmetic_side_effects)]
+use crate::error::invalid;
 use crate::{
     Error, Result,
     bytes::Reader,
@@ -9,7 +10,7 @@ use crate::{
     ring::Ring,
     transport::{ByteStream, Clock, SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
 pub mod ble;
 mod parser;
@@ -17,9 +18,6 @@ pub use parser::{DatePolicy, LogFamily, ParseOptions, PressureUnit, parse, parse
 const READY: u8 = 0x4d;
 const TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_PROFILE: usize = 0x0020_0000;
-fn invalid(s: &str) -> Error {
-    Error::Protocol(format!("OSTC: {s}"))
-}
 /// Explicit generation selection, required because record/slot semantics differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Generation {

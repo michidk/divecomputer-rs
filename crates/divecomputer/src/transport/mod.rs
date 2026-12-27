@@ -10,6 +10,7 @@
 // `Send` variants is an open decision in ARCHITECTURE.md.
 #![allow(async_fn_in_trait)]
 
+use crate::error::invalid;
 use alloc::vec::Vec;
 use core::time::Duration;
 
@@ -130,9 +131,23 @@ pub async fn read_exact(
         }
         output = output
             .get_mut(count..)
-            .ok_or_else(|| crate::Error::Protocol("stream read exceeds buffer capacity".into()))?;
+            .ok_or_else(|| invalid("stream read exceeds buffer capacity"))?;
     }
     Ok(())
+}
+
+/// Reads exactly `count` bytes into a new buffer; see [`read_exact`].
+///
+/// # Errors
+/// As [`read_exact`].
+pub async fn read_vec(
+    stream: &mut impl ByteStream,
+    count: usize,
+    timeout: Duration,
+) -> Result<Vec<u8>> {
+    let mut data = alloc::vec![0; count];
+    read_exact(stream, &mut data, timeout).await?;
+    Ok(data)
 }
 
 /// A byte stream: serial ports, USB-serial chips, Bluetooth classic RFCOMM, or a BLE

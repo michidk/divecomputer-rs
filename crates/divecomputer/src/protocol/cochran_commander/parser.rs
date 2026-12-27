@@ -1,4 +1,6 @@
-use super::{Context, EmcCycle, Model, TickEpoch, invalid};
+use super::{Context, EmcCycle, Model, TickEpoch};
+use crate::civil::datetime;
+use crate::error::invalid;
 use crate::{
     Result,
     bytes::Reader,
@@ -70,18 +72,7 @@ fn timestamp(reader: &Reader<'_>, context: Context) -> Result<Option<jiff::civil
         fields
     };
     let year = i16::from(year).saturating_add(if year > 91 { 1900 } else { 2000 });
-    Ok(Some(
-        jiff::civil::DateTime::new(
-            year,
-            i8::try_from(month).map_err(|_| invalid("month"))?,
-            i8::try_from(day).map_err(|_| invalid("day"))?,
-            i8::try_from(hour).map_err(|_| invalid("hour"))?,
-            i8::try_from(minute).map_err(|_| invalid("minute"))?,
-            i8::try_from(second).map_err(|_| invalid("second"))?,
-            0,
-        )
-        .map_err(|_| invalid("local date"))?,
-    ))
+    Ok(Some(datetime(year, month, day, hour, minute, second)?))
 }
 fn header_values(reader: &Reader<'_>, model: Model, unclosed: bool, dive: &mut Dive) -> Result<()> {
     let tm = model == Model::CommanderTm;

@@ -1,4 +1,5 @@
-use super::{Identity, Model, invalid};
+use super::{Identity, Model};
+use crate::error::invalid;
 use crate::{
     Result,
     bytes::Reader,

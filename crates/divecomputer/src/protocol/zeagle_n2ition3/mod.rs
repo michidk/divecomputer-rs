@@ -1,18 +1,16 @@
 //! Zeagle `N2iTiON3` echo-framed serial protocol.
 //! [Specification](https://michidk.github.io/divecomputer-rs/spec/families/zeagle-n2ition3.html).
+use crate::error::invalid;
 use crate::{
-    Error, Result,
+    Result,
     bytes::Reader,
     checksum::Sum8,
     dive::{Dive, RawDive},
     ring::Ring,
     transport::{SerialControl, SerialSettings, read_exact},
 };
-use alloc::{format, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use core::{ops::ControlFlow, time::Duration};
-fn invalid(message: &str) -> Error {
-    Error::Protocol(format!("N2iTiON3: {message}"))
-}
 /// Encodes the shared STX/length/payload/negated-sum/ETX format.
 ///
 /// # Errors

@@ -1,9 +1,9 @@
 //! Model-dependent headers, sampled channels and bounded event blocks.
 use super::Model;
-use crate::protocol::suunto_solution_eon::{
-    parser::gas,
-    shared::{byte, bytes, date, invalid, word},
-};
+use crate::bytes::Reader;
+use crate::civil::datetime;
+use crate::error::invalid;
+use crate::protocol::suunto_solution_eon::parser::gas;
 use crate::{
     Error, Result,
     dive::{Dive, DiveMode, Event, EventKind, GasMix, Sample, Tank, TankPressure},
@@ -38,7 +38,7 @@ pub fn parse_with_options(model: Model, data: &[u8], options: ParseOptions) -> R
     if data.len() > model.end() - 0x19a - 4 {
         return Err(invalid("record exceeds profile ring"));
     }
-    let id = crate::bytes::Reader::new(data).u32_le(1)?;
+    let id = Reader::new(data).u32_le(1)?;
     let (mut dive, interval, mode) = parse_header(model, data)?;
     let table = gas_table(model, id)?;
     let composition = parse_gases(data, model.group(), mode, &table, &mut dive)?;
@@ -63,6 +63,7 @@ pub fn parse_with_options(model: Model, data: &[u8], options: ParseOptions) -> R
     Ok(dive)
 }
 fn parse_header(model: Model, data: &[u8]) -> Result<(Dive, u64, u8)> {
+    let reader = Reader::new(data);
     let group = model.group();
     let (date_at, time_at, interval_at, mode_at) = match group {
         0 | 1 => (0x11, 0x0b, 0x18, 0x19),
@@ -74,32 +75,33 @@ fn parse_header(model: Model, data: &[u8]) -> Result<(Dive, u64, u8)> {
     dive.device.brand = Some(String::from("Suunto"));
     let (year, month, day, hour, minute, second) = if group >= 3 {
         (
-            word(data, date_at)?,
-            byte(data, date_at + 2)?,
-            byte(data, date_at + 3)?,
-            byte(data, date_at + 4)?,
-            byte(data, date_at + 5)?,
-            byte(data, date_at + 6)?,
+            reader.u16_le(date_at)?,
+            reader.u8(date_at + 2)?,
+            reader.u8(date_at + 3)?,
+            reader.u8(date_at + 4)?,
+            reader.u8(date_at + 5)?,
+            reader.u8(date_at + 6)?,
         )
     } else {
         (
-            word(data, date_at + 3)?,
-            byte(data, date_at + 5)?,
-            byte(data, date_at + 6)?,
-            byte(data, date_at)?,
-            byte(data, date_at + 1)?,
-            byte(data, date_at + 2)?,
+            reader.u16_le(date_at + 3)?,
+            reader.u8(date_at + 5)?,
+            reader.u8(date_at + 6)?,
+            reader.u8(date_at)?,
+            reader.u8(date_at + 1)?,
+            reader.u8(date_at + 2)?,
         )
     };
-    dive.start = Some(date(year, month, day, hour, minute, second)?);
-    let seconds = u64::from(word(data, time_at)?) * if group == 0 || group == 2 { 60 } else { 1 };
+    dive.start = Some(datetime(year, month, day, hour, minute, second)?);
+    let seconds =
+        u64::from(reader.u16_le(time_at)?) * if group == 0 || group == 2 { 60 } else { 1 };
     dive.duration = Some(Duration::from_secs(seconds));
-    dive.max_depth = Some(Depth::from_metres(f64::from(word(data, 9)?) / 100.0));
-    let interval = u64::from(byte(data, interval_at)?);
+    dive.max_depth = Some(Depth::from_metres(f64::from(reader.u16_le(9)?) / 100.0));
+    let interval = u64::from(reader.u8(interval_at)?);
     if interval == 0 {
         return Err(invalid("zero sample interval"));
     }
-    let mode = byte(data, mode_at)?;
+    let mode = reader.u8(mode_at)?;
     dive.mode = Some(match mode {
         0 | 1 | 4 => DiveMode::OpenCircuit,
         2 => DiveMode::Gauge,
@@ -165,6 +167,7 @@ fn parse_gases(
     layout: &GasTable,
     dive: &mut Dive,
 ) -> Result<Vec<(u8, u8)>> {
+    let reader = Reader::new(data);
     let GasTable {
         table,
         entries,
@@ -177,16 +180,13 @@ fn parse_gases(
     } else if !matches!(mode, 2 | 3) {
         for k in 0..entries {
             let (o, h) = if group <= 1 {
-                let o = byte(data, table + k)?;
+                let o = reader.u8(table + k)?;
                 if matches!(o, 0 | 255) {
                     break;
                 }
                 (o, 0)
             } else {
-                (
-                    byte(data, table + k * 6 + 1)?,
-                    byte(data, table + k * 6 + 2)?,
-                )
+                (reader.u8(table + k * 6 + 1)?, reader.u8(table + k * 6 + 2)?)
             };
             if u16::from(o) + u16::from(h) > 100 {
                 return Err(invalid("gas composition exceeds 100 percent"));
@@ -206,7 +206,7 @@ fn parse_gases(
         let raw = if group <= 1 || mode == 0 {
             0
         } else {
-            byte(data, initial_at)?
+            reader.u8(initial_at)?
         };
         let initial = if group == 4 && mode != 0 {
             usize::from(raw & 0x7f) + if raw & 0x80 == 0 { 3 } else { 0 }
@@ -225,19 +225,20 @@ fn parse_gases(
 }
 type Channel = (u8, u8, f64);
 fn channels(data: &[u8], config: usize) -> Result<(Vec<Channel>, usize)> {
-    let n = usize::from(byte(data, config)?);
+    let reader = Reader::new(data);
+    let n = usize::from(reader.u8(config)?);
     if !(1..=3).contains(&n) {
         return Err(invalid("sample channel count"));
     }
     let mut channels = Vec::new();
     for k in 0..n {
         let p = config + 2 + k * 3;
-        let kind = byte(data, p)?;
+        let kind = reader.u8(p)?;
         if !matches!(kind, 0x64 | 0x68 | 0x74) {
             return Err(invalid("unknown channel type"));
         }
-        let period = byte(data, p + 1)?;
-        let divisor = match (byte(data, p + 2)? >> 2) & 7 {
+        let period = reader.u8(p + 1)?;
+        let divisor = match (reader.u8(p + 2)? >> 2) & 7 {
             0 => 1.0,
             1 => 2.0,
             2 => 4.0,
@@ -269,19 +270,19 @@ impl Profile<'_> {
     fn decode(&mut self, channels: &[Channel], dive: &mut Dive) -> Result<()> {
         let data = self.data;
         let mut p = self.cursor;
-        if self.model.group() == 2 && bytes(data, p, 3)? != [1, 0, 0] {
+        if self.model.group() == 2 && Reader::new(data).slice(p, 3)? != [1, 0, 0] {
             if !self.options.helo2_extra_block {
                 return Err(Error::Unsupported(
                     "HelO2 extra block requires explicit policy",
                 ));
             }
-            bytes(data, p, 12)?;
+            Reader::new(data).slice(p, 12)?;
             p += 12;
         }
-        if bytes(data, p, 3)? != [1, 0, 0] {
+        if Reader::new(data).slice(p, 3)? != [1, 0, 0] {
             return Err(invalid("profile prefix"));
         }
-        let marker = u32::from(word(data, p + 3)?);
+        let marker = u32::from(Reader::new(data).u16_le(p + 3)?);
         if marker == 0 {
             return Err(invalid("zero initial event marker"));
         }
@@ -325,12 +326,12 @@ impl Profile<'_> {
             match kind {
                 0x64 => {
                     sample.depth = Some(Depth::from_metres(
-                        f64::from(word(self.data, self.cursor)?) / divisor,
+                        f64::from(Reader::new(self.data).u16_le(self.cursor)?) / divisor,
                     ));
                     self.cursor += 2;
                 }
                 0x68 => {
-                    let raw = word(self.data, self.cursor)?;
+                    let raw = Reader::new(self.data).u16_le(self.cursor)?;
                     self.cursor += 2;
                     if raw != 0xffff {
                         let pressure = Pressure::from_bar(f64::from(raw) / divisor);
@@ -345,7 +346,8 @@ impl Profile<'_> {
                 }
                 _ => {
                     sample.temperature = Some(Temperature::from_celsius(
-                        f64::from(i8::from_ne_bytes([byte(self.data, self.cursor)?])) / divisor,
+                        f64::from(i8::from_ne_bytes([Reader::new(self.data).u8(self.cursor)?]))
+                            / divisor,
                     ));
                     self.cursor += 1;
                 }
@@ -362,11 +364,11 @@ impl Profile<'_> {
     }
     fn event_block(&mut self, dive: &mut Dive) -> Result<()> {
         loop {
-            let code = byte(self.data, self.cursor)?;
+            let code = Reader::new(self.data).u8(self.cursor)?;
             self.cursor += 1;
             if code == 1 {
-                let current = u32::from(word(self.data, self.cursor)?);
-                let delta = u32::from(word(self.data, self.cursor + 2)?);
+                let current = u32::from(Reader::new(self.data).u16_le(self.cursor)?);
+                let delta = u32::from(Reader::new(self.data).u16_le(self.cursor + 2)?);
                 self.cursor += 4;
                 if current != self.marker || delta == 0 {
                     return Err(invalid("event marker current/delta"));
@@ -378,9 +380,9 @@ impl Profile<'_> {
                 return Ok(());
             }
             let length = self.event_length(code)?;
-            let payload = bytes(self.data, self.cursor, length)?;
+            let payload = Reader::new(self.data).slice(self.cursor, length)?;
             self.cursor += length;
-            let seconds = byte(payload, if code == 4 { 1 } else { length - 1 })?;
+            let seconds = Reader::new(payload).u8(if code == 4 { 1 } else { length - 1 })?;
             if u64::from(seconds) >= self.interval {
                 return Err(invalid("event seconds exceeds sample interval"));
             }
@@ -421,10 +423,11 @@ impl Profile<'_> {
         when: Duration,
         dive: &mut Dive,
     ) -> Result<EventKind> {
+        let payload_reader = Reader::new(payload);
         let length = payload.len();
         let kind = match code {
             5 => {
-                let oxygen = byte(payload, 0)?;
+                let oxygen = payload_reader.u8(0)?;
                 let gas_mix = self
                     .composition
                     .iter()
@@ -433,14 +436,14 @@ impl Profile<'_> {
                 EventKind::GasSwitch { gas_mix }
             }
             6 => {
-                let ty = byte(payload, 0)?;
+                let ty = payload_reader.u8(0)?;
                 let index = usize::from(ty & 15)
                     + if self.model.group() == 4 && ty & 0x80 == 0 {
                         3
                     } else {
                         0
                     };
-                let expected = (byte(payload, 2)?, byte(payload, 1)?);
+                let expected = (payload_reader.u8(2)?, payload_reader.u8(1)?);
                 if self.composition.get(index) != Some(&expected) {
                     return Err(invalid("event gas index/composition"));
                 }
@@ -451,7 +454,7 @@ impl Profile<'_> {
                         when,
                         EventKind::Vendor {
                             code: 0x06,
-                            value: u32::from(byte(payload, 3)?),
+                            value: u32::from(payload_reader.u8(3)?),
                         },
                     ));
                 }
