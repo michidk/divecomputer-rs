@@ -5,55 +5,11 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, Scripted, run};
 use divecomputer::protocol::tecdiving_divecomputereu::{Session, parse};
-use divecomputer::{
-    Error, Result,
-    frame::encode_xmodem32,
-    transport::{ByteStream, Clock},
-};
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
-struct Link {
-    input: VecDeque<u8>,
-    commands: VecDeque<Vec<u8>>,
-}
-impl ByteStream for Link {
-    async fn read(&mut self, out: &mut [u8], _: Duration) -> Result<usize> {
-        let count = out.len().min(self.input.len()).min(11);
-        if count == 0 {
-            return Err(Error::Timeout);
-        }
-        for slot in out.iter_mut().take(count) {
-            *slot = self.input.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
-    }
-    async fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        assert_eq!(Some(bytes.to_vec()), self.commands.pop_front());
-        Ok(())
-    }
-    async fn purge(&mut self) -> Result<()> {
-        Ok(())
-    }
-}
+use divecomputer::{Error, Result, frame::encode_xmodem32};
+use std::{collections::VecDeque, ops::ControlFlow};
 fn record() -> Vec<u8> {
     let mut data = vec![0; 108];
     data[2..8].copy_from_slice(&[26, 11, 29, 12, 30, 15]);
@@ -108,15 +64,7 @@ fn download_summary_validation_and_incremental_stop() -> Result<()> {
             encode_xmodem32(0x58, &[0, 1], 2)?,
             encode_xmodem32(0x59, &[], 2)?,
         ]);
-        let mut session = Session::connect(
-            Link {
-                input: input.into(),
-                commands,
-            },
-            Timer,
-            10,
-        )
-        .await?;
+        let mut session = Session::connect(Scripted::new(input, commands, 11), NoDelay, 10).await?;
         assert_eq!(session.serial(), 0x1234_5678);
         let mut records = vec![];
         session
@@ -127,7 +75,7 @@ fn download_summary_validation_and_incremental_stop() -> Result<()> {
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].data(), raw);
-        assert_eq!(session.close().await?.commands.len(), 0);
+        assert_eq!(session.close().await?.expected.len(), 0);
         let mut input = encode_xmodem32(0x56, &identity, 56)?;
         input.extend(encode_xmodem32(0x57, &list, 9)?);
         let commands = VecDeque::from([
@@ -135,15 +83,7 @@ fn download_summary_validation_and_incremental_stop() -> Result<()> {
             encode_xmodem32(0x57, &[], 2)?,
             encode_xmodem32(0x59, &[], 2)?,
         ]);
-        let mut session = Session::connect(
-            Link {
-                input: input.into(),
-                commands,
-            },
-            Timer,
-            10,
-        )
-        .await?;
+        let mut session = Session::connect(Scripted::new(input, commands, 11), NoDelay, 10).await?;
         let mut calls = 0;
         session
             .download(Some(&raw[..7]), |_| {
@@ -152,7 +92,7 @@ fn download_summary_validation_and_incremental_stop() -> Result<()> {
             })
             .await?;
         assert_eq!(calls, 0);
-        assert_eq!(session.close().await?.commands.len(), 0);
+        assert_eq!(session.close().await?.expected.len(), 0);
         Ok(())
     })
 }

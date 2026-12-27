@@ -1,13 +1,13 @@
 //! Synthetic register and stream replays, not device captures.
 use super::*;
-use crate::transport::{Clock, Parity, StopBits};
+use crate::test_support::{VirtualClock, run};
+use crate::transport::{Parity, StopBits};
 use core::{
-    cell::Cell,
     future::Future,
     pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
-use std::{collections::VecDeque, rc::Rc};
+use std::collections::VecDeque;
 struct Link {
     requests: Vec<ControlRequest>,
     data: Vec<Vec<u8>>,
@@ -92,29 +92,10 @@ impl BulkWrite for Link {
         Ok(())
     }
 }
-#[derive(Default)]
-struct Timer(Rc<Cell<Duration>>);
-impl Clock for Timer {
-    async fn sleep(&self, duration: Duration) {
-        self.0.set(self.0.get().saturating_add(duration));
-    }
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(self.0.get())
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut f = pin!(future);
-    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(v) => v,
-        Poll::Pending => panic!("fixture unexpectedly blocked"),
-    }
-}
-fn port(generation: Pl2303Generation) -> Result<Pl2303<Link, Timer>> {
+fn port(generation: Pl2303Generation) -> Result<Pl2303<Link, VirtualClock>> {
     run(Pl2303::open(
         Link::default(),
-        Timer::default(),
+        VirtualClock::default(),
         generation,
         (0x83, 2),
         64,
@@ -240,7 +221,7 @@ fn invalid_inputs_and_short_register_reads_fail_before_session_use() -> Result<(
         assert!(
             run(Pl2303::open(
                 &mut link,
-                Timer::default(),
+                VirtualClock::default(),
                 Pl2303Generation::Hx,
                 endpoints,
                 64,
@@ -254,7 +235,7 @@ fn invalid_inputs_and_short_register_reads_fail_before_session_use() -> Result<(
     assert!(
         run(Pl2303::open(
             &mut link,
-            Timer::default(),
+            VirtualClock::default(),
             Pl2303Generation::Hx,
             (0x83, 2),
             64,
@@ -270,7 +251,7 @@ fn invalid_inputs_and_short_register_reads_fail_before_session_use() -> Result<(
     assert!(
         run(Pl2303::open(
             &mut link,
-            Timer::default(),
+            VirtualClock::default(),
             Pl2303Generation::Hx,
             (0x83, 2),
             64,
@@ -345,7 +326,7 @@ fn hxn_short_register_reply_and_interrupted_reset_prevent_further_io() -> Result
     assert!(
         run(Pl2303::open(
             &mut link,
-            Timer::default(),
+            VirtualClock::default(),
             Pl2303Generation::Hxn,
             (0x83, 2),
             64,

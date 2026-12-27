@@ -1,10 +1,9 @@
 //! Synthetic BOT wrappers and SCSI data, not captures.
 use super::*;
-use crate::transport::Clock;
+use crate::test_support::{NoDelay, run};
 use core::{
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 use std::collections::VecDeque;
 #[derive(Default)]
@@ -41,29 +40,10 @@ impl BulkWrite for Link {
         core::future::ready(Ok(()))
     }
 }
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(Duration::ZERO)
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("synthetic replay blocked"),
-    }
-}
-fn opened() -> Result<ScsiDisk<Link, Timer>> {
+fn opened() -> Result<ScsiDisk<Link, NoDelay>> {
     let mut link = Link::default();
     link.response(1, &[0, 0, 0x0f, 0xff, 0, 0, 2, 0]);
-    run(ScsiDisk::open(link, Timer, 0, 64))
+    run(ScsiDisk::open(link, NoDelay, 0, 64))
 }
 #[test]
 fn capacity_and_read_commands_follow_the_wire_layout() -> Result<()> {
@@ -99,7 +79,7 @@ fn every_capacity_response_split_and_zero_length_packet_is_supported() -> Result
         link.input.push_back(Vec::new());
         link.input
             .push_back(stream.get(split..).ok_or_else(invalid)?.to_vec());
-        let disk = run(ScsiDisk::open(link, Timer, 0, 64))?;
+        let disk = run(ScsiDisk::open(link, NoDelay, 0, 64))?;
         assert_eq!(disk.sector_count(), 8);
     }
     Ok(())
@@ -143,10 +123,10 @@ fn capacity_extensions_bad_sector_sizes_and_invalid_lun_are_rejected() {
     ] {
         let mut link = Link::default();
         link.response(1, &capacity);
-        assert!(run(ScsiDisk::open(link, Timer, 0, 64)).is_err());
+        assert!(run(ScsiDisk::open(link, NoDelay, 0, 64)).is_err());
     }
     let mut link = Link::default();
-    assert!(run(ScsiDisk::open(&mut link, Timer, 16, 64)).is_err());
+    assert!(run(ScsiDisk::open(&mut link, NoDelay, 16, 64)).is_err());
     assert_eq!(link.writes.len(), 0);
 }
 #[test]
@@ -172,7 +152,7 @@ fn data_and_status_use_separate_usb_phases() -> Result<()> {
     link.input.push_back(vec![0, 0, 0, 7, 0, 0, 2, 0]);
     link.input
         .push_back(vec![0x55, 0x53, 0x42, 0x53, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
-    let mut disk = run(ScsiDisk::open(link, Timer, 0, 64))?;
+    let mut disk = run(ScsiDisk::open(link, NoDelay, 0, 64))?;
     disk.link
         .input
         .extend(core::iter::repeat_with(|| vec![0x42; 64]).take(8));

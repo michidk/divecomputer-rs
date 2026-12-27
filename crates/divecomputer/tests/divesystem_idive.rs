@@ -6,31 +6,18 @@
     clippy::arithmetic_side_effects,
     clippy::float_cmp
 )]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{RecordingClock, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::divesystem_idive::{CommandSet, Session, UartLink, packet, parse};
 use divecomputer::{
     Error, Result,
     checksum::CRC_16_IBM_3740,
     dive::{DiveMode, EventKind},
-    transport::{ByteStream, Clock, PacketLink},
+    transport::{ByteStream, PacketLink},
 };
-use std::{cell::RefCell, collections::VecDeque};
+use std::collections::VecDeque;
 
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 fn frame(payload: &[u8]) -> Vec<u8> {
     let mut bytes = vec![0x55, u8::try_from(payload.len()).unwrap()];
     bytes.extend_from_slice(payload);
@@ -84,13 +71,6 @@ impl ByteStream for Replay {
         self.purges += 1;
         self.input.clear();
         Ok(())
-    }
-}
-#[derive(Default)]
-struct VirtualClock(RefCell<Vec<Duration>>);
-impl Clock for VirtualClock {
-    async fn sleep(&self, duration: Duration) {
-        self.0.borrow_mut().push(duration);
     }
 }
 fn identity(model: u16, firmware: u32) -> Vec<u8> {
@@ -204,7 +184,7 @@ fn legacy_idive_and_ix3m_replay_and_pure_parser() -> Result<()> {
                 exchange(&[cmd_s, 1, 0], &first),
                 exchange(&[cmd_s, 2, 0], &second),
             ]);
-            let mut session = Session::new(Replay::new(script), VirtualClock::default(), set);
+            let mut session = Session::new(Replay::new(script), RecordingClock::default(), set);
             let id = session.identify().await?;
             let mut received = Vec::new();
             session
@@ -263,7 +243,7 @@ fn apos4_batch_padding_rebreather_pressure_and_clock_fallback() -> Result<()> {
         ]);
         let mut session = Session::new(
             Replay::new(script),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         let id = session.identify().await?;
@@ -305,7 +285,7 @@ fn fingerprint_and_callback_cancel_before_additional_commands() -> Result<()> {
             script.push(exchange(&[0x79, 2, 0], &h));
             let mut session = Session::new(
                 Replay::new(script),
-                VirtualClock::default(),
+                RecordingClock::default(),
                 CommandSet::IX3m,
             );
             session.identify().await?;
@@ -345,7 +325,7 @@ fn retry_busy_crc_timeout_empty_and_unreadable_headers() -> Result<()> {
         ];
         let mut session = Session::new(
             Replay::new(script),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         session.identify().await?;
@@ -358,7 +338,7 @@ fn retry_busy_crc_timeout_empty_and_unreadable_headers() -> Result<()> {
         script.push(exchange(&[0x79, 1, 0], &header(0x21, 30_000_001, 0, 1)));
         let mut session = Session::new(
             Replay::new(script),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         session.identify().await?;
@@ -380,7 +360,7 @@ fn malformed_layouts_firmware_and_samples() -> Result<()> {
     run(async {
         let mut session = Session::new(
             Replay::new(vec![exchange(&[0x11, 0xed], &identity(0x90, 40_000_001))]),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         let id = session.identify().await?;
@@ -418,7 +398,7 @@ fn malformed_layouts_firmware_and_samples() -> Result<()> {
         for (model, fw) in [(0x99, 40_000_001), (0x90, 50_000_001), (0x90, 0)] {
             let mut session = Session::new(
                 Replay::new(vec![exchange(&[0x11, 0xed], &identity(model, fw))]),
-                VirtualClock::default(),
+                RecordingClock::default(),
                 CommandSet::IX3m,
             );
             assert!(session.identify().await.is_err());
@@ -434,7 +414,7 @@ fn recorded_old_firmware_converted_to_64_and_gps_record() -> Result<()> {
     run(async {
         let mut session = Session::new(
             Replay::new(vec![exchange(&[0x11, 0xed], &identity(0x90, 40_000_001))]),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         let id = session.identify().await?;
@@ -464,7 +444,7 @@ fn malformed_session_responses_and_retry_exhaustion() -> Result<()> {
         ] {
             let mut session = Session::new(
                 Replay::new(vec![(frame(&[0x11, 0xed]), bad)]),
-                VirtualClock::default(),
+                RecordingClock::default(),
                 CommandSet::IX3m,
             );
             assert!(session.identify().await.is_err());
@@ -476,7 +456,7 @@ fn malformed_session_responses_and_retry_exhaustion() -> Result<()> {
             .collect();
         let mut session = Session::new(
             Replay::new(script),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         assert_eq!(
@@ -491,7 +471,7 @@ fn malformed_session_responses_and_retry_exhaustion() -> Result<()> {
         assert_eq!(clock.0.borrow().len(), 10);
         let mut session = Session::new(
             Replay::new(prefix(0x21, 30_000_001, 2, 1)),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         session.identify().await?;
@@ -557,7 +537,7 @@ fn apos4_next_stop_keeps_depth_when_duration_is_unavailable() -> Result<()> {
         use divecomputer::{dive::Deco, units::Depth};
         let mut session = Session::new(
             Replay::new(vec![exchange(&[0x11, 0xed], &identity(0x90, 40_000_001))]),
-            VirtualClock::default(),
+            RecordingClock::default(),
             CommandSet::IX3m,
         );
         let id = session.identify().await?;
@@ -595,7 +575,7 @@ fn legacy_next_stop_preserves_depth_without_interpreting_disputed_time() -> Resu
                     &[if model < 0x21 { 0x10 } else { 0x11 }, 0xed],
                     &identity(model, 30_000_001),
                 )]),
-                VirtualClock::default(),
+                RecordingClock::default(),
                 set,
             );
             let id = session.identify().await?;

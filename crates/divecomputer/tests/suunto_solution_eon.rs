@@ -10,11 +10,10 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+mod common;
+use common::*;
 use divecomputer::protocol::suunto_solution_eon::{Model, Session, extract, parse};
 use divecomputer::{Error, checksum::Sum8, transport::StopBits};
-use support::*;
 fn eon() -> Vec<u8> {
     let mut d = vec![0; 11];
     d[3] = 20;
@@ -55,7 +54,7 @@ fn eon_dump_fragmented_checksum_and_cleanup() {
     let mut reply = image.clone();
     reply.push(Sum8::of(&image).value());
     let stream = Replay::new(vec![step(&[0x50], &reply)]);
-    let state = stream.state.clone();
+    let state = stream.serial.clone();
     let mut session = run(Session::open(stream, NoDelay, Model::Eon)).unwrap();
     let mut count = 0;
     run(session.download(None, |_| {
@@ -65,22 +64,22 @@ fn eon_dump_fragmented_checksum_and_cleanup() {
     .unwrap();
     assert_eq!(count, 1);
     let stream = run(session.close()).unwrap();
-    stream.done();
+    stream.finished();
     let state = state.lock().unwrap();
-    assert_eq!(state.dtr, [false]);
-    assert_eq!(state.settings[0].stop_bits, StopBits::Two);
+    assert_eq!(state.dtr(), [false]);
+    assert_eq!(state.settings()[0].stop_bits, StopBits::Two);
 }
 #[test]
 fn eon_bad_checksum_fails_and_close_still_clears_power() {
     let mut reply = vec![0; 2305];
     reply[2304] = 1;
     let stream = Replay::new(vec![step(&[0x50], &reply)]);
-    let state = stream.state.clone();
+    let state = stream.serial.clone();
     let mut session = run(Session::open(stream, NoDelay, Model::Eon)).unwrap();
     assert!(matches!(run(session.dump()), Err(Error::Protocol(_))));
     assert!(run(session.dump()).is_err());
-    run(session.close()).unwrap().done();
-    assert_eq!(state.lock().unwrap().dtr, [false]);
+    run(session.close()).unwrap().finished();
+    assert_eq!(state.lock().unwrap().dtr(), [false]);
 }
 #[test]
 fn solution_full_lockstep_dialogue() {
@@ -98,11 +97,11 @@ fn solution_full_lockstep_dialogue() {
     steps.push(step(&[0x80], &[0x80]));
     steps.push(step(&[0x20], &[0x3f]));
     let stream = Replay::new(steps);
-    let state = stream.state.clone();
+    let state = stream.serial.clone();
     let mut session = run(Session::open(stream, NoDelay, Model::Solution)).unwrap();
     assert_eq!(run(session.dump()).unwrap(), vec![0; 256]);
-    run(session.close()).unwrap().done();
-    assert_eq!(state.lock().unwrap().dtr, [true, false]);
+    run(session.close()).unwrap().finished();
+    assert_eq!(state.lock().unwrap().dtr(), [true, false]);
 }
 #[test]
 fn solution_extension_duration_and_malformed_records() {
@@ -129,9 +128,9 @@ fn solution_value_mismatch_is_error_and_cleanup_remains_available() {
         step(&[0x4d, 1, 1], &[1, 1, 42]),
         step(&[1], &[43]),
     ]);
-    let state = stream.state.clone();
+    let state = stream.serial.clone();
     let mut s = run(Session::open(stream, NoDelay, Model::Solution)).unwrap();
     assert!(run(s.dump()).is_err());
-    run(s.close()).unwrap().done();
-    assert_eq!(state.lock().unwrap().dtr, [true, false]);
+    run(s.close()).unwrap().finished();
+    assert_eq!(state.lock().unwrap().dtr(), [true, false]);
 }

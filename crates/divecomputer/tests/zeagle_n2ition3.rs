@@ -5,27 +5,14 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::run;
 use divecomputer::protocol::zeagle_n2ition3::{Session, decode, encode, extract, parse};
 use divecomputer::{
     Error, Result,
     transport::{ByteStream, SerialControl, SerialSettings},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn digits(data: &mut [u8], start: usize, values: &[u8]) {
     for (i, value) in values.iter().copied().enumerate() {
         let n = start + i;
@@ -75,14 +62,10 @@ struct Link {
 }
 impl ByteStream for Link {
     async fn read(&mut self, out: &mut [u8], _: Duration) -> Result<usize> {
-        let count = out.len().min(self.input.len()).min(9);
-        if count == 0 {
-            return Err(Error::Timeout);
+        match common::drain(&mut self.input, out, 9) {
+            0 => Err(Error::Timeout),
+            count => Ok(count),
         }
-        for slot in out.iter_mut().take(count) {
-            *slot = self.input.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
     }
     async fn write(&mut self, bytes: &[u8]) -> Result<()> {
         let payload = decode(bytes)?;

@@ -36,6 +36,9 @@ pub use dive::{Dive, RawDive};
 pub use error::{Error, Result};
 pub use protocol::registry;
 
+#[cfg(test)]
+mod test_support;
+
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;

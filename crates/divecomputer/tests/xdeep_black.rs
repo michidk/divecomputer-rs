@@ -5,26 +5,14 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::run;
 use divecomputer::protocol::xdeep_black::{Timing, download, parse};
 use divecomputer::{
     Error, Result,
     transport::storage::{DirectoryEntry, EntryKind, FileStore},
 };
-use std::{
-    collections::BTreeMap,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
+use std::{collections::BTreeMap, ops::ControlFlow};
 fn summary(time: u32) -> Vec<u8> {
     let mut data = vec![0; 25];
     data[..4].copy_from_slice(&time.to_le_bytes());

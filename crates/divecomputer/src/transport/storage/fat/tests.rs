@@ -1,11 +1,8 @@
 //! Sparse synthetic FAT volumes, not hardware images.
 use super::*;
+use crate::test_support::run;
 use alloc::{collections::BTreeMap, vec};
-use core::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-};
+use core::future::Future;
 struct Disk {
     sectors: BTreeMap<u64, Vec<u8>>,
     count: u64,
@@ -29,16 +26,6 @@ impl BlockDevice for Disk {
                 .cloned()
                 .unwrap_or_else(|| vec![0; 512]))
         })
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("fixture blocked"),
     }
 }
 fn set(data: &mut [u8], offset: usize, bytes: &[u8]) -> Result<()> {

@@ -11,35 +11,17 @@
     clippy::unused_async_trait_impl,
     clippy::float_cmp
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::seac_screen::{
     BleStream, Carriage, DownloadOutcome, Screen, decode_response, encode_request, parse,
 };
 use divecomputer::{
     Error, Result,
     checksum::CRC_16_IBM_3740,
-    transport::{ByteStream, Clock, PacketLink, read_exact},
+    transport::{ByteStream, PacketLink, read_exact},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(future: F) -> F::Output {
-    match pin!(future)
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("blocked replay"),
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn record_crc(record: &mut [u8]) {
     let crc = CRC_16_IBM_3740.checksum(&record[..62]);
     record[62..64].copy_from_slice(&crc.to_be_bytes());
@@ -110,11 +92,7 @@ impl Device {
 }
 impl ByteStream for Device {
     async fn read(&mut self, buffer: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buffer.len().min(13).min(self.pending.len());
-        for byte in buffer.iter_mut().take(count) {
-            *byte = self.pending.pop_front().unwrap();
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buffer, 13))
     }
     async fn write(&mut self, frame: &[u8]) -> Result<()> {
         if frame == [0x61] {
@@ -162,7 +140,7 @@ impl ByteStream for Device {
 fn all_models_read_wrapped_profiles_and_numeric_fingerprints() {
     for model in [1, 2, 16] {
         run(async {
-            let mut session = Screen::connect(Device::new(model), Timer, Carriage::Serial)
+            let mut session = Screen::connect(Device::new(model), NoDelay, Carriage::Serial)
                 .await
                 .unwrap();
             let identity = session.identify().await.unwrap();
@@ -214,7 +192,7 @@ fn corrupt_newest_header_is_skipped() {
     run(async {
         let mut device = Device::new(2);
         device.memory[device.address + 1] ^= 1;
-        let mut session = Screen::connect(device, Timer, Carriage::Serial)
+        let mut session = Screen::connect(device, NoDelay, Carriage::Serial)
             .await
             .unwrap();
         session.identify().await.unwrap();

@@ -7,13 +7,9 @@
 )]
 // Synthetic USB operations complete immediately on the first poll.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context as TaskContext, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::run;
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::atomics_cobalt::{
     Context, Log, Session, ShortTransfer, decode_response, decode_version, parse,
 };
@@ -24,15 +20,6 @@ use divecomputer::{
     transport::{BulkTransfer, ControlRequest, ControlTransfer},
 };
 use std::collections::VecDeque;
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 fn checked(mut data: Vec<u8>) -> Vec<u8> {
     data.extend_from_slice(&Sum16::of(&data).value().to_le_bytes());
     data
@@ -62,11 +49,7 @@ impl ControlTransfer for Usb {
 impl BulkTransfer for Usb {
     async fn read_bulk(&mut self, buffer: &mut [u8], _: Duration) -> Result<usize> {
         assert_eq!(buffer.len(), 8192);
-        let count = buffer.len().min(self.pending.len());
-        for output in buffer.iter_mut().take(count) {
-            *output = self.pending.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buffer, usize::MAX))
     }
 }
 fn blob() -> Vec<u8> {

@@ -10,36 +10,15 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::pelagic_i330r::{
     DownloadOutcome, I330r, Model, decode_packet, encode_packet, parse,
 };
 use divecomputer::{
-    Error, Result,
-    checksum::CRC_16_IBM_3740,
-    dive::DiveMode,
-    transport::{Clock, PacketLink},
+    Error, Result, checksum::CRC_16_IBM_3740, dive::DiveMode, transport::PacketLink,
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(future: F) -> F::Output {
-    match pin!(future)
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("blocked synthetic replay"),
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn crc_record(mut data: Vec<u8>) -> Vec<u8> {
     let crc = CRC_16_IBM_3740.checksum(&data[..254]);
     data[254..].copy_from_slice(&crc.to_be_bytes());
@@ -193,7 +172,7 @@ fn pairing_authorization_identity_download_fingerprint_retry_and_cleanup() {
         run(async {
             let mut device = Device::new(model);
             device.corrupt_once = true;
-            let mut session = I330r::connect(device, Timer).await.unwrap();
+            let mut session = I330r::connect(device, NoDelay).await.unwrap();
             let code = session.pair(&[1, 2, 3, 4, 5, 6]).await.unwrap();
             assert_eq!(code, [7; 16]);
             session.authorize(&code).await.unwrap();
@@ -254,7 +233,7 @@ fn invalid_access_code_and_pin_are_explicit_errors() {
     run(async {
         let mut device = Device::new(Model::I330r);
         device.reject = true;
-        let mut session = I330r::connect(device, Timer).await.unwrap();
+        let mut session = I330r::connect(device, NoDelay).await.unwrap();
         assert!(session.authorize(&[0; 16]).await.is_err());
         assert!(session.pair(&[1, 2, 3, 4, 5, 10]).await.is_err());
         assert!(matches!(
@@ -453,7 +432,7 @@ fn asynchronous_pairing_callback_can_cancel_without_submitting_pin() {
     run(async {
         let device = Device::new(Model::I330r);
         let stage = std::rc::Rc::clone(&device.pairing_stage);
-        let mut session = I330r::connect(device, Timer).await.unwrap();
+        let mut session = I330r::connect(device, NoDelay).await.unwrap();
         let mut requested = false;
         let result = session
             .pair_with(|| {

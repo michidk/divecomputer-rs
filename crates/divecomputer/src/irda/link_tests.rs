@@ -1,16 +1,17 @@
 //! Synthetic link exchanges, not recorded device sessions.
 extern crate std;
 use super::{PARAMETERS, Physical, State, Stream, decode_discovery, discover, validate_ua};
+use crate::test_support::{VirtualClock, run};
 use crate::{
     Error, Result,
-    transport::{ByteStream, Clock, MonotonicClock, PacketLink},
+    transport::{ByteStream, MonotonicClock, PacketLink},
 };
 use alloc::{vec, vec::Vec};
 use core::{
     cell::Cell,
     future::Future,
     pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
     time::Duration,
 };
 use std::{collections::VecDeque, rc::Rc};
@@ -24,18 +25,6 @@ struct Link {
     elapsed: Rc<Cell<Duration>>,
     wait: bool,
     reset_fail: bool,
-}
-#[derive(Clone, Default)]
-struct Timer(Rc<Cell<Duration>>);
-impl Clock for Timer {
-    async fn sleep(&self, duration: Duration) {
-        self.0.set(self.0.get().saturating_add(duration));
-    }
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(self.0.get())
-    }
 }
 impl PacketLink for Link {
     fn max_packet_len(&self) -> usize {
@@ -73,16 +62,6 @@ impl Physical for Link {
         core::future::ready(result)
     }
 }
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(v) => v,
-        Poll::Pending => panic!("fixture unexpectedly blocked"),
-    }
-}
 fn ua() -> Vec<u8> {
     let mut data = vec![0x54, 0x73];
     data.extend(REMOTE);
@@ -90,8 +69,10 @@ fn ua() -> Vec<u8> {
     data.extend(PARAMETERS);
     data
 }
-fn connected(extra: impl IntoIterator<Item = Result<Vec<u8>>>) -> Result<Stream<Link, Timer>> {
-    let timer = Timer::default();
+fn connected(
+    extra: impl IntoIterator<Item = Result<Vec<u8>>>,
+) -> Result<Stream<Link, VirtualClock>> {
+    let timer = VirtualClock::default();
     let mut input = VecDeque::from([
         Ok(ua()),
         Ok(vec![0x54, 0x11]),
@@ -101,7 +82,7 @@ fn connected(extra: impl IntoIterator<Item = Result<Vec<u8>>>) -> Result<Stream<
     run(Stream::connect(
         Link {
             input,
-            elapsed: Rc::clone(&timer.0),
+            elapsed: Rc::clone(&timer.elapsed),
             ..Link::default()
         },
         timer,
@@ -124,10 +105,10 @@ fn discovery_slots_addresses_hints_and_nickname() -> Result<()> {
     for count in 0..15 {
         assert!(decode_discovery(response.get(..count).unwrap_or_default(), HOST).is_err());
     }
-    let timer = Timer::default();
+    let timer = VirtualClock::default();
     let mut link = Link {
         input: VecDeque::from([Ok(response.clone()), Ok(response)]),
-        elapsed: Rc::clone(&timer.0),
+        elapsed: Rc::clone(&timer.elapsed),
         ..Link::default()
     };
     let found = run(discover(&mut link, &timer, HOST, b"divecomputer-rs"))?;

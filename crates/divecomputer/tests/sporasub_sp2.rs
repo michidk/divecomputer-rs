@@ -7,12 +7,9 @@
     clippy::float_cmp,
     clippy::unused_async_trait_impl
 )]
-use core::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::run;
+use core::time::Duration;
 use divecomputer::protocol::sporasub_sp2::{Session, extract, packet, parse};
 use divecomputer::{
     Error, Result,
@@ -20,14 +17,6 @@ use divecomputer::{
 };
 use std::{collections::VecDeque, ops::ControlFlow};
 
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
 struct Timer;
 impl Clock for Timer {
     async fn sleep(&self, duration: Duration) {
@@ -180,11 +169,7 @@ impl ByteStream for Device {
         Ok(())
     }
     async fn read(&mut self, buf: &mut [u8], _: Duration) -> Result<usize> {
-        let n = buf.len().min(7).min(self.pending.len());
-        for b in &mut buf[..n] {
-            *b = self.pending.pop_front().unwrap();
-        }
-        Ok(n)
+        Ok(common::drain(&mut self.pending, buf, 7))
     }
 }
 #[test]

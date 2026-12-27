@@ -1,34 +1,17 @@
 //! Synthetic HID API tests. These do not assert hardware support.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
+use crate::test_support::block_on;
 use core::{
     pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 use std::{
     collections::VecDeque,
     sync::atomic::{AtomicBool, Ordering},
-    task::Wake,
     thread,
 };
 
-struct Notify(thread::Thread);
-impl Wake for Notify {
-    fn wake(self: Arc<Self>) {
-        self.0.unpark();
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    let waker = Waker::from(Arc::new(Notify(thread::current())));
-    let mut context = Context::from_waker(&waker);
-    loop {
-        match future.as_mut().poll(&mut context) {
-            Poll::Ready(value) => return value,
-            Poll::Pending => thread::park(),
-        }
-    }
-}
 #[derive(Default)]
 struct State {
     incoming: VecDeque<Vec<u8>>,
@@ -81,7 +64,7 @@ fn fake(reports: HidReports) -> (Worker<Fake>, Arc<Mutex<State>>, Arc<AtomicBool
 }
 #[test]
 fn exact_report_conventions_and_close() {
-    run(async {
+    block_on(async {
         for reports in [HidReports::Suunto, HidReports::Uwatec] {
             let (mut link, state, dropped) = fake(reports);
             let mut output = vec![0; reports.output_size()];
@@ -116,7 +99,7 @@ fn exact_report_conventions_and_close() {
 }
 #[test]
 fn canceled_receive_keeps_the_packet_and_purge_drains() {
-    run(async {
+    block_on(async {
         let (mut link, state, _) = fake(HidReports::Uwatec);
         state.lock().unwrap().delay = Duration::from_millis(20);
         state.lock().unwrap().incoming.push_back(vec![7; 64]);
@@ -145,7 +128,7 @@ fn canceled_receive_keeps_the_packet_and_purge_drains() {
 }
 #[test]
 fn malformed_reports_and_short_writes_poison_the_link() {
-    run(async {
+    block_on(async {
         for packet in [vec![0; 63], vec![0; 65], vec![0; 64]] {
             let (mut link, state, _) = fake(HidReports::Suunto);
             state.lock().unwrap().incoming.push_back(packet);
@@ -162,7 +145,7 @@ fn malformed_reports_and_short_writes_poison_the_link() {
 }
 #[test]
 fn purge_is_bounded_and_timeout_never_becomes_infinite() {
-    run(async {
+    block_on(async {
         let (mut link, state, _) = fake(HidReports::Uwatec);
         state
             .lock()
@@ -178,7 +161,7 @@ fn purge_is_bounded_and_timeout_never_becomes_infinite() {
 }
 #[test]
 fn missing_os_path_returns_an_error() {
-    run(async {
+    block_on(async {
         assert!(
             NativeHid::open(
                 CString::new("/definitely/not/a/hid-device").unwrap(),
@@ -192,7 +175,7 @@ fn missing_os_path_returns_an_error() {
 
 #[test]
 fn canceled_writes_require_reconnect_and_close_still_releases_handle() {
-    run(async {
+    block_on(async {
         let (mut link, state, dropped) = fake(HidReports::Uwatec);
         let guard = state.lock().unwrap();
         {

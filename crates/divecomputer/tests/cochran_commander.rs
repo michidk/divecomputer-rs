@@ -7,37 +7,17 @@
 )]
 // Simulated serial operations complete on the first poll.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context as TaskContext, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{RecordingClock, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::cochran_commander::{
     Context, Model, Session, TickEpoch, extract, identify_block, memory_command, parse,
 };
 use divecomputer::{
     Error, Result,
-    transport::{ByteStream, Clock, SerialControl, SerialSettings, StopBits},
+    transport::{ByteStream, SerialControl, SerialSettings, StopBits},
 };
-use std::{cell::RefCell, collections::VecDeque};
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
-#[derive(Default)]
-struct Timer(RefCell<Vec<Duration>>);
-impl Clock for Timer {
-    async fn sleep(&self, d: Duration) {
-        self.0.borrow_mut().push(d);
-    }
-}
+use std::collections::VecDeque;
 fn record() -> Vec<u8> {
     let mut r = vec![0; 260];
     r[..6].copy_from_slice(&[30, 0, 5, 12, 24, 4]);
@@ -73,11 +53,7 @@ struct Serial {
 }
 impl ByteStream for Serial {
     async fn read(&mut self, buffer: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buffer.len().min(self.pending.len()).min(97);
-        for out in buffer.iter_mut().take(count) {
-            *out = self.pending.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buffer, 97))
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         assert_eq!(data.len(), 1);
@@ -135,7 +111,7 @@ fn paced_download_speed_switch_and_parse() -> Result<()> {
             rates: Vec::new(),
             breaks: 0,
         },
-        Timer::default(),
+        RecordingClock::default(),
         Context::new(Model::CommanderIi),
     );
     assert_eq!(run(session.identify())?.len(), 67);

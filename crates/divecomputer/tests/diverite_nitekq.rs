@@ -10,11 +10,10 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+mod common;
+use common::*;
 use divecomputer::dive::DiveMode;
 use divecomputer::protocol::diverite_nitekq::{Session, extract, parse};
-use support::*;
 fn profile(metric: bool, closed: bool) -> Vec<u8> {
     let mut p = vec![0; 27];
     p[0] = 255;
@@ -89,7 +88,7 @@ fn fragmented_dump_retains_unknown_checksums_and_upload() {
     assert_eq!(dump.checksums[17], [17, !17]);
     assert_eq!(dump.upload, [0x5a; 258]);
     assert_eq!(dives[0].data(), record(true, false));
-    run(s.close()).unwrap().done();
+    run(s.close()).unwrap().finished();
 }
 #[test]
 fn metric_imperial_and_cc_samples() {

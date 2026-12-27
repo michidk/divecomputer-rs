@@ -10,33 +10,15 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::pelagic_vtpro::{DownloadOutcome, Model, VtPro, parse};
 use divecomputer::{
     Result,
     checksum::{NibbleSum, Sum8},
-    transport::{ByteStream, Clock},
+    transport::ByteStream,
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(future: F) -> F::Output {
-    match pin!(future)
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("blocked synthetic replay"),
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 struct Device {
     memory: Vec<u8>,
     pending: VecDeque<u8>,
@@ -94,11 +76,7 @@ impl Device {
 }
 impl ByteStream for Device {
     async fn read(&mut self, buffer: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buffer.len().min(5).min(self.pending.len());
-        for byte in buffer.iter_mut().take(count) {
-            *byte = self.pending.pop_front().unwrap();
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buffer, 5))
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         match data[0] {
@@ -147,7 +125,7 @@ impl ByteStream for Device {
 fn mod_and_intr_downloads_use_correct_page_order_and_cleanup() {
     for ai in [false, true] {
         run(async {
-            let mut session = VtPro::connect(Device::new(ai), Timer, ai.then_some(Model::Ai500))
+            let mut session = VtPro::connect(Device::new(ai), NoDelay, ai.then_some(Model::Ai500))
                 .await
                 .unwrap();
             let identity = session.identify(true).await.unwrap();

@@ -8,13 +8,12 @@
     clippy::chunks_exact_to_as_chunks,
     clippy::manual_is_multiple_of
 )]
-#[path = "../src/protocol/cressi_goa/test_support.rs"]
-mod support;
+mod common;
+use common::{NoDelay, Replay, run};
 use divecomputer::checksum::CRC_16_IBM_3740;
 use divecomputer::protocol::cressi_leonardo::{
     Identity, Session, decode_read, extract, parse, read_command,
 };
-use support::{Replay, Timer, run};
 #[test]
 fn ascii_vectors_and_malformed() {
     assert_eq!(read_command(0x1000, 0x13).unwrap(), b"{100000139306}");
@@ -51,7 +50,7 @@ fn synthetic_dump_download_and_ring_parse() {
     reply.extend(&m);
     reply.extend(format!("{:04X}", CRC_16_IBM_3740.checksum(&m)).bytes());
     run(async {
-        let mut session = Session::open(Replay::new(vec![(b"{123DBA}".to_vec(), reply)]), Timer)
+        let mut session = Session::open(Replay::new(vec![(b"{123DBA}".to_vec(), reply)]), NoDelay)
             .await
             .unwrap();
         let result = session.download(None).await.unwrap();
@@ -60,7 +59,7 @@ fn synthetic_dump_download_and_ring_parse() {
         let dive = parse(&result.identity, result.dives[0].data()).unwrap();
         assert_eq!(dive.samples[0].depth.unwrap().metres(), 12.3);
         assert_eq!(dive.samples[0].time.as_secs(), 20);
-        session.into_inner().finished();
+        session.into_inner().finished_8n1();
     });
 }
 #[test]
@@ -113,12 +112,9 @@ fn wrapped_profile_and_crc_retry() {
         // The command is checked against the public encoder's documented algorithm;
         // the reply CRC is the independent fixed specification vector.
         let cmd = read_command(0, 2).unwrap();
-        let exchanges = exchanges
-            .into_iter()
-            .map(|(_, reply)| (cmd.clone(), reply))
-            .collect();
-        let mut session = Session::configured(Replay::new(exchanges), Timer);
+        let replay = Replay::new(exchanges.into_iter().map(|(_, reply)| (cmd.clone(), reply)));
+        let mut session = Session::configured(replay, NoDelay);
         assert_eq!(session.read(0, 2).await.unwrap(), [1, 2]);
-        session.into_inner().finished();
+        session.into_inner().finished_8n1();
     });
 }

@@ -12,35 +12,11 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::suunto_eonsteel::{Carriage, Session, parse};
-use divecomputer::{
-    Error, Result,
-    checksum::CRC_32_ISO_HDLC,
-    transport::{Clock, PacketLink},
-};
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("synthetic replay cannot wait"),
-    }
-}
-struct NoDelay;
-impl Clock for NoDelay {
-    async fn sleep(&self, _: Duration) {}
-}
+use divecomputer::{Error, Result, checksum::CRC_32_ISO_HDLC, transport::PacketLink};
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 
 struct Exchange {
     command: u16,

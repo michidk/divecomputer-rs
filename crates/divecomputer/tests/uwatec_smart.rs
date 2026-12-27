@@ -9,12 +9,9 @@
     clippy::unused_async_trait_impl,
     clippy::unwrap_used
 )]
-use core::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::run;
+use core::time::Duration;
 use divecomputer::protocol::uwatec_smart::{
     self as smart, ClockCorrelation, CommandLink, GalileoSelection, Handshake, Irda, LegacyTime,
     Model, PacketRoute, Packets, ParseOptions, Serial, SerialChecksum, Session,
@@ -26,15 +23,6 @@ use divecomputer::{
 };
 use std::collections::VecDeque;
 
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 struct Timer;
 impl Clock for Timer {
     async fn sleep(&self, duration: Duration) {
@@ -356,11 +344,7 @@ impl ByteStream for Stream {
         Ok(())
     }
     async fn read(&mut self, bytes: &mut [u8], _: Duration) -> Result<usize> {
-        let count = bytes.len().min(3).min(self.input.len());
-        for output in &mut bytes[..count] {
-            *output = self.input.pop_front().unwrap();
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.input, bytes, 3))
     }
 }
 fn identify(handshake: bool) -> Vec<Exchange> {

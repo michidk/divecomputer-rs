@@ -1,16 +1,11 @@
 //! Synthetic request replays, not captures or hardware validation.
 use super::*;
-use crate::transport::Clock;
+use crate::test_support::{VirtualClock, run};
 use core::{
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
-use std::{
-    cell::{Cell, RefCell},
-    collections::VecDeque,
-    rc::Rc,
-};
+use std::{cell::Cell, collections::VecDeque, rc::Rc};
 #[derive(Default)]
 struct Link {
     controls: Vec<(ControlRequest, Vec<u8>)>,
@@ -69,33 +64,10 @@ impl BulkWrite for Link {
         Ok(())
     }
 }
-#[derive(Default, Clone)]
-struct Timer(Rc<RefCell<Vec<Duration>>>, Rc<Cell<Duration>>);
-impl Clock for Timer {
-    async fn sleep(&self, duration: Duration) {
-        self.0.borrow_mut().push(duration);
-        self.1.set(self.1.get().saturating_add(duration));
-    }
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(self.1.get())
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("synthetic replay unexpectedly blocked"),
-    }
-}
-fn adapter(bridge: Bridge) -> Result<UsbSerial<Link, Timer>> {
-    let timer = Timer::default();
+fn adapter(bridge: Bridge) -> Result<UsbSerial<Link, VirtualClock>> {
+    let timer = VirtualClock::default();
     let link = Link {
-        elapsed: Rc::clone(&timer.1),
+        elapsed: Rc::clone(&timer.elapsed),
         ..Link::default()
     };
     UsbSerial::new(link, timer, bridge, 64, Duration::from_secs(2))
@@ -177,7 +149,7 @@ fn ftdi_request_sequence_modem_lines_break_and_purge() -> Result<()> {
             Some(0x303)
         );
         serial.send_break(Duration::from_millis(16)).await?;
-        assert_eq!(*serial.clock.0.borrow(), [Duration::from_millis(16)]);
+        assert_eq!(*serial.clock.sleeps.borrow(), [Duration::from_millis(16)]);
         assert_eq!(
             serial
                 .link

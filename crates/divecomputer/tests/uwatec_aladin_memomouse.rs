@@ -5,30 +5,17 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::uwatec_aladin_memomouse::{
     ClockCorrelation, Session, decode_image, extract_image, extract_memomouse, parse,
 };
 use divecomputer::{
     Error, Result,
     checksum::{Sum16, Xor8},
-    transport::{ByteStream, Clock, SerialControl, SerialSettings},
+    transport::{ByteStream, SerialControl, SerialSettings},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(value) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return value;
-        }
-    }
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn image() -> Vec<u8> {
     let mut bytes = vec![0; 2044];
     bytes[0x7f2..0x7f4].copy_from_slice(&1u16.to_be_bytes());
@@ -52,10 +39,6 @@ fn transfer() -> Vec<u8> {
     bytes.extend(Sum16::of(&bytes).value().to_le_bytes());
     bytes
 }
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
 struct Port {
     bytes: VecDeque<u8>,
     writes: Vec<Vec<u8>>,
@@ -64,14 +47,10 @@ struct Port {
 }
 impl ByteStream for Port {
     async fn read(&mut self, output: &mut [u8], _: Duration) -> Result<usize> {
-        let count = output.len().min(self.bytes.len()).min(17);
-        if count == 0 {
-            return Err(Error::Timeout);
+        match common::drain(&mut self.bytes, output, 17) {
+            0 => Err(Error::Timeout),
+            count => Ok(count),
         }
-        for value in &mut output[..count] {
-            *value = self.bytes.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         self.writes.push(data.to_vec());
@@ -192,7 +171,7 @@ fn memomouse_double_series_and_session() -> Result<()> {
         let mut wire = outer(b"mouse");
         wire.push(0x60);
         wire.extend(outer(&body));
-        let mut session = Session::memomouse(port(wire), &Timer, 4, 4096).await?;
+        let mut session = Session::memomouse(port(wire), &NoDelay, 4, 4096).await?;
         let mut downloaded = vec![];
         assert_eq!(
             session

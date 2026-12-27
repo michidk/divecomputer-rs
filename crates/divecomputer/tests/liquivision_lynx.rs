@@ -7,13 +7,9 @@
 )]
 // In-memory transport operations intentionally complete on their first poll.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context as TaskContext, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{NoDelay, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::liquivision_lynx::{
     Context, Model, SampleLayout, Session, XenCrc, decode_reply, extract, parse, segment_command,
     validate_header,
@@ -21,22 +17,9 @@ use divecomputer::protocol::liquivision_lynx::{
 use divecomputer::{
     Error, Result,
     checksum::{CRC_16_IBM_3740, CRC_32_BZIP2},
-    transport::{ByteStream, Clock},
+    transport::ByteStream,
 };
 use std::collections::VecDeque;
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
 fn context() -> Result<Context> {
     Context::new(
         Model::Lynx,
@@ -97,11 +80,7 @@ struct Memory {
 }
 impl ByteStream for Memory {
     async fn read(&mut self, buffer: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buffer.len().min(self.pending.len()).min(23);
-        for output in buffer.iter_mut().take(count) {
-            *output = self.pending.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buffer, 23))
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         if data.iter().all(|b| *b == 0xaa) {
@@ -163,7 +142,7 @@ fn full_serial_replay_and_incremental() -> Result<()> {
             reads: 0,
             finished: false,
         },
-        Timer,
+        NoDelay,
         context()?,
         false,
     );
@@ -239,7 +218,7 @@ fn detects_firmware_before_constructing_download_context() -> Result<()> {
             reads: 0,
             finished: false,
         },
-        Timer,
+        NoDelay,
         false,
     );
     let (mut session, identity) =

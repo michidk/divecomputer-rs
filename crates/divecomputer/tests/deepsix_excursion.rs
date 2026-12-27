@@ -11,34 +11,13 @@
     clippy::unused_async_trait_impl,
     clippy::float_cmp
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::deepsix_excursion::{
     DownloadOutcome, Excursion, decode_frame, encode_frame, parse,
 };
-use divecomputer::{
-    Error, Result,
-    transport::{Clock, PacketLink},
-};
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(future: F) -> F::Output {
-    match pin!(future)
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("blocked replay"),
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+use divecomputer::{Error, Result, transport::PacketLink};
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn legacy() -> Vec<u8> {
     let mut data = vec![0; 156];
     data[4] = 0;
@@ -140,7 +119,7 @@ fn both_index_schemes_chunk_padding_fingerprint_and_cancel() {
                 pending: VecDeque::new(),
                 numbers: vec![],
             };
-            let mut session = Excursion::connect(device, Timer, 1024).await.unwrap();
+            let mut session = Excursion::connect(device, NoDelay, 1024).await.unwrap();
             let identity = session.identify().await.unwrap();
             assert_eq!(&identity.serial[3..], b"123456789");
             let mut dives = vec![];

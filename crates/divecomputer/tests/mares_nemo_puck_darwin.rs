@@ -7,35 +7,14 @@
 )]
 // Synthetic transports complete immediately while exercising async trait callers.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context as TaskContext, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{NoDelay, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::mares_nemo_puck_darwin::{
     Context, Session, Variant, decode_push, decode_response, extract, parse, read_command,
 };
-use divecomputer::{
-    Error, Result,
-    checksum::Sum8,
-    transport::{ByteStream, Clock},
-};
+use divecomputer::{Error, Result, checksum::Sum8, transport::ByteStream};
 use std::{collections::VecDeque, fmt::Write};
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
 fn response(data: &[u8]) -> Vec<u8> {
     let mut digits = String::new();
     for b in data {
@@ -50,11 +29,7 @@ struct Memory {
 }
 impl ByteStream for Memory {
     async fn read(&mut self, buf: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buf.len().min(self.pending.len()).min(7);
-        for output in buf.iter_mut().take(count) {
-            *output = self.pending.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.pending, buf, 7))
     }
     async fn write(&mut self, data: &[u8]) -> Result<()> {
         assert_eq!(
@@ -133,7 +108,7 @@ fn full_ascii_download_and_fingerprint() -> Result<()> {
             pending: VecDeque::new(),
             next: 0,
         },
-        Timer,
+        NoDelay,
         Variant::Puck,
     );
     let mut records = Vec::new();
@@ -195,7 +170,7 @@ fn cancellation_poisoning() -> Result<()> {
             pending: VecDeque::new(),
             next: 0,
         },
-        Timer,
+        NoDelay,
         Variant::Puck,
     );
     assert!(run(session.dump(|| true))?.is_none());
@@ -224,11 +199,7 @@ fn darwin_big_endian_header_little_endian_sample() -> Result<()> {
 struct Pushed(VecDeque<u8>);
 impl ByteStream for Pushed {
     async fn read(&mut self, buffer: &mut [u8], _: Duration) -> Result<usize> {
-        let count = buffer.len().min(self.0.len()).min(13);
-        for output in buffer.iter_mut().take(count) {
-            *output = self.0.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
+        Ok(common::drain(&mut self.0, buffer, 13))
     }
     async fn write(&mut self, _: &[u8]) -> Result<()> {
         Err(Error::Unsupported("push has no commands"))
@@ -248,7 +219,7 @@ fn nemo_full_push_replay() -> Result<()> {
         wire.extend_from_slice(chunk);
         wire.push(Sum8::of(chunk).value());
     }
-    let mut session = Session::new(Pushed(wire.into()), Timer, Variant::Nemo);
+    let mut session = Session::new(Pushed(wire.into()), NoDelay, Variant::Nemo);
     let (context, received) = run(session.dump(|| false))?.ok_or(Error::Disconnected)?;
     assert_eq!(context.model, 0);
     assert_eq!(received, image);

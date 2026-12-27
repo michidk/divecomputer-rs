@@ -5,28 +5,15 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::run;
 use divecomputer::protocol::oceans_s1::{Session, extract, parse};
 use divecomputer::{
     Error, Result,
     checksum::CRC_16_XMODEM,
     transport::{PacketLink, UnacknowledgedPacketLink},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 struct Link {
     input: VecDeque<Vec<u8>>,
     writes: VecDeque<Vec<u8>>,

@@ -5,31 +5,14 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::{NoDelay, run};
 use divecomputer::protocol::citizen_aqualand::{Session, parse};
 use divecomputer::{
     Error, Result,
-    transport::{ByteStream, Clock, SerialControl, SerialSettings},
+    transport::{ByteStream, SerialControl, SerialSettings},
 };
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return v;
-        }
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 struct Link {
     input: VecDeque<u8>,
     writes: Vec<Vec<u8>>,
@@ -37,14 +20,10 @@ struct Link {
 }
 impl ByteStream for Link {
     async fn read(&mut self, out: &mut [u8], _: Duration) -> Result<usize> {
-        let count = out.len().min(self.input.len());
-        if count == 0 {
-            return Err(Error::Timeout);
+        match common::drain(&mut self.input, out, usize::MAX) {
+            0 => Err(Error::Timeout),
+            count => Ok(count),
         }
-        for slot in out.iter_mut().take(count) {
-            *slot = self.input.pop_front().ok_or(Error::Disconnected)?;
-        }
-        Ok(count)
     }
     async fn write(&mut self, bytes: &[u8]) -> Result<()> {
         self.writes.push(bytes.to_vec());
@@ -116,7 +95,7 @@ fn serial_download_fingerprint_and_cleanup() -> Result<()> {
             writes: vec![],
             dtr: vec![],
         };
-        let mut session = Session::open(link, Timer, 2).await?;
+        let mut session = Session::open(link, NoDelay, 2).await?;
         let mut dives = vec![];
         session
             .download(None, |raw| {
@@ -137,7 +116,7 @@ fn serial_download_fingerprint_and_cleanup() -> Result<()> {
             writes: vec![],
             dtr: vec![],
         };
-        let mut session = Session::open(link, Timer, 2).await?;
+        let mut session = Session::open(link, NoDelay, 2).await?;
         let mut calls = 0;
         session
             .download(Some(&raw[5..13]), |_| {
@@ -157,7 +136,7 @@ fn failed_transfer_disables_dtr_and_reuse() -> Result<()> {
             writes: vec![],
             dtr: vec![],
         };
-        let mut session = Session::open(link, Timer, 1).await?;
+        let mut session = Session::open(link, NoDelay, 1).await?;
         assert!(
             session
                 .download(None, |_| ControlFlow::Continue(()))

@@ -1,10 +1,9 @@
 //! Synthetic standard PTP transactions; no hardware captures.
 use super::*;
-use crate::transport::Clock;
+use crate::test_support::{NoDelay, run};
 use core::{
     future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 use std::collections::VecDeque;
 #[derive(Default)]
@@ -40,25 +39,6 @@ impl BulkWrite for Link {
     fn write_bulk(&mut self, data: &[u8], _: Duration) -> impl Future<Output = Result<()>> {
         self.writes.push(data.to_vec());
         core::future::ready(Ok(()))
-    }
-}
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
-impl MonotonicClock for Timer {
-    fn now(&self) -> Result<Duration> {
-        Ok(Duration::ZERO)
-    }
-}
-fn run<T>(future: impl Future<Output = T>) -> T {
-    let mut future = pin!(future);
-    match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
-        Poll::Ready(value) => value,
-        Poll::Pending => panic!("synthetic replay blocked"),
     }
 }
 fn container(id: u32, kind: u16, code: u16, data: &[u8]) -> Vec<u8> {
@@ -111,11 +91,11 @@ fn info(name: &str, parent: u32, kind: EntryKind, size: u32) -> Vec<u8> {
     data.extend([0, 0, 0, 0, 0]);
     data
 }
-fn opened() -> Result<Mtp<Link, Timer>> {
+fn opened() -> Result<Mtp<Link, NoDelay>> {
     let mut link = Link::default();
     link.transaction(0, 0x1002, None);
     link.transaction(1, 0x1004, Some(ids(&[7])));
-    run(Mtp::open(link, Timer, 64, 1, None, 16))
+    run(Mtp::open(link, NoDelay, 64, 1, None, 16))
 }
 #[test]
 fn garmin_directory_walk_and_file_read_use_selected_storage_and_context() -> Result<()> {
@@ -282,7 +262,7 @@ fn storage_selection_and_identifier_bounds_are_enforced() {
         link.transaction(0, 0x1002, None);
         link.transaction(1, 0x1004, Some(ids(&[7, 8])));
         assert_eq!(
-            run(Mtp::open(link, Timer, 64, 1, selection, 16)).is_ok(),
+            run(Mtp::open(link, NoDelay, 64, 1, selection, 16)).is_ok(),
             success
         );
     }
@@ -290,7 +270,7 @@ fn storage_selection_and_identifier_bounds_are_enforced() {
     assert!(identifiers(&ids(&[1, 2]), 1).is_err());
     assert!(identifiers(&[255, 255, 255, 255], 16).is_err());
     let mut link = Link::default();
-    assert!(run(Mtp::open(&mut link, Timer, 64, 0, None, 16)).is_err());
+    assert!(run(Mtp::open(&mut link, NoDelay, 64, 0, None, 16)).is_err());
     assert_eq!(link.writes.len(), 0);
 }
 #[test]

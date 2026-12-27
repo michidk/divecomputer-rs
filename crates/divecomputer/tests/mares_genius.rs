@@ -7,31 +7,14 @@
 )]
 // Synthetic transports complete immediately while exercising async trait callers.
 #![allow(clippy::unused_async_trait_impl)]
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::{NoDelay, run};
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::mares_genius::{
     ObjectTransport, Session, VariableLink, parse, parse_record,
 };
-use divecomputer::{
-    Error, Result,
-    checksum::CRC_16_XMODEM,
-    transport::{Clock, PacketLink},
-};
+use divecomputer::{Error, Result, checksum::CRC_16_XMODEM, transport::PacketLink};
 use std::collections::VecDeque;
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 struct Replay {
     commands: VecDeque<(u8, Vec<u8>, Vec<u8>)>,
 }
@@ -186,10 +169,6 @@ fn toggles_abort_on_segment_and_cancel() -> Result<()> {
     assert!(run(session.object(0x3000, 2, None)).is_err());
     Ok(())
 }
-struct Timer;
-impl Clock for Timer {
-    async fn sleep(&self, _: Duration) {}
-}
 struct Packets {
     writes: VecDeque<Vec<u8>>,
     replies: VecDeque<Vec<u8>>,
@@ -220,7 +199,7 @@ fn variable_ble_packet_order() -> Result<()> {
         writes: vec![vec![0xbf, 0x1a], request].into(),
         replies: vec![vec![0xaa], init].into(),
     };
-    let mut session = Session::new(VariableLink::new(packets, Timer));
+    let mut session = Session::new(VariableLink::new(packets, NoDelay));
     assert_eq!(
         run(session.object(0x2000, 2, Some(4)))?,
         Some(vec![0x1c, 0, 0, 0])

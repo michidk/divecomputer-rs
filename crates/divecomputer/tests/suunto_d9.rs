@@ -10,13 +10,12 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+mod common;
+use common::*;
 use divecomputer::protocol::suunto_d9::{
     Link, Model, ParseOptions, Session, parse, parse_with_options, validate_reply,
 };
 use divecomputer::{Error, checksum::Xor8};
-use support::*;
 fn frame(command: u8, data: &[u8]) -> Vec<u8> {
     let mut f = vec![command];
     f.extend((data.len() as u16).to_be_bytes());
@@ -127,7 +126,7 @@ fn classic_v2_and_is_series_fragmented_downloads_and_cancellation() {
         };
         let (steps, data) = script(code, link);
         let stream = Replay::new(steps);
-        let state = stream.state.clone();
+        let state = stream.serial.clone();
         let mut session = run(Session::open(
             stream,
             NoDelay,
@@ -144,8 +143,8 @@ fn classic_v2_and_is_series_fragmented_downloads_and_cancellation() {
         .unwrap();
         assert_eq!(dives[0].data(), data);
         assert_eq!(dives[0].fingerprint().len(), 7);
-        run(session.close()).unwrap().done();
-        assert_eq!(state.lock().unwrap().dtr, [true, false]);
+        run(session.close()).unwrap().finished();
+        assert_eq!(state.lock().unwrap().dtr(), [true, false]);
     }
 }
 #[test]
@@ -187,12 +186,12 @@ fn bad_echo_fails_open_and_clears_power() {
     let mut reply = request.clone();
     reply[0] ^= 1;
     let stream = Replay::new(vec![step(&request, &reply)]);
-    let state = stream.state.clone();
+    let state = stream.serial.clone();
     assert!(matches!(
         run(Session::open(stream, NoDelay, Link::D9, 9600)),
         Err(Error::Protocol(_))
     ));
-    assert_eq!(state.lock().unwrap().dtr, [true, false]);
+    assert_eq!(state.lock().unwrap().dtr(), [true, false]);
 }
 #[test]
 fn helo2_uncertain_padding_requires_explicit_policy() {
@@ -302,7 +301,7 @@ fn linked_record_wraps_exclusive_ring_end() {
     }))
     .unwrap();
     assert_eq!(out[0].data(), data);
-    run(session.close()).unwrap().done();
+    run(session.close()).unwrap().finished();
 }
 #[test]
 fn incomplete_linked_record_is_skipped_and_reported() {
@@ -319,5 +318,5 @@ fn incomplete_linked_record_is_skipped_and_reported() {
     reply[last] = Xor8::of(&reply[..last]).value();
     let mut session = run(Session::open(Replay::new(steps), NoDelay, link, 9600)).unwrap();
     assert!(run(session.download(None, |_| panic!("incomplete record emitted"))).is_err());
-    run(session.close()).unwrap().done();
+    run(session.close()).unwrap().finished();
 }

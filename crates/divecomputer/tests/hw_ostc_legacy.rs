@@ -10,16 +10,15 @@
     clippy::cast_possible_truncation,
     clippy::unused_async_trait_impl
 )]
+mod common;
 #[path = "../src/protocol/hw_ostc3/test_fixtures.rs"]
 mod fixtures;
-#[path = "../src/protocol/suunto_solution_eon/test_support.rs"]
-mod support;
+use common::*;
 use divecomputer::protocol::{
     hw_ostc_legacy::{DatePolicy, FrogSession, ParseOptions, Session, extract, parse, parse_frog},
     hw_ostc3::{DownloadOptions, Generation},
 };
 use fixtures::*;
-use support::*;
 fn options() -> ParseOptions {
     ParseOptions {
         date_policy: Some(DatePolicy::TotalRoundedMinutes),
@@ -56,7 +55,7 @@ fn both_memory_sizes_and_model_conventions() {
         assert_eq!(count, 1);
         assert_eq!(downloaded.identity.inferred_model, model);
         assert_eq!(downloaded.raw, image);
-        session.close().done();
+        session.close().finished();
     }
 }
 #[test]
@@ -129,7 +128,7 @@ fn frog_no_echo_headers_and_ring_length() {
     .unwrap();
     assert_eq!(dives.len(), 1);
     assert_eq!(dives[0].data().len(), record.len());
-    run(session.close()).unwrap().done();
+    run(session.close()).unwrap().finished();
 }
 #[test]
 fn malformed_prefixes_trailers_and_unknown_versions() {

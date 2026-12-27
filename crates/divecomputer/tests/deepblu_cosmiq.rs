@@ -8,26 +8,12 @@
     clippy::float_cmp
 )]
 
-use core::{
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
+mod common;
+use common::run;
+use core::{ops::ControlFlow, time::Duration};
 use divecomputer::protocol::deepblu_cosmiq::{Session, packet, parse, parse_with_density};
 use divecomputer::{Error, Result, dive::DiveMode, transport::ByteStream};
 use std::{collections::VecDeque, fmt::Write};
-
-fn run<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
 
 fn response(command: u8, bytes: &[u8]) -> Vec<u8> {
     // Independent test encoder, so production encode/decode do not validate each other.

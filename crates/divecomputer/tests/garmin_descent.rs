@@ -5,24 +5,11 @@
     clippy::arithmetic_side_effects,
     clippy::unused_async_trait_impl
 )]
+mod common;
+use common::run;
 use divecomputer::protocol::garmin_descent::{Session, decode_message, encode_message, parse};
 use divecomputer::{Error, Result, checksum::CRC_16_ARC, transport::PacketLink};
-use std::{
-    collections::VecDeque,
-    future::Future,
-    ops::ControlFlow,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
-fn run<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    loop {
-        if let Poll::Ready(value) = f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return value;
-        }
-    }
-}
+use std::{collections::VecDeque, ops::ControlFlow, time::Duration};
 fn fit() -> Vec<u8> {
     let mut records = vec![0x40, 0, 0, 12, 0, 1, 0, 1, 0, 0, 53]; // sport definition and data.
     records.extend([0x41, 0, 0, 20, 0, 3, 253, 4, 0x86, 92, 4, 0x86, 13, 1, 1]);
