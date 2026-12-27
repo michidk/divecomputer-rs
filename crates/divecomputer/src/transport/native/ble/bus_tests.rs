@@ -7,7 +7,7 @@ use std::{
     io::{BufRead, BufReader},
     process::{Child, Command, Stdio},
 };
-use zbus::{connection::Builder, zvariant::ObjectPath};
+use zbus::{ObjectPath, connection::Builder};
 const DEVICE_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05";
 const SERVICE_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05/service1";
 const CHAR_PATH: &str = "/org/bluez/hci0/dev_00_01_02_03_04_05/service1/char1";
@@ -75,7 +75,7 @@ impl CharacteristicMock {
     async fn write_value(
         &self,
         bytes: Vec<u8>,
-        options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedVariant>,
         #[zbus(connection)] connection: &Connection,
     ) -> zbus::fdo::Result<()> {
         if !self.subscribed.load(Ordering::Acquire)
@@ -98,7 +98,7 @@ impl CharacteristicMock {
     }
 }
 async fn emit(connection: &Connection, bytes: Vec<u8>) -> zbus::Result<()> {
-    let changed: HashMap<&str, Value<'_>> = HashMap::from([("Value", Value::from(bytes))]);
+    let changed: HashMap<&str, Variant<'_>> = HashMap::from([("Value", Variant::from(bytes))]);
     connection
         .emit_signal(
             None::<&str>,
@@ -127,20 +127,20 @@ fn actual_bus_discovery_subscription_packets_and_disconnect()
     runtime.block_on(async {
         let connected = Arc::new(AtomicBool::new(false));
         let subscribed = Arc::new(AtomicBool::new(false));
-        let server = Builder::address(address.trim())?
-            .name("org.bluez")?
-            .serve_at("/", zbus::fdo::ObjectManager)?
-            .serve_at(DEVICE_PATH, DeviceMock(Arc::clone(&connected)))?
-            .serve_at(SERVICE_PATH, ServiceMock)?
+        let server = Builder::address(address.trim())
+            .name("org.bluez")
+            .serve_at("/", zbus::fdo::ObjectManager)
+            .serve_at(DEVICE_PATH, DeviceMock(Arc::clone(&connected)))
+            .serve_at(SERVICE_PATH, ServiceMock)
             .serve_at(
                 CHAR_PATH,
                 CharacteristicMock {
                     subscribed: Arc::clone(&subscribed),
                 },
-            )?
+            )
             .build()
             .await?;
-        let client = Builder::address(address.trim())?.build().await?;
+        let client = Builder::address(address.trim()).build().await?;
         let mut link = NativeBle::connect_on(
             client.clone(),
             DEVICE_PATH.into(),
@@ -305,7 +305,7 @@ impl PairCharacteristic {
     async fn write_value(
         &self,
         bytes: Vec<u8>,
-        options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedVariant>,
         #[zbus(connection)] connection: &Connection,
     ) -> zbus::fdo::Result<()> {
         let expected = if self.role == "credit" {
@@ -318,7 +318,7 @@ impl PairCharacteristic {
                 "incorrect channel write mode".into(),
             ));
         }
-        let changed: HashMap<&str, Value<'_>> = HashMap::from([("Value", Value::from(bytes))]);
+        let changed: HashMap<&str, Variant<'_>> = HashMap::from([("Value", Variant::from(bytes))]);
         connection
             .emit_signal(
                 None::<&str>,
@@ -465,7 +465,7 @@ async fn install_pair(server: &Connection, state: &Arc<PairState>) -> zbus::Resu
 }
 
 async fn emit_at(connection: &Connection, path: &str, bytes: Vec<u8>) -> zbus::Result<()> {
-    let changed: HashMap<&str, Value<'_>> = HashMap::from([("Value", Value::from(bytes))]);
+    let changed: HashMap<&str, Variant<'_>> = HashMap::from([("Value", Variant::from(bytes))]);
     connection
         .emit_signal(
             None::<&str>,
