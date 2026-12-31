@@ -31,16 +31,16 @@ windows-sys = { version = "0.101", features = ["Win32_Devices_Bluetooth"] }
 crc = { version = "3.4", default-features = false }
 divejson = { version = "0.1.0", default-features = false }
 insta = "1"
-js-sys = "=0.3.107"
+js-sys = "=0.3.108"
 jiff = { version = "1.0.3", default-features = false }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
 serde-wasm-bindgen = "0.6"
 thiserror = { version = "2", default-features = false }
 uuid = { version = "1.16", default-features = false, features = ["v5"] }
 # Pinned: must match the wasm-bindgen CLI version that generates the JavaScript glue.
-wasm-bindgen = "=0.2.130"
-wasm-bindgen-futures = "=0.4.80"
-web-sys = "=0.3.107"
+wasm-bindgen = "=0.2.131"
+wasm-bindgen-futures = "=0.4.81"
+web-sys = "=0.3.108"
 
 [workspace.lints.rust]
 # Platform address construction has one private, documented unsafe exception.
